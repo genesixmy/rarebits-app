@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
@@ -9,40 +9,17 @@ import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
 import SettingsPage from '@/components/SettingsPage';
 import SalesPage from '@/components/SalesPage';
-import RemindersPage from '@/components/reminders/RemindersPage';
 import ClientsPage from '@/components/clients/ClientsPage';
 import ClientDetailPage from '@/components/clients/ClientDetailPage';
 import WalletPage from '@/components/wallet/WalletPage';
 import WalletAccountPage from '@/components/wallet/WalletAccountPage';
-import WalletReceiptsPage from '@/components/wallet/WalletReceiptsPage';
 import InvoiceListPage from '@/components/invoices/InvoiceListPage';
 import InvoiceFormPage from '@/components/invoices/InvoiceFormPage';
 import InvoiceDetailsPage from '@/components/invoices/InvoiceDetailsPage';
-import InvoiceShareRedirectPage from '@/components/invoices/InvoiceShareRedirectPage';
-import CatalogCreatePage from '@/components/catalogs/CatalogCreatePage';
-import CatalogPublicPage from '@/components/catalogs/CatalogPublicPage';
-import KnowledgeBasePage from '@/components/KnowledgeBasePage';
-import PluginsPage from '@/components/plugins/PluginsPage';
-import TournamentPluginPage from '@/components/plugins/TournamentPluginPage';
-import TournamentDetailPage from '@/plugins/tournament/pages/TournamentDetailPage';
-import TournamentPublicPage from '@/plugins/tournament/pages/TournamentPublicPage';
-import PluginUnavailablePage from '@/plugins/runtime/PluginUnavailablePage';
 import Layout from '@/components/layout/Layout';
 import { Loader2, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
 import { ItemFormProvider } from '@/contexts/ItemFormContext';
@@ -51,7 +28,6 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toSnakeCase } from '@/lib/utils';
 import { createAutoInvoiceForSoldItem } from '@/hooks/useInvoices';
-import { canAccessPlugin } from '@/plugins/runtime/pluginRuntime';
 
 // Functions to fetch data, now outside the component
 const fetchProfile = async (userId) => {
@@ -66,111 +42,6 @@ const fetchCategories = async (userId) => {
   return data;
 };
 
-const sortItemMedia = (mediaList = []) => {
-  const normalized = (Array.isArray(mediaList) ? mediaList : [])
-    .filter((media) => media?.url)
-    .map((media, index) => ({
-      ...media,
-      position: Number.isInteger(media.position) ? media.position : index,
-      is_cover: Boolean(media.is_cover),
-    }));
-
-  normalized.sort((a, b) => {
-    const aPosition = Number.isInteger(a.position) ? a.position : 0;
-    const bPosition = Number.isInteger(b.position) ? b.position : 0;
-    if (aPosition !== bPosition) return aPosition - bPosition;
-    return String(a.id || '').localeCompare(String(b.id || ''));
-  });
-
-  return normalized;
-};
-
-const resolveCoverImageUrl = (legacyImageUrl, mediaList = []) => {
-  const sortedMedia = sortItemMedia(mediaList);
-  const coverMedia = sortedMedia.find((media) => media.is_cover) || sortedMedia[0] || null;
-  return coverMedia?.url || legacyImageUrl || '';
-};
-
-const getReservedQuantityForItem = (item) => {
-  const reservations = Array.isArray(item?.inventory_reservations) ? item.inventory_reservations : [];
-
-  if (reservations.length > 0) {
-    return reservations.reduce((sum, reservation) => {
-      const qty = parseInt(reservation?.quantity_reserved, 10);
-      return sum + (Number.isNaN(qty) ? 0 : Math.max(qty, 0));
-    }, 0);
-  }
-
-  const legacyReserved = parseInt(item?.quantity_reserved, 10);
-  return Number.isNaN(legacyReserved) ? 0 : Math.max(legacyReserved, 0);
-};
-
-const getAvailableQuantityForItem = (item) => {
-  const totalQuantityRaw = parseInt(item?.quantity, 10);
-  const totalQuantity = Number.isNaN(totalQuantityRaw) ? 1 : Math.max(totalQuantityRaw, 0);
-  return Math.max(totalQuantity - getReservedQuantityForItem(item), 0);
-};
-
-const getItemAgingMeta = (item, todayUtcMs) => {
-  const availableQuantity = getAvailableQuantityForItem(item);
-  if ((item?.status || '').toLowerCase() === 'terjual' || availableQuantity <= 0 || !item?.created_at) {
-    return {
-      available_quantity: availableQuantity,
-      aging_days: null,
-      aging_status: null,
-    };
-  }
-
-  const createdAt = new Date(item.created_at);
-  if (Number.isNaN(createdAt.getTime())) {
-    return {
-      available_quantity: availableQuantity,
-      aging_days: null,
-      aging_status: null,
-    };
-  }
-
-  const createdUtcMs = Date.UTC(
-    createdAt.getUTCFullYear(),
-    createdAt.getUTCMonth(),
-    createdAt.getUTCDate()
-  );
-  const diffDays = Math.max(Math.floor((todayUtcMs - createdUtcMs) / (1000 * 60 * 60 * 24)), 0);
-
-  let agingStatus = 'normal';
-  if (diffDays >= 60) agingStatus = 'aging_risk';
-  else if (diffDays >= 30) agingStatus = 'slow_moving';
-
-  return {
-    available_quantity: availableQuantity,
-    aging_days: diffDays,
-    aging_status: agingStatus,
-  };
-};
-
-const INVENTORY_QUICK_FILTERS = new Set(['risk', 'aging_60', 'new_stock', 'low_margin']);
-const LOW_MARGIN_THRESHOLD_PCT = 20;
-const NEW_STOCK_MAX_AGE_DAYS = 14;
-
-const normalizeInventoryQuickFilter = (value) => {
-  const normalized = String(value || '').trim().toLowerCase();
-  if (!normalized) return '';
-  if (normalized === 'aging') return 'aging_60';
-  if (INVENTORY_QUICK_FILTERS.has(normalized)) return normalized;
-  return '';
-};
-
-const EMPTY_FAST_SELL_SUGGESTIONS = Object.freeze([]);
-
-const areSetsEqual = (left, right) => {
-  if (left === right) return true;
-  if (left.size !== right.size) return false;
-  for (const value of left) {
-    if (!right.has(value)) return false;
-  }
-  return true;
-};
-
 const fetchItems = async (userId) => {
   const { data, error } = await supabase
     .from('items')
@@ -178,21 +49,6 @@ const fetchItems = async (userId) => {
       *,
       invoices!invoice_id (
         invoice_number
-      ),
-      item_media (
-        id,
-        url,
-        position,
-        is_cover,
-        created_at
-      ),
-      inventory_reservations (
-        id,
-        quantity_reserved,
-        customer_id,
-        customer_name,
-        note,
-        created_at
       )
     `)
     .eq('user_id', userId)
@@ -202,8 +58,6 @@ const fetchItems = async (userId) => {
   // Flatten the invoice data to make it easier to access
   return data.map(item => ({
     ...item,
-    item_media: sortItemMedia(item.item_media),
-    image_url: resolveCoverImageUrl(item.image_url, item.item_media),
     invoice_number: item.invoices?.invoice_number || null
   }));
 };
@@ -228,23 +82,11 @@ function App() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { editingItem, showAddForm, setEditingItem, setShowAddForm, clearEditingState } = useEditingState();
-  const isPublicCatalogRoute = location.pathname.startsWith('/c/') || location.pathname.startsWith('/cat/');
-  const isPublicInvoiceShareRoute = location.pathname.startsWith('/i/');
-  const isPublicTournamentRoute = location.pathname.startsWith('/tournament/');
-  const isPublicRoute = isPublicCatalogRoute || isPublicInvoiceShareRoute || isPublicTournamentRoute;
-  const isKnowledgeBaseRoute = location.pathname === '/knowledge-base';
 
   // State for UI control
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
   const [filterStatus, setFilterStatus] = useState('all');
-  const [filterAgingStatus, setFilterAgingStatus] = useState('all');
-  const [inventorySort, setInventorySort] = useState('default');
-  const [favoriteUpdatingIds, setFavoriteUpdatingIds] = useState(new Set());
-  const [isSuggestFavoritesOpen, setIsSuggestFavoritesOpen] = useState(false);
-  const [selectedSuggestedFavoriteIds, setSelectedSuggestedFavoriteIds] = useState(new Set());
-  const inventoryRefetchTimeoutRef = useRef(null);
-  const previousPathRef = useRef(location.pathname);
 
   // CRITICAL: Restore form state when page visibility changes or on mount
   useEffect(() => {
@@ -297,38 +139,13 @@ function App() {
     enabled: !!user,
   });
 
-  const { data: items = [], error: itemsError, isLoading: isLoadingItems, refetch: refetchItems } = useQuery({
+  const { data: items = [], error: itemsError, isLoading: isLoadingItems } = useQuery({
     queryKey: ['items', user?.id],
     queryFn: () => fetchItems(user.id),
     enabled: !!user,
     staleTime: 0,
     gcTime: 1000 * 60 * 5,
   });
-
-  const {
-    data: fastSellSuggestionsData,
-    error: fastSellSuggestionsError,
-    isLoading: isLoadingFastSellSuggestions,
-  } = useQuery({
-    queryKey: ['fast-sell-suggestions', user?.id],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_fast_sell_suggestions', {
-        p_days: 30,
-        p_min_sold: 3,
-        p_limit: 20,
-      });
-      if (error) throw error;
-      return Array.isArray(data) ? data : [];
-    },
-    enabled: !!user && isSuggestFavoritesOpen,
-    staleTime: 0,
-    gcTime: 1000 * 60 * 5,
-  });
-
-  const fastSellSuggestions = useMemo(
-    () => (Array.isArray(fastSellSuggestionsData) ? fastSellSuggestionsData : EMPTY_FAST_SELL_SUGGESTIONS),
-    [fastSellSuggestionsData]
-  );
 
   const { data: clients = [], error: clientsError } = useQuery({
     queryKey: ['clients', user?.id],
@@ -344,66 +161,13 @@ function App() {
     enabled: !!user,
   });
 
-  const businessWallets = useMemo(
-    () => wallets.filter((wallet) => wallet.account_type === 'Business'),
-    [wallets]
-  );
-
-  const scheduleInventoryRefetch = useCallback(() => {
-    if (!user || location.pathname !== '/inventory') return;
-
-    if (inventoryRefetchTimeoutRef.current) {
-      clearTimeout(inventoryRefetchTimeoutRef.current);
-    }
-
-    inventoryRefetchTimeoutRef.current = setTimeout(() => {
-      inventoryRefetchTimeoutRef.current = null;
-      if (!user || location.pathname !== '/inventory') return;
-      refetchItems();
-    }, 400);
-  }, [user, location.pathname, refetchItems]);
-
-  useEffect(() => {
-    const handleWindowFocus = () => scheduleInventoryRefetch();
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        scheduleInventoryRefetch();
-      }
-    };
-
-    window.addEventListener('focus', handleWindowFocus);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('focus', handleWindowFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [scheduleInventoryRefetch]);
-
-  useEffect(() => {
-    const previousPath = previousPathRef.current;
-    if (location.pathname === '/inventory' && previousPath !== '/inventory') {
-      scheduleInventoryRefetch();
-    }
-    previousPathRef.current = location.pathname;
-  }, [location.pathname, scheduleInventoryRefetch]);
-
-  useEffect(() => {
-    return () => {
-      if (inventoryRefetchTimeoutRef.current) {
-        clearTimeout(inventoryRefetchTimeoutRef.current);
-      }
-    };
-  }, []);
-
   useEffect(() => {
     if (profileError) toast({ title: "Gagal memuatkan profil", description: profileError.message, variant: "destructive" });
     if (categoriesError) toast({ title: "Gagal memuatkan kategori", description: categoriesError.message, variant: "destructive" });
     if (itemsError) toast({ title: "Gagal memuatkan item", description: itemsError.message, variant: "destructive" });
-    if (fastSellSuggestionsError) toast({ title: "Gagal memuatkan cadangan favorite", description: fastSellSuggestionsError.message, variant: "destructive" });
     if (clientsError) toast({ title: "Gagal memuatkan pelanggan", description: clientsError.message, variant: "destructive" });
     if (walletsError) toast({ title: "Gagal memuatkan wallet", description: walletsError.message, variant: "destructive" });
-  }, [profileError, categoriesError, itemsError, fastSellSuggestionsError, clientsError, walletsError, toast]);
+  }, [profileError, categoriesError, itemsError, clientsError, walletsError, toast]);
 
   // Auth state listener
   useEffect(() => {
@@ -415,11 +179,9 @@ function App() {
 
   useEffect(() => {
     if (!authLoading && !user && location.pathname !== '/login') {
-      if (!isPublicRoute) {
-        navigate('/login', { replace: true });
-      }
+      navigate('/login', { replace: true });
     }
-  }, [user, authLoading, location.pathname, navigate, isPublicRoute]);
+  }, [user, authLoading, location.pathname, navigate]);
 
   const forceRefetchAll = useCallback(async () => {
     console.log("forceRefetchAll: Invalidating ALL queries...");
@@ -436,75 +198,12 @@ function App() {
         const isNowSold = itemData.status === 'terjual';
 
         // Sanitize all data before processing
-        const rawReservations = Array.isArray(itemData.reservations) ? itemData.reservations : [];
-        const normalizedReservations = rawReservations
-            .map((reservation) => ({
-                quantity_reserved: parseInt(reservation.quantity, 10) || 0,
-                customer_id: reservation.customerId || null,
-                customer_name: reservation.customerName || null,
-                note: reservation.note || null,
-            }))
-            .filter((reservation) => reservation.quantity_reserved > 0);
-        const totalReservedQuantity = normalizedReservations.reduce((sum, reservation) => sum + reservation.quantity_reserved, 0);
-        const computedStatus = itemData.status === 'terjual'
-            ? 'terjual'
-            : (totalReservedQuantity > 0 ? 'reserved' : 'tersedia');
-        const isReservedStatus = computedStatus === 'reserved';
-
-        const rawMedia = Array.isArray(itemData.media) ? itemData.media : [];
-        const mediaWithFallback = rawMedia.length > 0
-            ? rawMedia
-            : ((itemData.image_url || '').trim()
-                ? [{
-                    url: itemData.image_url,
-                    isCover: true,
-                    position: 0,
-                  }]
-                : []);
-
-        const normalizedMedia = mediaWithFallback
-            .map((media, index) => ({
-                url: typeof media?.url === 'string' ? media.url.trim() : '',
-                position: Number.isInteger(media?.position) ? media.position : index,
-                is_cover: Boolean(media?.isCover),
-            }))
-            .filter((media) => media.url)
-            .slice(0, 10)
-            .sort((a, b) => a.position - b.position)
-            .map((media, index) => ({
-                ...media,
-                position: index,
-            }));
-
-        if (normalizedMedia.length > 0) {
-            const coverIndex = normalizedMedia.findIndex((media) => media.is_cover);
-            const normalizedCoverIndex = coverIndex >= 0 ? coverIndex : 0;
-            normalizedMedia.forEach((media, index) => {
-                media.is_cover = index === normalizedCoverIndex;
-            });
-        }
-        const coverImageUrl = normalizedMedia.find((media) => media.is_cover)?.url || '';
-
-        const hasTagPayload = Array.isArray(itemData.tag_ids);
-        const desiredTagIds = hasTagPayload
-            ? Array.from(new Set(itemData.tag_ids.filter(Boolean)))
-            : null;
-
-        const { wallet_id, reservations, media: _media, tag_ids: _tagIds, ...sanitizedItemData } = {
+        const { wallet_id, ...sanitizedItemData } = {
             ...itemData,
-            status: computedStatus,
             client_id: itemData.client_id === '' ? null : itemData.client_id,
-            sku: itemData.sku?.trim() || null,
-            description: itemData.description?.trim() || null,
-            rackLocation: itemData.rackLocation?.trim() || null,
             dateSold: itemData.dateSold === '' ? null : itemData.dateSold,
             sellingPrice: (itemData.sellingPrice === '' || itemData.sellingPrice === null) ? 0 : parseFloat(itemData.sellingPrice),
             costPrice: (itemData.costPrice === '' || itemData.costPrice === null) ? 0 : parseFloat(itemData.costPrice),
-            quantityReserved: isReservedStatus ? totalReservedQuantity : 0,
-            image_url: coverImageUrl,
-            reservedCustomerId: null,
-            reservedCustomerName: null,
-            reservedNote: null,
         };
         const snakeCaseData = toSnakeCase(sanitizedItemData);
 
@@ -521,123 +220,6 @@ function App() {
             upsertedItem = data;
         }
         console.log("Step 1 SUCCESS. Upserted item:", upsertedItem);
-
-        // === STEP 1.25: SYNC ITEM MEDIA (REPLACE ALL) ===
-        try {
-            const { error: deleteMediaError } = await supabase
-                .from('item_media')
-                .delete()
-                .eq('item_id', upsertedItem.id);
-
-            if (deleteMediaError) {
-                throw new Error(`Gagal memadam media lama: ${deleteMediaError.message}`);
-            }
-
-            if (normalizedMedia.length > 0) {
-                const mediaPayload = normalizedMedia.map((media) => ({
-                    item_id: upsertedItem.id,
-                    url: media.url,
-                    position: media.position,
-                    is_cover: media.is_cover,
-                }));
-
-                const { error: insertMediaError } = await supabase
-                    .from('item_media')
-                    .insert(mediaPayload);
-
-                if (insertMediaError) {
-                    throw new Error(`Gagal menyimpan media item: ${insertMediaError.message}`);
-                }
-            }
-        } catch (mediaError) {
-            console.error('[App] Item media sync failed:', mediaError);
-            throw mediaError;
-        }
-
-        // === STEP 1.5: SYNC RESERVATIONS (REPLACE ALL) ===
-        try {
-            const { error: deleteReservationsError } = await supabase
-                .from('inventory_reservations')
-                .delete()
-                .eq('item_id', upsertedItem.id);
-
-            if (deleteReservationsError) {
-                throw new Error(`Gagal memadam reservation lama: ${deleteReservationsError.message}`);
-            }
-
-            if (isReservedStatus && normalizedReservations.length > 0) {
-                const reservationsPayload = normalizedReservations.map((reservation) => ({
-                    item_id: upsertedItem.id,
-                    ...reservation,
-                }));
-
-                const { error: insertReservationsError } = await supabase
-                    .from('inventory_reservations')
-                    .insert(reservationsPayload);
-
-                if (insertReservationsError) {
-                    throw new Error(`Gagal menyimpan reservation: ${insertReservationsError.message}`);
-                }
-            }
-        } catch (reservationError) {
-            console.error('[App] Reservation sync failed:', reservationError);
-            throw reservationError;
-        }
-
-        // === STEP 1.75: SYNC ITEM TAGS (DIFF UPDATE) ===
-        if (desiredTagIds !== null) {
-            try {
-                const { data: existingTagRows, error: existingTagsError } = await supabase
-                    .from('item_tags')
-                    .select('tag_id')
-                    .eq('item_id', upsertedItem.id);
-
-                if (existingTagsError) {
-                    if (existingTagsError.code === '42P01') {
-                        console.warn('[App] item_tags table not found, skipping tag sync.');
-                    } else {
-                        throw new Error(`Gagal mendapatkan tag item: ${existingTagsError.message}`);
-                    }
-                } else {
-                    const existingTagIds = (existingTagRows || [])
-                        .map((row) => row.tag_id)
-                        .filter(Boolean);
-
-                    const tagsToDelete = existingTagIds.filter((tagId) => !desiredTagIds.includes(tagId));
-                    const tagsToInsert = desiredTagIds.filter((tagId) => !existingTagIds.includes(tagId));
-
-                    if (tagsToDelete.length > 0) {
-                        const { error: deleteTagsError } = await supabase
-                            .from('item_tags')
-                            .delete()
-                            .eq('item_id', upsertedItem.id)
-                            .in('tag_id', tagsToDelete);
-
-                        if (deleteTagsError) {
-                            throw new Error(`Gagal membuang tag item: ${deleteTagsError.message}`);
-                        }
-                    }
-
-                    if (tagsToInsert.length > 0) {
-                        const insertRows = tagsToInsert.map((tagId) => ({
-                            item_id: upsertedItem.id,
-                            tag_id: tagId,
-                        }));
-
-                        const { error: insertTagsError } = await supabase
-                            .from('item_tags')
-                            .insert(insertRows);
-
-                        if (insertTagsError) {
-                            throw new Error(`Gagal menyimpan tag item: ${insertTagsError.message}`);
-                        }
-                    }
-                }
-            } catch (tagSyncError) {
-                console.error('[App] Tag sync failed:', tagSyncError);
-                throw tagSyncError;
-            }
-        }
 
 
         // === STEP 2: HANDLE WALLET LOGIC (SALE OR REVERSAL) ===
@@ -967,24 +549,27 @@ function App() {
 
                     console.log("[deleteItemMutation] Empty invoice deleted successfully");
                 } else {
-                    // Recalculate using server-side source of truth.
-                    console.log("[deleteItemMutation] Recalculating invoice totals via RPC...");
+                    // Recalculate invoice totals
+                    console.log("[deleteItemMutation] Recalculating invoice totals...");
 
-                    const { data: recalcResult, error: recalcError } = await supabase.rpc(
-                        'recalculate_invoice_totals',
-                        {
-                            p_invoice_id: itemToDelete.invoice_id,
-                            p_user_id: user.id
-                        }
-                    );
+                    const { data: invoiceItems } = await supabase
+                        .from('invoice_items')
+                        .select('line_total')
+                        .eq('invoice_id', itemToDelete.invoice_id);
 
-                    if (recalcError) {
-                        throw new Error(`Gagal mengemas kini jumlah invois: ${recalcError.message}`);
-                    }
+                    const newTotal = invoiceItems?.reduce((sum, item) => sum + (item.line_total || 0), 0) || 0;
 
-                    const recalcResponse = Array.isArray(recalcResult) ? recalcResult[0] : null;
-                    if (!recalcResponse?.success) {
-                        throw new Error(recalcResponse?.message || 'Gagal mengemas kini jumlah invois');
+                    const { error: updateInvoiceError } = await supabase
+                        .from('invoices')
+                        .update({
+                            subtotal: newTotal,
+                            total_amount: newTotal,
+                            updated_at: new Date().toISOString()
+                        })
+                        .eq('id', itemToDelete.invoice_id);
+
+                    if (updateInvoiceError) {
+                        throw new Error(`Gagal mengemas kini jumlah invois: ${updateInvoiceError.message}`);
                     }
 
                     console.log("[deleteItemMutation] Invoice totals recalculated");
@@ -998,9 +583,16 @@ function App() {
         }
       }
 
-      // === STEP 3: DELETE ITEM ===
-      // Media files are managed by Media Library and can be reused by multiple items.
-      // Do not delete storage objects here to avoid breaking shared image URLs.
+      // === STEP 3: DELETE IMAGE FROM STORAGE ===
+      if (itemToDelete.image_url) {
+        const filePath = itemToDelete.image_url.split('/item_images/')[1];
+        if (filePath) {
+            const { error: storageError } = await supabase.storage.from('item_images').remove([filePath]);
+            if (storageError) console.warn(`Could not delete image from storage: ${storageError.message}`);
+        }
+      }
+
+      // === STEP 4: DELETE ITEM ===
       console.log("[deleteItemMutation] Deleting item from database...");
       const { error: deleteError } = await supabase.from('items').delete().eq('id', itemId);
       if (deleteError) throw new Error(`Gagal memadam item dari pangkalan data: ${deleteError.message}`);
@@ -1018,256 +610,12 @@ function App() {
     }
   });
 
-  const toggleFavoriteMutation = useMutation({
-    mutationFn: async ({ itemId, nextValue }) => {
-      const { data, error } = await supabase
-        .from('items')
-        .update({ is_favorite: nextValue })
-        .eq('id', itemId)
-        .eq('user_id', user.id)
-        .select('id, is_favorite')
-        .single();
-
-      if (error) throw error;
-      return data;
-    },
-    onMutate: async ({ itemId, nextValue }) => {
-      await queryClient.cancelQueries({ queryKey: ['items', user.id] });
-
-      const previousItems = queryClient.getQueryData(['items', user.id]);
-
-      queryClient.setQueryData(['items', user.id], (currentItems = []) =>
-        currentItems.map((item) =>
-          item.id === itemId ? { ...item, is_favorite: nextValue } : item
-        )
-      );
-
-      setFavoriteUpdatingIds((prev) => {
-        const next = new Set(prev);
-        next.add(itemId);
-        return next;
-      });
-
-      return { previousItems };
-    },
-    onError: (error, variables, context) => {
-      if (context?.previousItems) {
-        queryClient.setQueryData(['items', user.id], context.previousItems);
-      }
-      toast({
-        title: "Gagal kemas kini kegemaran",
-        description: error.message,
-        variant: "destructive"
-      });
-    },
-    onSettled: (_data, _error, variables) => {
-      setFavoriteUpdatingIds((prev) => {
-        const next = new Set(prev);
-        next.delete(variables.itemId);
-        return next;
-      });
-
-      queryClient.invalidateQueries({ queryKey: ['items', user.id] });
-      queryClient.invalidateQueries({ queryKey: ['available-items', user.id] });
-    }
-  });
-
-  const handleToggleFavorite = useCallback((item) => {
-    if (!item?.id) return;
-
-    toggleFavoriteMutation.mutate({
-      itemId: item.id,
-      nextValue: !Boolean(item.is_favorite),
-    });
-  }, [toggleFavoriteMutation]);
-
-  const applySuggestedFavoritesMutation = useMutation({
-    mutationFn: async (itemIds) => {
-      if (!user?.id) throw new Error('User tidak sah');
-      if (!Array.isArray(itemIds) || itemIds.length === 0) return 0;
-
-      const uniqueIds = Array.from(new Set(itemIds.filter(Boolean)));
-      if (uniqueIds.length === 0) return 0;
-
-      const { error } = await supabase
-        .from('items')
-        .update({ is_favorite: true })
-        .eq('user_id', user.id)
-        .in('id', uniqueIds);
-
-      if (error) throw error;
-      return uniqueIds.length;
-    },
-    onSuccess: async (updatedCount) => {
-      setIsSuggestFavoritesOpen(false);
-      setSelectedSuggestedFavoriteIds(new Set());
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['items', user.id] }),
-        queryClient.invalidateQueries({ queryKey: ['available-items', user.id] }),
-        queryClient.invalidateQueries({ queryKey: ['fast-sell-suggestions', user.id] }),
-      ]);
-      toast({
-        title: 'Favorite dikemas kini',
-        description: updatedCount > 0
-          ? `${updatedCount} item ditandakan sebagai favorite.`
-          : 'Tiada item dikemas kini.',
-      });
-    },
-    onError: (error) => {
-      toast({
-        title: 'Gagal kemas kini favorite',
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
-  useEffect(() => {
-    if (!isSuggestFavoritesOpen) {
-      setSelectedSuggestedFavoriteIds((prev) => (prev.size === 0 ? prev : new Set()));
-      return;
-    }
-
-    const nextSelected = new Set(
-      fastSellSuggestions
-        .filter((suggestion) => !suggestion.is_favorite)
-        .map((suggestion) => suggestion.item_id)
-    );
-    setSelectedSuggestedFavoriteIds((prev) => (areSetsEqual(prev, nextSelected) ? prev : nextSelected));
-  }, [isSuggestFavoritesOpen, fastSellSuggestions]);
-
-  const handleApplySuggestedFavorites = useCallback(() => {
-    const itemIds = Array.from(selectedSuggestedFavoriteIds);
-    if (itemIds.length === 0) {
-      toast({
-        title: 'Tiada item dipilih',
-        description: 'Pilih sekurang-kurangnya satu item.',
-      });
-      return;
-    }
-
-    applySuggestedFavoritesMutation.mutate(itemIds);
-  }, [selectedSuggestedFavoriteIds, applySuggestedFavoritesMutation, toast]);
-
-  const toggleSuggestedFavoriteSelection = useCallback((itemId, checked) => {
-    setSelectedSuggestedFavoriteIds((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(itemId);
-      else next.delete(itemId);
-      return next;
-    });
-  }, []);
-
-  const itemsWithAging = useMemo(() => {
-    const now = new Date();
-    const todayUtcMs = Date.UTC(
-      now.getUTCFullYear(),
-      now.getUTCMonth(),
-      now.getUTCDate()
-    );
-
-    return items.map((item) => ({
-      ...item,
-      ...getItemAgingMeta(item, todayUtcMs),
-    }));
-  }, [items]);
-
-  const inventoryQuickFilter = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    return normalizeInventoryQuickFilter(params.get('filter'));
-  }, [location.search]);
-
-  const normalizedSearchTerm = searchTerm.trim().toLowerCase();
-  const filteredItems = useMemo(() => {
-    const filtered = itemsWithAging.filter((item) => {
-      const itemName = (item.name || '').toLowerCase();
-      const itemCategory = (item.category || '').toLowerCase();
-      const itemSku = (item.sku || '').toLowerCase();
-      const itemDescription = (item.description || '').toLowerCase();
-      const itemRackLocation = (item.rack_location || '').toLowerCase();
-      const itemAvailableQty = Number.isFinite(item.available_quantity)
-        ? Math.max(item.available_quantity, 0)
-        : getAvailableQuantityForItem(item);
-      const matchesKeyword = !normalizedSearchTerm
-        || itemName.includes(normalizedSearchTerm)
-        || itemCategory.includes(normalizedSearchTerm)
-        || itemSku.includes(normalizedSearchTerm)
-        || itemDescription.includes(normalizedSearchTerm)
-        || itemRackLocation.includes(normalizedSearchTerm);
-      const matchesAgingStatus = filterAgingStatus === 'all'
-        || item.aging_status === filterAgingStatus;
-      const matchesQuickFilter = (() => {
-        if (!inventoryQuickFilter) return true;
-
-        if (inventoryQuickFilter === 'risk' || inventoryQuickFilter === 'aging_60') {
-          return itemAvailableQty > 0 && Number.isInteger(item.aging_days) && item.aging_days >= 60;
-        }
-
-        if (inventoryQuickFilter === 'new_stock') {
-          return itemAvailableQty > 0
-            && Number.isInteger(item.aging_days)
-            && item.aging_days >= 0
-            && item.aging_days <= NEW_STOCK_MAX_AGE_DAYS;
-        }
-
-        if (inventoryQuickFilter === 'low_margin') {
-          if (itemAvailableQty <= 0) return false;
-          const sellingPrice = parseFloat(item?.selling_price);
-          const costPrice = parseFloat(item?.cost_price);
-          if (!Number.isFinite(sellingPrice) || sellingPrice <= 0) return false;
-          if (!Number.isFinite(costPrice) || costPrice < 0) return false;
-          const marginPct = ((sellingPrice - costPrice) / sellingPrice) * 100;
-          return Number.isFinite(marginPct) && marginPct <= LOW_MARGIN_THRESHOLD_PCT;
-        }
-
-        return true;
-      })();
-
-      return matchesKeyword
-        && (filterCategory === 'all' || item.category === filterCategory)
-        && (filterStatus === 'all' || item.status === filterStatus)
-        && matchesAgingStatus
-        && matchesQuickFilter;
-    });
-
-    if (inventorySort === 'aging_desc') {
-      filtered.sort((a, b) => {
-        const aAgingDays = Number.isInteger(a.aging_days) ? a.aging_days : -1;
-        const bAgingDays = Number.isInteger(b.aging_days) ? b.aging_days : -1;
-        if (bAgingDays !== aAgingDays) return bAgingDays - aAgingDays;
-        return (a.name || '').localeCompare(b.name || '');
-      });
-    }
-
-    return filtered;
-  }, [
-    itemsWithAging,
-    normalizedSearchTerm,
-    filterCategory,
-    filterStatus,
-    filterAgingStatus,
-    inventorySort,
-    inventoryQuickFilter,
-  ]);
-  const suggestedNonFavoriteCount = useMemo(
-    () => (fastSellSuggestions || []).filter((suggestion) => !suggestion.is_favorite).length,
-    [fastSellSuggestions]
+  const filteredItems = items.filter(item => 
+    ((item.name || '').toLowerCase().includes(searchTerm.toLowerCase()) || (item.category || '').toLowerCase().includes(searchTerm.toLowerCase())) &&
+    (filterCategory === 'all' || item.category === filterCategory) &&
+    (filterStatus === 'all' || item.status === filterStatus)
   );
   
-  if (isPublicRoute) {
-    return (
-      <>
-        <Helmet><title>RareBits - Public Link</title></Helmet>
-        <Routes>
-          <Route path="/c/:publicCode" element={<CatalogPublicPage />} />
-          <Route path="/cat/:publicCode" element={<CatalogPublicPage />} />
-          <Route path="/i/:shareCode" element={<InvoiceShareRedirectPage />} />
-          <Route path="/tournament/:publicCode" element={<TournamentPublicPage />} />
-        </Routes>
-      </>
-    );
-  }
-
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
@@ -1285,137 +633,38 @@ function App() {
     );
   }
 
-  const canAccessTournamentPlugin = canAccessPlugin('tournament');
-
-  const pageTitle = (() => {
-    if (location.pathname.startsWith('/plugins/tournament')) return 'Tournament Plugin';
-    if (location.pathname.startsWith('/wallet/account/')) return 'Akaun Wallet';
-    if (location.pathname.startsWith('/clients/')) return 'Butiran Pelanggan';
-    if (location.pathname.startsWith('/invoices/')) return 'Invois';
-    if (location.pathname.startsWith('/catalogs/')) return 'Katalog';
-    if (location.pathname.startsWith('/inventory/catalogs/')) return 'Katalog';
-
-    return {
-      '/': 'Papan Pemuka',
-      '/inventory': 'Inventori',
-      '/sales': 'Jualan',
-      '/invoices': 'Invois',
-      '/catalogs': 'Katalog',
-      '/inventory/catalogs': 'Katalog',
-      '/clients': 'Pelanggan',
-      '/wallet': 'Wallet',
-      '/wallet/receipts': 'Resit Wallet',
-      '/knowledge-base': 'Panduan',
-      '/plugins': 'Plugin Center',
-      '/settings': 'Tetapan',
-      '/reminders': 'Peringatan',
-    }[location.pathname] || 'Papan Pemuka';
-  })();
+  const pageTitle = {
+    '/': 'Papan Pemuka', '/inventory': 'Inventori', '/sales': 'Jualan',
+    '/clients': 'Pelanggan', '/wallet': 'Wallet', '/settings': 'Tetapan'
+  }[location.pathname] || 'Papan Pemuka';
 
   return (
     <>
       <Helmet><title>RareBits - {pageTitle}</title></Helmet>
       
       <Layout user={user} profile={profile} onSignOut={signOut} onAddItem={() => { setEditingItem(null); setShowAddForm(true); }}>
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}
-            initial={isKnowledgeBaseRoute ? { opacity: 0 } : { opacity: 0, y: 20 }}
-            animate={isKnowledgeBaseRoute ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            exit={isKnowledgeBaseRoute ? { opacity: 0 } : { opacity: 0, y: -20 }}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.2 }}
           >
             <Routes>
-              <Route
-                path="/"
-                element={
-                  <Dashboard
-                    items={items}
-                    categories={categories}
-                    user={user}
-                    profile={profile}
-                    isInventoryLoading={isLoadingItems}
-                  />
-                }
-              />
+              <Route path="/" element={<Dashboard items={items} categories={categories} />} />
               <Route path="/inventory" element={
                 <div className="space-y-6">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <h1 className="page-title">Inventori</h1>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setIsSuggestFavoritesOpen(true)}
-                      className="w-full sm:w-auto"
-                    >
-                      Suggest Favorites
-                    </Button>
-                  </div>
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-lg font-semibold">Tapis Item</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
-                        <div className="flex flex-col gap-2">
-                          <label className="text-xs font-medium text-muted-foreground">Cari Item</label>
-                          <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-500" />
-                            <Input
-                              placeholder="Cari nama, SKU, kategori atau lokasi..."
-                              value={searchTerm}
-                              onChange={(e) => setSearchTerm(e.target.value)}
-                              className="h-10 rounded-full border-cyan-300 bg-white pl-10 pr-4 font-medium text-cyan-700 placeholder:text-slate-400 focus-visible:ring-cyan-300"
-                            />
-                          </div>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <label className="text-xs font-medium text-muted-foreground">Kategori</label>
-                          <Select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}>
-                            <option value="all">Semua Kategori</option>
-                            {categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}
-                          </Select>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <label className="text-xs font-medium text-muted-foreground">Status</label>
-                          <Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                            <option value="all">Semua Status</option>
-                            <option value="tersedia">Tersedia</option>
-                            <option value="reserved">Reserved</option>
-                            <option value="terjual">Terjual</option>
-                          </Select>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <label className="text-xs font-medium text-muted-foreground">Aging Status</label>
-                          <Select value={filterAgingStatus} onChange={(e) => setFilterAgingStatus(e.target.value)}>
-                            <option value="all">Semua</option>
-                            <option value="normal">Normal (&lt;30 hari)</option>
-                            <option value="slow_moving">Slow Moving (30-59 hari)</option>
-                            <option value="aging_risk">Aging Risk (60+ hari)</option>
-                          </Select>
-                        </div>
-                        <div className="flex flex-col gap-2">
-                          <label className="text-xs font-medium text-muted-foreground">Susunan</label>
-                          <Select value={inventorySort} onChange={(e) => setInventorySort(e.target.value)}>
-                            <option value="default">Terbaharu</option>
-                            <option value="aging_desc">Paling Lama Dalam Stok</option>
-                          </Select>
-                        </div>
+                  <h1 className="page-title">Inventori</h1>
+                   <div className="px-6 py-4 bg-background rounded-2xl shadow-sm">
+                      <h2 className="text-lg font-semibold mb-4">Tapis Item</h2>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" /><Input placeholder="Cari item..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10" /></div>
+                        <Select value={filterCategory} onChange={(e) => setFilterCategory(e.target.value)}><option value="all">Semua Kategori</option>{categories.map(cat => <option key={cat.id} value={cat.name}>{cat.name}</option>)}</Select>
+                        <Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}><option value="all">Semua Status</option><option value="tersedia">Tersedia</option><option value="reserved">Reserved</option><option value="terjual">Terjual</option></Select>
                       </div>
-                    </CardContent>
-                  </Card>
-                  {inventoryQuickFilter ? (
-                    <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-800">
-                      Filter pantas aktif:{' '}
-                      <span className="font-semibold">
-                        {inventoryQuickFilter === 'risk' && 'Stok Risiko 60+ hari'}
-                        {inventoryQuickFilter === 'aging_60' && 'Stok Aging 60+ hari'}
-                        {inventoryQuickFilter === 'new_stock' && 'Stok Baru (14 hari)'}
-                        {inventoryQuickFilter === 'low_margin' && `Margin Rendah (<= ${LOW_MARGIN_THRESHOLD_PCT}%)`}
-                      </span>
                     </div>
-                  ) : null}
-                  {isLoadingItems || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList items={filteredItems} categories={categories} clients={clients} onEdit={(item) => { setEditingItem(item); setShowAddForm(true); }} onDelete={deleteItemMutation.mutate} onToggleFavorite={handleToggleFavorite} favoriteUpdatingIds={favoriteUpdatingIds} onBulkDelete={async (itemIds) => {
+                  {isLoadingItems || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList items={filteredItems} onEdit={(item) => { setEditingItem(item); setShowAddForm(true); }} onDelete={deleteItemMutation.mutate} onBulkDelete={async (itemIds) => {
                     console.log('[App] Bulk deleting items:', itemIds);
                     for (const itemId of itemIds) {
                       await new Promise((resolve) => {
@@ -1433,133 +682,30 @@ function App() {
                 </div>
               } />
               <Route path="/sales" element={<SalesPage items={items} />} />
-              <Route path="/reminders" element={<RemindersPage user={user} />} />
               <Route path="/invoices" element={<InvoiceListPage />} />
               <Route path="/invoices/create" element={<InvoiceFormPage />} />
               <Route path="/invoices/:invoiceId" element={<InvoiceDetailsPage />} />
               <Route path="/invoices/:invoiceId/edit" element={<InvoiceFormPage />} />
-              <Route path="/catalogs" element={<CatalogCreatePage userId={user.id} items={items} categories={categories} />} />
-              <Route path="/catalogs/create" element={<CatalogCreatePage userId={user.id} items={items} categories={categories} />} />
-              <Route path="/catalogs/:catalogId/edit" element={<CatalogCreatePage userId={user.id} items={items} categories={categories} />} />
-              <Route path="/inventory/catalogs" element={<CatalogCreatePage userId={user.id} items={items} categories={categories} />} />
-              <Route path="/inventory/catalogs/:catalogId/edit" element={<CatalogCreatePage userId={user.id} items={items} categories={categories} />} />
               <Route path="/clients" element={<ClientsPage />} />
               <Route path="/clients/:id" element={<ClientDetailPage />} />
               <Route path="/wallet" element={<WalletPage />} />
               <Route path="/wallet/account/:accountId" element={<WalletAccountPage />} />
-              <Route path="/wallet/receipts" element={<WalletReceiptsPage />} />
-              <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
-              <Route path="/plugins" element={<PluginsPage />} />
-              <Route
-                path="/plugins/tournament"
-                element={canAccessTournamentPlugin ? <TournamentPluginPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
-              />
-              <Route
-                path="/plugins/tournament/create"
-                element={canAccessTournamentPlugin ? <TournamentPluginPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
-              />
-              <Route
-                path="/plugins/tournament/:tournamentId"
-                element={canAccessTournamentPlugin ? <TournamentDetailPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
-              />
               <Route path="/settings" element={<SettingsPage user={user} categories={categories} onUpdateCategories={() => queryClient.invalidateQueries({ queryKey: ['categories', user.id] })} onUpdateProfile={() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })} />} />
             </Routes>
           </motion.div>
         </AnimatePresence>
       </Layout>
 
-      <AlertDialog open={isSuggestFavoritesOpen} onOpenChange={setIsSuggestFavoritesOpen}>
-        <AlertDialogContent className="max-w-xl">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Suggest Favorites</AlertDialogTitle>
-            <AlertDialogDescription>
-              Cadangan item fast sell berdasarkan jualan invois dibayar dalam 30 hari terakhir (minimum 3x).
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-
-          <div className="max-h-[60vh] space-y-2 overflow-y-auto pr-1">
-            {isLoadingFastSellSuggestions ? (
-              <div className="flex items-center justify-center py-6 text-sm text-muted-foreground">
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Memuatkan cadangan...
-              </div>
-            ) : fastSellSuggestions.length === 0 ? (
-              <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                Tiada cadangan fast sell buat masa ini.
-              </div>
-            ) : (
-              fastSellSuggestions.map((suggestion) => {
-                const checked = suggestion.is_favorite || selectedSuggestedFavoriteIds.has(suggestion.item_id);
-                const disabled = suggestion.is_favorite || applySuggestedFavoritesMutation.isPending;
-                return (
-                  <label
-                    key={suggestion.item_id}
-                    className="flex items-start gap-3 rounded-lg border p-3"
-                  >
-                    <Checkbox
-                      checked={checked}
-                      disabled={disabled}
-                      onCheckedChange={(value) => toggleSuggestedFavoriteSelection(suggestion.item_id, value === true)}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-medium text-foreground">{suggestion.item_name || 'Item'}</p>
-                        {suggestion.is_favorite ? (
-                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                            Sudah Favorite
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-700">
-                            Fast Sell
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Terjual {suggestion.sold_qty || 0}x / 30 hari • Available {suggestion.available_qty || 0}
-                      </p>
-                    </div>
-                  </label>
-                );
-              })
-            )}
-          </div>
-
-          <AlertDialogFooter className="gap-2">
-            <AlertDialogCancel disabled={applySuggestedFavoritesMutation.isPending}>
-              Batal
-            </AlertDialogCancel>
-            <Button
-              type="button"
-              onClick={handleApplySuggestedFavorites}
-              disabled={
-                applySuggestedFavoritesMutation.isPending
-                || selectedSuggestedFavoriteIds.size === 0
-                || suggestedNonFavoriteCount === 0
-              }
-            >
-              {applySuggestedFavoritesMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Mengemaskini...
-                </>
-              ) : (
-                'Tandakan Favorite'
-              )}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
       <AnimatePresence>
         {(showAddForm || editingItem) && (
-          <ItemFormProvider itemId={editingItem?.id} categories={categories} wallets={businessWallets}>
+          <ItemFormProvider itemId={editingItem?.id} categories={categories} wallets={wallets.filter(w => w.account_type === 'Business')}>
             <AddItemForm 
               item={editingItem} 
-              onSave={(data) => itemMutation.mutateAsync({ itemData: data, originalStatus: editingItem?.status })}
+              onSave={(data) => itemMutation.mutate({ itemData: data, originalStatus: editingItem?.status })}
               onCancel={() => { setShowAddForm(false); setEditingItem(null); }} 
               categories={categories}
               clients={clients}
-              wallets={businessWallets}
+              wallets={wallets.filter(w => w.account_type === 'Business')}
               isSaving={itemMutation.isPending}
               onClientAdded={() => queryClient.invalidateQueries({ queryKey: ['clients', user.id]})}
             />

@@ -4,28 +4,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
+import { Trash2, Tag, Wallet, FileText, X } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { cn, formatCurrency } from '@/lib/utils';
 
-const ItemCard = ({
-  item,
-  onEdit,
-  onDelete,
-  onToggleFavorite,
-  isFavoriteUpdating = false,
-  isSelectMode = false,
-  isSelected = false,
-  onSelectToggle,
-  index,
-  categories = [],
-  clients = []
-}) => {
+const ItemCard = ({ item, onEdit, onDelete, index, isSelected, onSelectChange }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
-
-  // Find category color
-  const categoryColor = categories.find(cat => cat.name === item.category)?.color || '#e5e7eb';
 
   const handleDelete = (e) => {
     e.stopPropagation();
@@ -40,54 +25,6 @@ const ItemCard = ({
 
   const profit = item.status === 'terjual' && item.selling_price ? (parseFloat(item.selling_price) - parseFloat(item.cost_price)) : 0;
   const isLoss = profit < 0;
-  const rawTotalQuantity = parseInt(item.quantity, 10);
-  const totalQuantity = Number.isNaN(rawTotalQuantity) ? 1 : rawTotalQuantity;
-  const rawReservedQuantity = parseInt(item.quantity_reserved, 10);
-  const legacyReservedQuantity = Number.isNaN(rawReservedQuantity) ? 0 : rawReservedQuantity;
-  const legacyReservation = (legacyReservedQuantity > 0 || item.reserved_customer_id || item.reserved_customer_name || item.reserved_note)
-    ? [{
-        quantity_reserved: legacyReservedQuantity || 0,
-        customer_id: item.reserved_customer_id || '',
-        customer_name: item.reserved_customer_name || '',
-        note: item.reserved_note || '',
-      }]
-    : [];
-  const effectiveReservations = Array.isArray(item.inventory_reservations) && item.inventory_reservations.length > 0
-    ? item.inventory_reservations
-    : legacyReservation;
-  const normalizedReservations = effectiveReservations.map((reservation, index) => {
-    const quantity = parseInt(reservation.quantity_reserved, 10) || 0;
-    const customerId = reservation.customer_id || '';
-    const customerName = reservation.customer_name || clients.find(client => client.id === customerId)?.name || '';
-    const fallbackName = 'Tanpa pelanggan';
-    return {
-      quantity,
-      customerName: customerName || fallbackName,
-    };
-  });
-  const reservedQuantity = normalizedReservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
-  const buyerCount = normalizedReservations.filter(reservation => reservation.quantity > 0).length;
-  const availableQuantity = Math.max(totalQuantity - reservedQuantity, 0);
-  const isReservedItem = item.status === 'reserved' || reservedQuantity > 0;
-  const singleBuyerName = buyerCount === 1 ? normalizedReservations.find(reservation => reservation.quantity > 0)?.customerName : '';
-  const reservationSummary = reservedQuantity > 0
-    ? `Reserved: ${reservedQuantity} unit${buyerCount > 0 ? `, ${buyerCount} pembeli` : ''}`
-    : '';
-  const reservationTooltip = normalizedReservations
-    .filter(reservation => reservation.quantity > 0)
-    .map(reservation => `${reservation.customerName}: ${reservation.quantity} unit`)
-    .join('\n');
-  const sortedMedia = Array.isArray(item.item_media)
-    ? [...item.item_media].sort((a, b) => {
-        const aPosition = Number.isInteger(a.position) ? a.position : 0;
-        const bPosition = Number.isInteger(b.position) ? b.position : 0;
-        return aPosition - bPosition;
-      })
-    : [];
-  const coverImageUrl = item.image_url || sortedMedia.find((media) => media.is_cover)?.url || sortedMedia[0]?.url || '';
-  const isFavorite = Boolean(item.is_favorite);
-  const skuValue = (item.sku || '').trim();
-  const rackLocationDisplay = (item.rack_location || '').trim() || '–';
   
   // Format prices - ensure no extra decimals or hidden characters
   const costPriceDisplay = formatCurrency(item.cost_price);
@@ -99,54 +36,10 @@ const ItemCard = ({
     terjual: 'status-sold',
     reserved: 'status-reserved'
   };
-  const agingDays = Number.isInteger(item.aging_days) ? item.aging_days : null;
-  const hasAgingBadge = agingDays !== null && item.aging_status;
-  const agingBadgeClasses = {
-    aging_risk: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',
-    slow_moving: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-500/15 dark:text-yellow-300',
-    normal: 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-300',
-  };
 
   const handleCheckboxClick = (e) => {
     e.stopPropagation();
-    if (isOutOfStock) return;
-    onSelectToggle?.(item, availableQuantity);
-  };
-
-  const handleToggleFavorite = (e) => {
-    e.stopPropagation();
-    if (!onToggleFavorite || isFavoriteUpdating) return;
-    onToggleFavorite(item);
-  };
-
-  const isOutOfStock = availableQuantity <= 0;
-
-  const handleCardClick = () => {
-    if (isSelectMode) {
-      if (!isOutOfStock) {
-        onSelectToggle?.(item, availableQuantity);
-      }
-      return;
-    }
-    onEdit(item);
-  };
-
-  const handleQuickSell = (e) => {
-    e.stopPropagation();
-    if (isOutOfStock) return;
-
-    navigate('/invoices/create', {
-      state: {
-        quickAddItem: {
-          id: item.id,
-          name: item.name,
-          selling_price: item.selling_price,
-          available_qty: availableQuantity,
-        },
-        // Keep legacy compatibility for flows still reading itemId directly.
-        itemId: item.id,
-      },
-    });
+    onSelectChange(item.id);
   };
 
   return (
@@ -156,7 +49,7 @@ const ItemCard = ({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.8 }}
       transition={{ delay: index * 0.05 }}
-      onClick={handleCardClick}
+      onClick={() => onEdit(item)}
       className="cursor-pointer group"
     >
       <Card className={cn(
@@ -166,22 +59,17 @@ const ItemCard = ({
           : "group-hover:border-primary/50 group-hover:shadow-lg"
       )}>
         {/* Selection Checkbox */}
-        {isSelectMode && (
-          <div className="absolute top-2 left-2 z-10 rounded-md bg-white p-1 dark:bg-slate-950">
-            <span title={isOutOfStock ? 'Stok habis' : 'Pilih item'}>
-              <Checkbox
-                checked={isSelected}
-                onClick={handleCheckboxClick}
-                className="cursor-pointer"
-                disabled={isOutOfStock}
-              />
-            </span>
-          </div>
-        )}
-        {coverImageUrl ? (
+        <div className="absolute top-2 left-2 z-10 bg-white dark:bg-slate-950 rounded-md p-1">
+          <Checkbox
+            checked={isSelected}
+            onClick={handleCheckboxClick}
+            className="cursor-pointer"
+          />
+        </div>
+        {item.image_url ? (
           <div className="h-48 w-full overflow-hidden">
             <img 
-              src={coverImageUrl} 
+              src={item.image_url} 
               alt={item.name}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
@@ -197,43 +85,15 @@ const ItemCard = ({
             <h3 className="font-semibold text-md text-foreground line-clamp-2 flex-1">
               {item.name}
             </h3>
-            <div className="ml-2 flex items-center gap-1">
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={handleToggleFavorite}
-                title={isFavorite ? 'Buang dari kegemaran' : 'Tandakan sebagai kegemaran'}
-                disabled={isFavoriteUpdating}
-              >
-                {isFavoriteUpdating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Star className={cn('h-4 w-4', isFavorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground')} />
-                )}
-              </Button>
-              <span className={cn('status-badge', statusClasses[item.status] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200')}>
-                {item.status}
-              </span>
-            </div>
+            <span className={cn('status-badge ml-2', statusClasses[item.status] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200')}>
+              {item.status}
+            </span>
           </div>
-          <div className="mb-2 flex items-center gap-1 text-xs text-muted-foreground">
-            <Package className="h-3.5 w-3.5" />
-            <span className="line-clamp-1">{rackLocationDisplay}</span>
-          </div>
-          {skuValue ? (
-            <div className="mb-2">
-              <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                SKU: {skuValue}
-              </span>
-            </div>
-          ) : null}
 
           <div className="space-y-2 text-sm text-muted-foreground flex-1">
             <div className="flex items-center gap-2">
               <Tag className="w-4 h-4" />
-              <span className={cn('status-badge')} style={{ backgroundColor: categoryColor, color: '#fff' }}>
+              <span className={cn('status-badge', `category-${(item.category || '').toLowerCase().replace(/\s+/g, '-')}`)}>
                 {item.category}
               </span>
               {item.quantity && item.quantity > 1 && (
@@ -241,32 +101,7 @@ const ItemCard = ({
                   {item.quantity}x
                 </span>
               )}
-              {hasAgingBadge ? (
-                <span
-                  className={cn(
-                    'inline-flex items-center rounded px-2 py-1 text-xs font-medium',
-                    agingBadgeClasses[item.aging_status] || agingBadgeClasses.normal
-                  )}
-                  title={`Dalam stok selama ${agingDays} hari`}
-                >
-                  {agingDays}d
-                </span>
-              ) : null}
             </div>
-            <div className="text-xs text-muted-foreground">
-              {totalQuantity} unit{reservedQuantity > 0 ? ` (${reservedQuantity} reserved, ${buyerCount} pembeli)` : ''} • {availableQuantity} tersedia
-            </div>
-            {isReservedItem && reservedQuantity > 0 && (
-              <div
-                className="flex items-center gap-2 text-xs text-muted-foreground"
-                title={reservationTooltip || reservationSummary}
-              >
-                <span className={cn('status-badge status-reserved text-[10px] px-2 py-0.5')}>Reserved</span>
-                <span>
-                  {reservationSummary}{singleBuyerName ? ` untuk ${singleBuyerName}` : ''}
-                </span>
-              </div>
-            )}
             
             <div className="flex items-center gap-2">
               <Wallet className="w-4 h-4 text-primary" />
@@ -290,21 +125,33 @@ const ItemCard = ({
           </div>
 
           <div className="flex gap-2 justify-end mt-4 pt-4 border-t border-border">
-            <span
-              title={isOutOfStock ? 'Stok habis' : 'Tambah item ini ke invois baru'}
-              onClick={(event) => event.stopPropagation()}
-            >
+            {item.status === 'terjual' && !item.invoice_id && (
               <Button
-                variant="default"
                 size="sm"
-                className="gap-2 border-0 text-white brand-gradient brand-gradient-hover"
-                onClick={handleQuickSell}
-                disabled={isOutOfStock}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate('/invoices/create', { state: { itemId: item.id } });
+                }}
+                className="gap-2"
               >
                 <FileText className="w-4 h-4" />
-                Jual Item Ini
+                Invois
               </Button>
-            </span>
+            )}
+            {item.invoice_number && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate(`/invoices/${item.invoice_id}`);
+                }}
+                className="gap-2 text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20"
+              >
+                <FileText className="w-4 h-4" />
+                {item.invoice_number}
+              </Button>
+            )}
             <Button variant="destructive" size="icon" onClick={handleDelete}><Trash2 className="w-4 h-4" /></Button>
           </div>
         </CardContent>
@@ -313,23 +160,10 @@ const ItemCard = ({
   );
 };
 
-const ItemList = ({
-  items,
-  onEdit,
-  onDelete,
-  onBulkDelete,
-  onToggleFavorite,
-  favoriteUpdatingIds = new Set(),
-  categories = [],
-  clients = []
-}) => {
-  const [isSelectMode, setIsSelectMode] = useState(false);
-  const [selectedItems, setSelectedItems] = useState(new Map());
-  const navigate = useNavigate();
-  const { toast } = useToast();
-  const selectedCount = selectedItems.size;
+const ItemList = ({ items, onEdit, onDelete, onBulkDelete }) => {
+  const [selectedItems, setSelectedItems] = useState(new Set());
 
-  if (items.length === 0 && selectedCount === 0) {
+  if (items.length === 0) {
     return (
       <motion.div
         initial={{ opacity: 0 }}
@@ -347,74 +181,84 @@ const ItemList = ({
     );
   }
 
-  const handleSelectItem = (item, availableQuantity) => {
-    if (!item?.id || availableQuantity <= 0) return;
-
-    setSelectedItems((prev) => {
-      const next = new Map(prev);
-      if (next.has(item.id)) {
-        next.delete(item.id);
-      } else {
-        next.set(item.id, {
-          id: item.id,
-          name: item.name,
-          selling_price: item.selling_price,
-          available_qty: availableQuantity,
-        });
-      }
-      return next;
-    });
-  };
-
-  const handleEnterSelectMode = () => {
-    setIsSelectMode(true);
-  };
-
-  const handleCancelSelection = () => {
-    setSelectedItems(new Map());
-    setIsSelectMode(false);
-  };
-
-  const handleCreateInvoiceFromSelection = () => {
-    const quickAddItems = Array.from(selectedItems.values()).filter((item) => item.available_qty > 0);
-    if (quickAddItems.length === 0) {
-      toast({
-        title: 'Tiada item boleh dipilih',
-        description: 'Sila pilih item yang masih ada stok.',
-        variant: 'destructive',
-      });
-      return;
+  const handleSelectItem = (itemId) => {
+    const newSelected = new Set(selectedItems);
+    if (newSelected.has(itemId)) {
+      newSelected.delete(itemId);
+    } else {
+      newSelected.add(itemId);
     }
+    setSelectedItems(newSelected);
+  };
 
-    navigate('/invoices/create', {
-      state: {
-        quickAddItems,
-      },
-    });
+  const handleSelectAll = () => {
+    if (selectedItems.size === items.length) {
+      setSelectedItems(new Set());
+    } else {
+      setSelectedItems(new Set(items.map(item => item.id)));
+    }
+  };
 
-    setSelectedItems(new Map());
-    setIsSelectMode(false);
+  const handleClearSelection = () => {
+    setSelectedItems(new Set());
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedItems.size === 0) return;
+
+    const selectedCount = selectedItems.size;
+    const confirmDelete = window.confirm(
+      `Anda pasti mahu padam ${selectedCount} item? Tindakan ini tidak boleh diundur.`
+    );
+
+    if (confirmDelete && onBulkDelete) {
+      await onBulkDelete(Array.from(selectedItems));
+      setSelectedItems(new Set());
+    }
   };
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
-        {!isSelectMode ? (
-          <Button
-            variant="default"
-            size="sm"
-            onClick={handleEnterSelectMode}
-            className="h-10 rounded-xl border-0 px-4 text-white brand-gradient brand-gradient-hover"
-          >
-            Pilih Banyak
-          </Button>
-        ) : (
-          <Button variant="ghost" size="sm" onClick={handleCancelSelection} className="gap-1">
-            <X className="h-4 w-4" />
-            Keluar Mod Pilih
-          </Button>
-        )}
-      </div>
+      {/* Bulk Actions Toolbar */}
+      {selectedItems.size > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-center justify-between p-4 bg-primary/10 border border-primary rounded-lg"
+        >
+          <div className="flex items-center gap-4">
+            <Checkbox
+              checked={selectedItems.size === items.length}
+              indeterminate={selectedItems.size > 0 && selectedItems.size < items.length}
+              onClick={handleSelectAll}
+              className="cursor-pointer"
+            />
+            <span className="text-sm font-medium">
+              {selectedItems.size} daripada {items.length} item dipilih
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleClearSelection}
+              className="gap-2"
+            >
+              <X className="w-4 h-4" />
+              Batal
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleBulkDelete}
+              className="gap-2"
+            >
+              <Trash2 className="w-4 h-4" />
+              Padam ({selectedItems.size})
+            </Button>
+          </div>
+        </motion.div>
+      )}
 
       {/* Items Grid */}
       <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
@@ -425,53 +269,13 @@ const ItemList = ({
               item={item}
               onEdit={onEdit}
               onDelete={onDelete}
-              onToggleFavorite={onToggleFavorite}
-              isFavoriteUpdating={favoriteUpdatingIds.has(item.id)}
-              isSelectMode={isSelectMode}
               index={index}
               isSelected={selectedItems.has(item.id)}
-              onSelectToggle={handleSelectItem}
-              categories={categories}
-              clients={clients}
+              onSelectChange={handleSelectItem}
             />
           ))}
         </AnimatePresence>
       </motion.div>
-
-      {items.length === 0 && (
-        <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-          Tiada item untuk paparan semasa. Laras carian atau penapis untuk lihat semula item dipilih.
-        </div>
-      )}
-
-      {isSelectMode && (
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="fixed inset-x-0 bottom-4 z-50 px-4"
-        >
-          <div className="mx-auto flex max-w-3xl flex-col gap-3 rounded-2xl border border-primary/30 bg-background/95 p-3 shadow-xl backdrop-blur sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium">{selectedCount} dipilih</p>
-            <div className="flex w-full gap-2 sm:w-auto">
-              <Button
-                variant="default"
-                className="flex-1 sm:flex-none"
-                onClick={handleCreateInvoiceFromSelection}
-                disabled={selectedCount === 0}
-              >
-                Buat Invois
-              </Button>
-              <Button
-                variant="outline"
-                className="flex-1 sm:flex-none"
-                onClick={handleCancelSelection}
-              >
-                Batal
-              </Button>
-            </div>
-          </div>
-        </motion.div>
-      )}
     </div>
   );
 };

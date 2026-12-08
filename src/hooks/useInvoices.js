@@ -1,81 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
-import {
-  COURIER_PAYMENT_MODES,
-  isDeliveryRequiredForInvoice,
-  resolveCourierPaymentModeForInvoice,
-} from '@/lib/shipping';
-
-const SHIPPING_VALUE_CAP = 9999;
-const COURIER_MAX_LENGTH = 50;
-const TRACKING_NO_MAX_LENGTH = 64;
-const TRACKING_NO_PATTERN = /^[A-Za-z0-9\- ]*$/;
-const SHIPMENT_NOTES_MAX_LENGTH = 500;
-
-const normalizeTextInput = (value) => {
-  if (typeof value !== 'string') return '';
-  return value.trim();
-};
-
-const normalizeCurrencyAmount = (value, { label = 'Nilai', allowEmptyAsZero = true } = {}) => {
-  const rawValue = value === null || value === undefined ? '' : String(value);
-  const cleaned = rawValue.replace(/,/g, '').replace(/\s+/g, '');
-
-  if (!cleaned) {
-    if (allowEmptyAsZero) {
-      return { ok: true, value: 0 };
-    }
-    return { ok: false, message: `${label} diperlukan.` };
-  }
-
-  const parsed = Number.parseFloat(cleaned);
-  if (!Number.isFinite(parsed)) {
-    return { ok: false, message: `${label} tidak sah.` };
-  }
-
-  const rounded = Math.round(parsed * 100) / 100;
-  if (rounded < 0) {
-    return { ok: false, message: `${label} mesti 0 atau lebih.` };
-  }
-
-  if (rounded > SHIPPING_VALUE_CAP) {
-    return { ok: false, message: 'Nombor terlalu besar - semak semula.' };
-  }
-
-  return { ok: true, value: rounded };
-};
-
-const validateShipmentTextFields = ({ courier, trackingNo }) => {
-  const normalizedCourier = normalizeTextInput(courier);
-  const normalizedTrackingNo = normalizeTextInput(trackingNo);
-
-  if (normalizedCourier.length > COURIER_MAX_LENGTH) {
-    return {
-      ok: false,
-      message: `Nama courier maksimum ${COURIER_MAX_LENGTH} aksara.`,
-    };
-  }
-
-  if (normalizedTrackingNo.length > TRACKING_NO_MAX_LENGTH) {
-    return {
-      ok: false,
-      message: `Tracking no maksimum ${TRACKING_NO_MAX_LENGTH} aksara.`,
-    };
-  }
-
-  if (normalizedTrackingNo && !TRACKING_NO_PATTERN.test(normalizedTrackingNo)) {
-    return {
-      ok: false,
-      message: 'Tracking no hanya boleh guna huruf, nombor, dash dan ruang.',
-    };
-  }
-
-  return {
-    ok: true,
-    courier: normalizedCourier,
-    trackingNo: normalizedTrackingNo,
-  };
-};
 
 /**
  * Hook to fetch all invoices for the current user
@@ -107,46 +31,8 @@ export const useInvoices = (filters = {}) => {
             item_id,
             quantity,
             unit_price,
-            cost_price,
             line_total,
             item:items(id, name, category)
-          ),
-          refunds(id, amount, reason, notes, issued_at, created_at),
-          invoice_refunds(
-            id,
-            type,
-            refund_type,
-            amount,
-            reason,
-            note,
-            affects_inventory,
-            inventory_restocked,
-            legacy_refund_id,
-            legacy_return_id,
-            created_at
-          ),
-          invoice_item_returns(
-            id,
-            invoice_item_id,
-            item_id,
-            return_item_name,
-            returned_quantity,
-            refund_amount,
-            reason,
-            notes,
-            created_at
-          ),
-          invoice_fees(
-            id,
-            fee_rule_id,
-            name,
-            fee_type,
-            applies_to,
-            fee_value,
-            base_amount,
-            amount,
-            amount_override,
-            created_at
           )
         `
         )
@@ -206,48 +92,10 @@ export const useInvoiceDetail = (invoiceId) => {
             item_id,
             quantity,
             unit_price,
-            cost_price,
             line_total,
             is_manual,
             item_name,
             item:items(id, name, category, image_url)
-          ),
-          refunds(id, amount, reason, notes, issued_at, created_at),
-          invoice_refunds(
-            id,
-            type,
-            refund_type,
-            amount,
-            reason,
-            note,
-            affects_inventory,
-            inventory_restocked,
-            legacy_refund_id,
-            legacy_return_id,
-            created_at
-          ),
-          invoice_item_returns(
-            id,
-            invoice_item_id,
-            item_id,
-            return_item_name,
-            returned_quantity,
-            refund_amount,
-            reason,
-            notes,
-            created_at
-          ),
-          invoice_fees(
-            id,
-            fee_rule_id,
-            name,
-            fee_type,
-            applies_to,
-            fee_value,
-            base_amount,
-            amount,
-            amount_override,
-            created_at
           )
         `
         )
@@ -354,19 +202,7 @@ export const useCreateInvoice = () => {
   const userId = authData?.session?.user?.id;
 
   return useMutation({
-    mutationFn: async ({
-      clientId,
-      selectedItems = [],
-      notes = '',
-      manualItems = [],
-      platform = 'Manual',
-      salesChannelId = null,
-      channelFeeAmount = 0,
-      shippingMethod = 'walk_in',
-      courierPaymentMode = 'seller',
-      shippingCharged = 0,
-      shippingRequired = false,
-    }) => {
+    mutationFn: async ({ clientId, selectedItems = [], notes = '', manualItems = [] }) => {
       if (!userId) throw new Error('User not authenticated');
 
       // Generate invoice number
@@ -377,19 +213,7 @@ export const useCreateInvoice = () => {
 
       if (numberError) throw numberError;
 
-      const normalizedChannelFeeAmount = (() => {
-        const parsed = Number(channelFeeAmount);
-        if (!Number.isFinite(parsed)) return 0;
-        return Math.max(parsed, 0);
-      })();
-
-      const normalizedShippingCharged = (() => {
-        const parsed = Number(shippingCharged);
-        if (!Number.isFinite(parsed)) return 0;
-        return Math.max(parsed, 0);
-      })();
-
-      // Create invoice with platform
+      // Create invoice
       const { data: invoice, error: invoiceError } = await supabase
         .from('invoices')
         .insert({
@@ -398,13 +222,6 @@ export const useCreateInvoice = () => {
           client_id: clientId || null,
           invoice_date: new Date().toISOString().split('T')[0],
           notes,
-          platform,
-          sales_channel_id: salesChannelId || null,
-          channel_fee_amount: normalizedChannelFeeAmount,
-          shipping_method: shippingMethod || 'walk_in',
-          courier_payment_mode: courierPaymentMode === 'platform' ? 'platform' : 'seller',
-          shipping_charged: normalizedShippingCharged,
-          shipping_required: Boolean(shippingRequired),
           status: 'draft',
         })
         .select()
@@ -413,18 +230,16 @@ export const useCreateInvoice = () => {
       if (invoiceError) throw invoiceError;
 
       // Add inventory items to invoice
+      let totalAmount = 0;
       await Promise.all(
         selectedItems.map(async (selectedItem) => {
           const itemId = selectedItem.id;
-          const itemQuantity = Math.max(1, parseInt(selectedItem.quantity, 10) || 1);
-          const unitPrice = (() => {
-            const rawValue = selectedItem.unit_price ?? selectedItem.selling_price ?? 0;
-            const parsed = Number.parseFloat(rawValue);
-            if (!Number.isFinite(parsed)) return 0;
-            return Math.max(parsed, 0);
-          })();
+          const itemQuantity = selectedItem.quantity || 1;
+          const unitPrice = selectedItem.unit_price || selectedItem.selling_price;
 
           console.log('[useCreateInvoice] Adding inventory item to invoice:', { itemId, itemQuantity, unitPrice });
+
+          totalAmount += unitPrice * itemQuantity;
 
           const { data: rpcResult, error: rpcError } = await supabase.rpc('add_item_to_invoice', {
             p_invoice_id: invoice.id,
@@ -460,24 +275,20 @@ export const useCreateInvoice = () => {
           console.log('[useCreateInvoice] Adding manual item to invoice:', manualItem);
 
           const itemPrice = parseFloat(manualItem.selling_price) || 0;
-          const itemCost = parseFloat(manualItem.cost_price) || 0;
-          const itemQuantity = Math.max(1, parseInt(manualItem.quantity, 10) || 1);
+          const itemQuantity = manualItem.quantity || 1;
+          totalAmount += itemPrice * itemQuantity;
 
           console.log('[useCreateInvoice] RPC parameters:', {
             p_invoice_id: invoice.id,
             p_item_name: manualItem.name,
-            p_quantity: itemQuantity,
             p_unit_price: itemPrice,
-            p_cost_price: itemCost,
             p_user_id: userId,
           });
 
           const { data: rpcResult, error: rpcError } = await supabase.rpc('add_manual_item_to_invoice', {
             p_invoice_id: invoice.id,
             p_item_name: manualItem.name,
-            p_quantity: itemQuantity,
-            p_unit_price: itemPrice,
-            p_cost_price: itemCost,
+            p_unit_price: itemPrice.toString(),
             p_user_id: userId,
           });
 
@@ -501,73 +312,29 @@ export const useCreateInvoice = () => {
         })
       );
 
-      // Re-apply selected sales channel after invoice items are inserted.
-      // Some legacy flows update invoice subtotal after insert, so we enforce
-      // channel snapshot once more on the final draft state.
-      const { error: reapplySalesChannelError } = await supabase
+      // Update invoice with total
+      await supabase
         .from('invoices')
         .update({
-          sales_channel_id: salesChannelId || null,
-          channel_fee_amount: normalizedChannelFeeAmount,
-          shipping_method: shippingMethod || 'walk_in',
-          courier_payment_mode: courierPaymentMode === 'platform' ? 'platform' : 'seller',
-          shipping_charged: normalizedShippingCharged,
-          shipping_required: Boolean(shippingRequired),
+          subtotal: totalAmount,
+          total_amount: totalAmount,
         })
-        .eq('id', invoice.id)
-        .eq('user_id', userId);
+        .eq('id', invoice.id);
 
-      if (reapplySalesChannelError) {
-        throw reapplySalesChannelError;
-      }
-
-      const { data: recalcData, error: recalcError } = await supabase.rpc('recalculate_invoice_totals', {
-        p_invoice_id: invoice.id,
-        p_user_id: userId,
-      });
-
-      if (recalcError) {
-        throw recalcError;
-      }
-
-      if (!recalcData?.[0]?.success) {
-        throw new Error(recalcData?.[0]?.message || 'Failed to recalculate invoice totals');
-      }
-
-      const { data: refreshedInvoice, error: refreshError } = await supabase
-        .from('invoices')
-        .select('*')
-        .eq('id', invoice.id)
-        .single();
-
-      if (refreshError) throw refreshError;
-
-      return refreshedInvoice || invoice;
+      return { ...invoice, subtotal: totalAmount, total_amount: totalAmount };
     },
     onSuccess: async () => {
-      // Invalidate related query families first
+      // Invalidate all related queries
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       queryClient.invalidateQueries({ queryKey: ['items'] });
       queryClient.invalidateQueries({ queryKey: ['uninvoiced-items'] });
       queryClient.invalidateQueries({ queryKey: ['available-items'] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
 
-      // Refetch only high-impact domains to avoid noisy global refetch.
-      await Promise.allSettled([
-        queryClient.refetchQueries({ queryKey: ['invoices'] }),
-        queryClient.refetchQueries({ queryKey: ['items'] }),
-        queryClient.refetchQueries({ queryKey: ['available-items'] }),
-        queryClient.refetchQueries({ queryKey: ['uninvoiced-items'] }),
-        queryClient.refetchQueries({ queryKey: ['clients'] }),
-        queryClient.refetchQueries({ queryKey: ['wallets', userId] }),
-        queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] }),
-        queryClient.refetchQueries({ queryKey: ['dashboard'] }),
-        queryClient.refetchQueries({ queryKey: ['sales'] }),
-      ]);
+      // Add delay to ensure server-side operations complete before refetch
+      // Don't wait for refetch, let it happen in background
+
+      // Force refetch of all queries to ensure UI updates
+      queryClient.refetchQueries({ type: 'all' });
     },
     onError: (error) => {
       console.error('[useCreateInvoice] Error:', error);
@@ -641,27 +408,6 @@ export const useRemoveItemFromInvoice = () => {
 
       if (error) throw error;
       if (!data[0]?.success) throw new Error(data[0]?.message || 'Failed to remove item');
-
-      const { data: invoiceExists, error: invoiceExistsError } = await supabase
-        .from('invoices')
-        .select('id')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (invoiceExistsError) throw invoiceExistsError;
-
-      if (invoiceExists?.id) {
-        const { data: recalcData, error: recalcError } = await supabase.rpc('recalculate_invoice_totals', {
-          p_invoice_id: invoiceId,
-          p_user_id: userId,
-        });
-
-        if (recalcError) throw recalcError;
-        if (!recalcData?.[0]?.success) {
-          throw new Error(recalcData?.[0]?.message || 'Failed to recalculate invoice total');
-        }
-      }
 
       return data[0];
     },
@@ -754,47 +500,6 @@ export const useUpdateInvoiceStatus = () => {
       if (error) throw error;
       if (!data[0]?.success) throw new Error(data[0]?.message || 'Failed to update status');
 
-      // If status is "finalized", update items table with quantities from invoice_items
-      if (status === 'finalized') {
-        console.log('[useUpdateInvoiceStatus] Status changed to finalized, updating items table...');
-        
-        // Get all invoice items for this invoice
-        const { data: invoiceItems, error: itemsError } = await supabase
-          .from('invoice_items')
-          .select('item_id, quantity, line_total')
-          .eq('invoice_id', invoiceId);
-
-        if (itemsError) {
-          console.error('[useUpdateInvoiceStatus] Error fetching invoice items:', itemsError);
-          throw itemsError;
-        }
-
-        // Update each item with invoice_quantity and actual_sold_amount
-        if (invoiceItems && invoiceItems.length > 0) {
-          for (const invItem of invoiceItems) {
-            // Skip manual items (item_id is null) - they don't exist in items table
-            if (!invItem.item_id) {
-              console.log('[useUpdateInvoiceStatus] Skipping manual item (no item_id)');
-              continue;
-            }
-
-            const { error: updateError } = await supabase
-              .from('items')
-              .update({
-                invoice_quantity: invItem.quantity,
-                actual_sold_amount: invItem.line_total
-              })
-              .eq('id', invItem.item_id);
-
-            if (updateError) {
-              console.error('[useUpdateInvoiceStatus] Error updating item:', updateError);
-              throw updateError;
-            }
-          }
-          console.log('[useUpdateInvoiceStatus] Items updated successfully');
-        }
-      }
-
       return data[0];
     },
     onSuccess: async (_, { invoiceId }) => {
@@ -808,8 +513,6 @@ export const useUpdateInvoiceStatus = () => {
       // Invalidate wallet and transaction queries
       queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
       queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
 
       // Invalidate dashboard and client queries
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -892,87 +595,7 @@ export const useDeleteInvoice = () => {
 
       console.log('[useDeleteInvoice] Starting deletion for invoice:', invoiceId);
 
-      const { data: invoiceMeta, error: invoiceMetaError } = await supabase
-        .from('invoices')
-        .select('id, status')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (invoiceMetaError) {
-        console.error('[useDeleteInvoice] Failed to fetch invoice metadata:', invoiceMetaError);
-        throw invoiceMetaError;
-      }
-
-      if (!invoiceMeta?.id) {
-        throw new Error('Invois tidak ditemui');
-      }
-
-      // Draft invoices do not deduct stock from inventory.
-      // Delete via direct table operations to avoid legacy RPC stock restoration.
-      if (invoiceMeta.status === 'draft') {
-        const { data: invoiceItemsRows, error: invoiceItemsFetchError } = await supabase
-          .from('invoice_items')
-          .select('id')
-          .eq('invoice_id', invoiceId);
-
-        if (invoiceItemsFetchError) {
-          throw invoiceItemsFetchError;
-        }
-
-        const deletedItemsCount = invoiceItemsRows?.length || 0;
-
-        const { error: deleteInvoiceItemsError } = await supabase
-          .from('invoice_items')
-          .delete()
-          .eq('invoice_id', invoiceId);
-
-        if (deleteInvoiceItemsError) {
-          throw deleteInvoiceItemsError;
-        }
-
-        // Clear legacy linkage only. Do not change quantity for draft deletion.
-        const { error: clearItemLinksError } = await supabase
-          .from('items')
-          .update({ invoice_id: null })
-          .eq('user_id', userId)
-          .eq('invoice_id', invoiceId);
-
-        if (clearItemLinksError) {
-          throw clearItemLinksError;
-        }
-
-        // Safety cleanup for any orphan refund rows (usually none on draft).
-        const { error: deleteRefundsError } = await supabase
-          .from('refunds')
-          .delete()
-          .eq('invoice_id', invoiceId);
-
-        if (deleteRefundsError) {
-          throw deleteRefundsError;
-        }
-
-        const { error: deleteInvoiceError } = await supabase
-          .from('invoices')
-          .delete()
-          .eq('id', invoiceId)
-          .eq('user_id', userId);
-
-        if (deleteInvoiceError) {
-          throw deleteInvoiceError;
-        }
-
-        const localResponse = {
-          success: true,
-          message: `Invois dihapus. ${deletedItemsCount} item dihapus dari invois, 0 item kuantiti dikembalikan.`,
-          invoice_id: invoiceId,
-        };
-
-        console.log('[useDeleteInvoice] Draft invoice deleted via direct flow:', localResponse);
-        return localResponse;
-      }
-
-      // Non-draft invoices keep RPC path (wallet/stock reversal logic server-side).
+      // Use RPC function for atomic deletion with proper cleanup
       const { data, error } = await supabase.rpc('delete_invoice', {
         p_invoice_id: invoiceId,
         p_user_id: userId,
@@ -1150,7 +773,6 @@ export const useMarkInvoiceAsPaid = () => {
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
       // CRITICAL: Use correct query keys that match App.jsx
       queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['available-items', userId] });
       queryClient.invalidateQueries({ queryKey: ['clients', userId] });
       queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
       queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
@@ -1163,10 +785,6 @@ export const useMarkInvoiceAsPaid = () => {
         console.log('[useMarkInvoiceAsPaid] Refetching items for userId:', userId);
         await queryClient.refetchQueries({ queryKey: ['items', userId] });
         console.log('[useMarkInvoiceAsPaid] Items refetched - Dashboard/Sales should re-render now');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching available invoice items...');
-        await queryClient.refetchQueries({ queryKey: ['available-items', userId] });
-        console.log('[useMarkInvoiceAsPaid] Available invoice items refetched');
 
         console.log('[useMarkInvoiceAsPaid] Refetching wallets...');
         await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
@@ -1183,14 +801,6 @@ export const useMarkInvoiceAsPaid = () => {
         console.log('[useMarkInvoiceAsPaid] Refetching clients...');
         await queryClient.refetchQueries({ queryKey: ['clients', userId] });
         console.log('[useMarkInvoiceAsPaid] Clients refetched - Pelanggan should update now');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching dashboard sales...');
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-        console.log('[useMarkInvoiceAsPaid] Dashboard sales refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching invoice items...');
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        console.log('[useMarkInvoiceAsPaid] Invoice items refetched');
 
         console.log('[useMarkInvoiceAsPaid] ✅ Critical refetches complete');
       } catch (e) {
@@ -1311,797 +921,6 @@ export const useReverseInvoicePayment = () => {
   });
 };
 
-/**
- * Mutation to process non-stock invoice adjustments (goodwill/correction/cancel)
- * Pattern B: Non-destructive adjustment that keeps invoice as paid
- */
-export const useProcessRefund = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({ invoiceId, refundAmount, reason, notes, adjustmentType }) => {
-      if (!userId) throw new Error('User not authenticated');
-      const normalizedAdjustmentType = String(adjustmentType || '').trim().toLowerCase();
-      if (!normalizedAdjustmentType) {
-        throw new Error('Jenis adjustment wajib dipilih.');
-      }
-
-      console.log('[useProcessRefund] Processing refund:', {
-        invoiceId,
-        refundAmount,
-        reason,
-        notes,
-        adjustmentType: normalizedAdjustmentType,
-      });
-
-      const { data, error } = await supabase.rpc('process_refund', {
-        p_invoice_id: invoiceId,
-        p_user_id: userId,
-        p_refund_amount: refundAmount,
-        p_reason: reason,
-        p_notes: notes,
-        p_adjustment_type: normalizedAdjustmentType,
-      });
-
-      if (error) {
-        console.error('[useProcessRefund] RPC error:', error);
-        throw error;
-      }
-
-      if (!data || data.length === 0) {
-        throw new Error('No response from server');
-      }
-
-      const response = data[0];
-      if (!response.success) {
-        throw new Error(response.message || 'Failed to process adjustment');
-      }
-
-      console.log('[useProcessRefund] Success:', response);
-      return response;
-    },
-    onSuccess: async (response, { invoiceId }) => {
-      console.log('[useProcessRefund] Refund success response:', response);
-      console.log('[useProcessRefund] New balance from RPC:', response.new_balance);
-      console.log('[useProcessRefund] Invalidating queries...');
-
-      // Invalidate all related queries (same strategy as mark_invoice_as_paid)
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'client'
-      });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet'] });
-      queryClient.invalidateQueries({ queryKey: ['allWallets'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['pelanggan'] });
-      
-      // Dashboard queries with multiple key parameters - use predicate for fuzzy matching
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-      });
-
-      console.log('[useProcessRefund] Starting refetch of critical data...');
-
-      try {
-        console.log('[useProcessRefund] Refetching wallets...');
-        await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
-        console.log('[useProcessRefund] Wallets refetched');
-
-        console.log('[useProcessRefund] Refetching transactions...');
-        await queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] });
-        console.log('[useProcessRefund] Transactions refetched');
-        await queryClient.refetchQueries({ queryKey: ['transactions'] });
-        await queryClient.refetchQueries({ queryKey: ['wallet'] });
-        await queryClient.refetchQueries({ queryKey: ['allWallets'] });
-
-        console.log('[useProcessRefund] Refetching invoice details...');
-        await queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] });
-        console.log('[useProcessRefund] Invoice refetched');
-        await queryClient.refetchQueries({ queryKey: ['invoices'] });
-        await queryClient.refetchQueries({ queryKey: ['clients'] });
-        await queryClient.refetchQueries({ queryKey: ['pelanggan'] });
-
-        console.log('[useProcessRefund] Refetching items...');
-        await queryClient.refetchQueries({ queryKey: ['items', userId] });
-        console.log('[useProcessRefund] Items refetched');
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-
-        console.log('[useProcessRefund] Refetching dashboard refunds...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Dashboard refunds refetched');
-
-        console.log('[useProcessRefund] Refetching dashboard expenses...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Dashboard expenses refetched');
-
-        console.log('[useProcessRefund] Refetching business wallets...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Business wallets refetched');
-        console.log('[useProcessRefund] Refetching wallet analytics...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({ queryKey: ['dashboard'] });
-        await queryClient.refetchQueries({ queryKey: ['sales'] });
-        console.log('[useProcessRefund] Wallet analytics refetched');
-
-        console.log('[useProcessRefund] ✅ Critical refetches complete');
-      } catch (e) {
-        console.error('[useProcessRefund] ❌ Error during critical refetch:', e);
-      }
-
-      // Add small delay to ensure state updates propagate
-      await new Promise(resolve => setTimeout(resolve, 500));
-    },
-    onError: (error) => {
-      console.error('[useProcessRefund] Error:', error);
-    },
-  });
-};
-
-/**
- * Mutation to process physical item return (restore stock + reverse sale value)
- */
-export const useProcessInvoiceReturn = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({
-      invoiceId,
-      invoiceItemId,
-      returnQuantity,
-      refundAmount,
-      reason,
-      notes,
-    }) => {
-      if (!userId) throw new Error('User not authenticated');
-
-      console.log('[useProcessInvoiceReturn] Processing return:', {
-        invoiceId,
-        invoiceItemId,
-        returnQuantity,
-        refundAmount,
-        reason,
-        notes,
-      });
-
-      const { data, error } = await supabase.rpc('process_invoice_return', {
-        p_invoice_id: invoiceId,
-        p_user_id: userId,
-        p_invoice_item_id: invoiceItemId,
-        p_return_quantity: returnQuantity,
-        p_refund_amount: refundAmount,
-        p_reason: reason,
-        p_notes: notes,
-      });
-
-      if (error) {
-        console.error('[useProcessInvoiceReturn] RPC error:', error);
-        throw error;
-      }
-
-      if (!data || data.length === 0) {
-        throw new Error('No response from server');
-      }
-
-      const response = data[0];
-      if (!response.success) {
-        throw new Error(response.message || 'Failed to process return');
-      }
-
-      console.log('[useProcessInvoiceReturn] Success:', response);
-      return response;
-    },
-    onSuccess: async (_response, { invoiceId }) => {
-      // Broad invalidation (same pattern as payment/refund flows)
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet'] });
-      queryClient.invalidateQueries({ queryKey: ['allWallets'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['pelanggan'] });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'client'
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-      });
-
-      try {
-        await queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] });
-        await queryClient.refetchQueries({ queryKey: ['invoices'] });
-        await queryClient.refetchQueries({ queryKey: ['items', userId] });
-        await queryClient.refetchQueries({ queryKey: ['clients'] });
-        await queryClient.refetchQueries({ queryKey: ['pelanggan'] });
-        await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
-        await queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] });
-        await queryClient.refetchQueries({ queryKey: ['transactions'] });
-        await queryClient.refetchQueries({ queryKey: ['wallet'] });
-        await queryClient.refetchQueries({ queryKey: ['allWallets'] });
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({ queryKey: ['dashboard'] });
-        await queryClient.refetchQueries({ queryKey: ['sales'] });
-      } catch (e) {
-        console.error('[useProcessInvoiceReturn] Error during critical refetch:', e);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    },
-    onError: (error) => {
-      console.error('[useProcessInvoiceReturn] Error:', error);
-    },
-  });
-};
-
-/**
- * Mutation to update invoice shipping charged safely
- */
-export const useUpdateInvoiceShippingCharged = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({ invoiceId, shippingCharged }) => {
-      if (!userId) throw new Error('User not authenticated');
-      if (!invoiceId) throw new Error('Invoice ID is required');
-
-      const normalizedShipping = normalizeCurrencyAmount(shippingCharged, {
-        label: 'Caj pos',
-        allowEmptyAsZero: true,
-      });
-
-      if (!normalizedShipping.ok) {
-        throw new Error(normalizedShipping.message);
-      }
-
-      const { data, error } = await supabase.rpc('update_invoice_shipping_charged', {
-        p_invoice_id: invoiceId,
-        p_user_id: userId,
-        p_shipping_charged: normalizedShipping.value,
-      });
-
-      if (error) throw error;
-
-      const response = Array.isArray(data) ? data[0] : null;
-      if (!response?.success) {
-        throw new Error(response?.message || 'Gagal kemaskini caj pos');
-      }
-
-      return response;
-    },
-    onSuccess: (_, { invoiceId }) => {
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-    },
-  });
-};
-
-/**
- * Hook to fetch shipment details linked to an invoice
- */
-export const useInvoiceShipment = (invoiceId) => {
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useQuery({
-    queryKey: ['invoice-shipment', invoiceId, userId],
-    queryFn: async () => {
-      if (!invoiceId || !userId) return null;
-
-      const { data: invoiceData, error: invoiceError } = await supabase
-        .from('invoices')
-        .select('id, user_id, shipment_id')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (invoiceError) throw invoiceError;
-      if (!invoiceData?.shipment_id) return null;
-
-      const { data: shipmentData, error: shipmentError } = await supabase
-        .from('shipments')
-        .select('id, user_id, courier, tracking_no, ship_status, shipped_at, delivered_at, shipping_cost, courier_paid, courier_paid_at, notes, created_at, updated_at')
-        .eq('id', invoiceData.shipment_id)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (shipmentError) throw shipmentError;
-      return shipmentData || null;
-    },
-    enabled: !!invoiceId && !!userId,
-    staleTime: 0,
-  });
-};
-
-/**
- * Mutation to create/update shipment tracking info for an invoice
- */
-export const useSaveInvoiceShipment = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({ invoiceId, courier, trackingNo }) => {
-      if (!userId) throw new Error('User not authenticated');
-      if (!invoiceId) throw new Error('Invoice ID is required');
-
-      const shipmentTextValidation = validateShipmentTextFields({ courier, trackingNo });
-      if (!shipmentTextValidation.ok) {
-        throw new Error(shipmentTextValidation.message);
-      }
-
-      const cleanCourier = shipmentTextValidation.courier;
-      const cleanTrackingNo = shipmentTextValidation.trackingNo;
-
-      const { data: invoiceData, error: invoiceError } = await supabase
-        .from('invoices')
-        .select('id, user_id, shipment_id, shipping_method, shipping_charged, courier_payment_mode')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .single();
-
-      if (invoiceError) throw invoiceError;
-
-      let shipmentId = invoiceData.shipment_id;
-      const deliveryRequired = isDeliveryRequiredForInvoice(invoiceData);
-      const isPlatformMode = resolveCourierPaymentModeForInvoice(invoiceData) === COURIER_PAYMENT_MODES.PLATFORM;
-
-      if (!deliveryRequired && !shipmentId) {
-        throw new Error('Penghantaran tidak diperlukan untuk invois ini.');
-      }
-
-      if (!shipmentId) {
-        const { data: insertedShipment, error: insertShipmentError } = await supabase
-          .from('shipments')
-          .insert({
-            user_id: userId,
-            courier: cleanCourier || null,
-            tracking_no: cleanTrackingNo || null,
-            ship_status: 'pending',
-            shipping_cost: 0,
-            courier_paid: isPlatformMode,
-            courier_paid_at: isPlatformMode ? new Date().toISOString() : null,
-          })
-          .select('id')
-          .single();
-
-        if (insertShipmentError) throw insertShipmentError;
-
-        shipmentId = insertedShipment.id;
-
-        const { error: updateInvoiceError } = await supabase
-          .from('invoices')
-          .update({ shipment_id: shipmentId })
-          .eq('id', invoiceId)
-          .eq('user_id', userId);
-
-        if (updateInvoiceError) throw updateInvoiceError;
-
-        const { error: upsertLinkError } = await supabase
-          .from('shipment_invoices')
-          .upsert(
-            { shipment_id: shipmentId, invoice_id: invoiceId },
-            { onConflict: 'shipment_id,invoice_id', ignoreDuplicates: true }
-          );
-
-        if (upsertLinkError) throw upsertLinkError;
-      }
-
-      const shipmentUpdatePayload = {
-        courier: cleanCourier || null,
-        tracking_no: cleanTrackingNo || null,
-      };
-      if (isPlatformMode) {
-        shipmentUpdatePayload.shipping_cost = 0;
-        shipmentUpdatePayload.courier_paid = true;
-        shipmentUpdatePayload.courier_paid_at = new Date().toISOString();
-      }
-
-      const { data: shipmentData, error: updateShipmentError } = await supabase
-        .from('shipments')
-        .update(shipmentUpdatePayload)
-        .eq('id', shipmentId)
-        .eq('user_id', userId)
-        .select('id, user_id, courier, tracking_no, ship_status, shipped_at, delivered_at, shipping_cost, courier_paid, courier_paid_at, notes, created_at, updated_at')
-        .single();
-
-      if (updateShipmentError) throw updateShipmentError;
-      return shipmentData;
-    },
-    onSuccess: (_, { invoiceId }) => {
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-shipment', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-pending-shipping', userId] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-    },
-  });
-};
-
-/**
- * Mutation to update shipment status for an invoice
- */
-export const useUpdateInvoiceShipmentStatus = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({ invoiceId, shipStatus, courier, trackingNo }) => {
-      if (!userId) throw new Error('User not authenticated');
-      if (!invoiceId) throw new Error('Invoice ID is required');
-
-      const allowedStatuses = new Set(['not_required', 'pending', 'shipped', 'delivered', 'returned', 'cancelled']);
-      if (!allowedStatuses.has(shipStatus)) {
-        throw new Error('Status penghantaran tidak sah');
-      }
-
-      const shipmentTextValidation = validateShipmentTextFields({ courier, trackingNo });
-      if (!shipmentTextValidation.ok) {
-        throw new Error(shipmentTextValidation.message);
-      }
-
-      const cleanCourier = shipmentTextValidation.courier;
-      const cleanTrackingNo = shipmentTextValidation.trackingNo;
-
-      const { data: invoiceData, error: invoiceError } = await supabase
-        .from('invoices')
-        .select('id, user_id, shipment_id, shipping_method, shipping_charged, courier_payment_mode')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .single();
-
-      if (invoiceError) throw invoiceError;
-
-      let shipmentId = invoiceData.shipment_id;
-      const deliveryRequired = isDeliveryRequiredForInvoice(invoiceData);
-      const isPlatformMode = resolveCourierPaymentModeForInvoice(invoiceData) === COURIER_PAYMENT_MODES.PLATFORM;
-
-      if (!deliveryRequired && !shipmentId) {
-        throw new Error('Penghantaran tidak diperlukan untuk invois ini.');
-      }
-
-      if (!shipmentId) {
-        const { data: insertedShipment, error: insertShipmentError } = await supabase
-          .from('shipments')
-          .insert({
-            user_id: userId,
-            ship_status: shipStatus,
-            courier: cleanCourier || null,
-            tracking_no: cleanTrackingNo || null,
-            shipped_at: shipStatus === 'shipped' ? new Date().toISOString() : null,
-            delivered_at: shipStatus === 'delivered' ? new Date().toISOString() : null,
-            shipping_cost: 0,
-            courier_paid: isPlatformMode,
-            courier_paid_at: isPlatformMode ? new Date().toISOString() : null,
-          })
-          .select('id')
-          .single();
-
-        if (insertShipmentError) throw insertShipmentError;
-        shipmentId = insertedShipment.id;
-
-        const { error: updateInvoiceError } = await supabase
-          .from('invoices')
-          .update({ shipment_id: shipmentId })
-          .eq('id', invoiceId)
-          .eq('user_id', userId);
-
-        if (updateInvoiceError) throw updateInvoiceError;
-      }
-
-      const nextValues = {
-        ship_status: shipStatus,
-      };
-
-      if (cleanCourier) nextValues.courier = cleanCourier;
-      if (cleanTrackingNo) nextValues.tracking_no = cleanTrackingNo;
-      if (shipStatus === 'shipped') nextValues.shipped_at = new Date().toISOString();
-      if (shipStatus === 'delivered') {
-        nextValues.delivered_at = new Date().toISOString();
-        nextValues.shipped_at = nextValues.shipped_at || new Date().toISOString();
-      }
-      if (isPlatformMode) {
-        nextValues.shipping_cost = 0;
-        nextValues.courier_paid = true;
-        nextValues.courier_paid_at = new Date().toISOString();
-      }
-
-      const { data: shipmentData, error: updateShipmentError } = await supabase
-        .from('shipments')
-        .update(nextValues)
-        .eq('id', shipmentId)
-        .eq('user_id', userId)
-        .select('id, user_id, courier, tracking_no, ship_status, shipped_at, delivered_at, shipping_cost, courier_paid, courier_paid_at, notes, created_at, updated_at')
-        .single();
-
-      if (updateShipmentError) throw updateShipmentError;
-
-      const { error: upsertLinkError } = await supabase
-        .from('shipment_invoices')
-        .upsert(
-          { shipment_id: shipmentId, invoice_id: invoiceId },
-          { onConflict: 'shipment_id,invoice_id', ignoreDuplicates: true }
-        );
-
-      if (upsertLinkError) throw upsertLinkError;
-
-      return shipmentData;
-    },
-    onSuccess: (_, { invoiceId }) => {
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-shipment', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-pending-shipping', userId] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-    },
-  });
-};
-
-/**
- * Mutation to mark courier as paid and deduct wallet balance
- */
-export const useMarkShipmentCourierPaid = () => {
-  const queryClient = useQueryClient();
-  const { data: authData } = useQuery({
-    queryKey: ['auth'],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getSession();
-      return data;
-    },
-  });
-
-  const userId = authData?.session?.user?.id;
-
-  return useMutation({
-    mutationFn: async ({ invoiceId, shippingCost, walletId = null, paidAt = null, notes = '' }) => {
-      if (!userId) throw new Error('User not authenticated');
-      if (!invoiceId) throw new Error('Invoice ID is required');
-
-      const { data: invoiceMeta, error: invoiceMetaError } = await supabase
-        .from('invoices')
-        .select('id, user_id, courier_payment_mode')
-        .eq('id', invoiceId)
-        .eq('user_id', userId)
-        .maybeSingle();
-
-      if (invoiceMetaError) throw invoiceMetaError;
-      if (!invoiceMeta?.id) throw new Error('Invois tidak ditemui');
-
-      const isPlatformMode = resolveCourierPaymentModeForInvoice(invoiceMeta) === COURIER_PAYMENT_MODES.PLATFORM;
-      if (isPlatformMode) {
-        throw new Error('Mode platform: bayaran courier tidak direkodkan di wallet.');
-      }
-
-      const normalizedCost = normalizeCurrencyAmount(shippingCost, {
-        label: 'Kos courier',
-        allowEmptyAsZero: false,
-      });
-      if (!normalizedCost.ok) {
-        throw new Error(normalizedCost.message);
-      }
-
-      const normalizedNotes = normalizeTextInput(notes);
-      if (normalizedNotes.length > SHIPMENT_NOTES_MAX_LENGTH) {
-        throw new Error(`Catatan maksimum ${SHIPMENT_NOTES_MAX_LENGTH} aksara.`);
-      }
-
-      let paidAtIso = null;
-      if (paidAt !== null && paidAt !== undefined && String(paidAt).trim() !== '') {
-        const parsedPaidAt = new Date(paidAt);
-        if (Number.isNaN(parsedPaidAt.getTime())) {
-          throw new Error('Tarikh bayaran tidak sah.');
-        }
-        paidAtIso = parsedPaidAt.toISOString();
-      }
-
-      const { data, error } = await supabase.rpc('mark_shipment_courier_paid', {
-        p_invoice_id: invoiceId,
-        p_user_id: userId,
-        p_shipping_cost: normalizedCost.value,
-        p_wallet_id: walletId,
-        p_paid_at: paidAtIso,
-        p_notes: normalizedNotes || null,
-      });
-
-      if (error) {
-        throw error;
-      }
-
-      const response = Array.isArray(data) ? data[0] : null;
-      if (!response?.success) {
-        throw new Error(response?.message || 'Gagal rekod bayaran courier');
-      }
-
-      return response;
-    },
-    onSuccess: (_, { invoiceId }) => {
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-shipment', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-pending-shipping', userId] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'transactions' && query.queryKey.includes(userId),
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId,
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId,
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId,
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId,
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-      });
-    },
-  });
-};
-
 export default {
   useInvoices,
   useInvoiceDetail,
@@ -2114,12 +933,5 @@ export default {
   useDeleteInvoice,
   useMarkInvoiceAsPaid,
   useReverseInvoicePayment,
-  useProcessRefund,
-  useProcessInvoiceReturn,
-  useUpdateInvoiceShippingCharged,
-  useInvoiceShipment,
-  useSaveInvoiceShipment,
-  useUpdateInvoiceShipmentStatus,
-  useMarkShipmentCourierPaid,
   createAutoInvoiceForSoldItem,
 };

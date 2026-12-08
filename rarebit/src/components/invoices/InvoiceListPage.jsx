@@ -17,7 +17,6 @@ const InvoiceListPage = () => {
   const [sortBy, setSortBy] = useState('date-desc');
   const [dateRange, setDateRange] = useState({ start: '', end: '' });
   const [showSortDropdown, setShowSortDropdown] = useState(false);
-  const [showStatusDropdown, setShowStatusDropdown] = useState(false);
 
   // Get current user
   const { data: authData } = useQuery({
@@ -101,160 +100,122 @@ const InvoiceListPage = () => {
   }
 
   return (
-    <div style={{width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '1.5rem'}}>
+    <div className="space-y-6 p-6">
       {/* Header */}
-      <div style={{display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', width: '100%', boxSizing: 'border-box'}}>
-        <div style={{flex: 1}}>
+      <div className="flex items-center justify-between">
+        <div>
           <h1 className="text-3xl font-bold">Senarai Invois</h1>
           <p className="mt-2 text-gray-600">Urus dan lihat semua invois anda</p>
         </div>
-        <div style={{whiteSpace: 'nowrap'}}>
-          <Button onClick={handleCreateInvoice} size="sm" style={{display: 'flex', gap: '0.5rem'}}>
-            <Plus className="h-4 w-4" />
-            Invois
-          </Button>
-        </div>
+        <Button onClick={handleCreateInvoice} className="gap-2">
+          <Plus className="h-4 w-4" />
+          Buat Invois
+        </Button>
       </div>
 
       {/* Filters */}
-      <div style={{width: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '0.75rem', borderRadius: '0.5rem', border: '1px solid var(--border)', backgroundColor: 'white', padding: '1rem'}}>
-        {/* Search */}
-        <div className="relative" style={{width: '100%', boxSizing: 'border-box'}}>
-          <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-          <Input
-            placeholder="Cari nombor invois atau pembeli..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
-            style={{width: '100%', boxSizing: 'border-box'}}
-          />
-        </div>
-
-        {/* Status Filter - Dropdown */}
-        <div style={{position: 'relative', width: '100%', boxSizing: 'border-box', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0}}>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowStatusDropdown(!showStatusDropdown)}
-            className="w-full"
-            style={{display: 'flex', width: '100%', boxSizing: 'border-box', minWidth: 0, justifyContent: 'space-between', padding: '0.5rem 0.75rem'}}
-          >
-            <span className="text-xs">
-              {statusFilter === '' && 'Semua'}
-              {statusFilter === 'draft' && 'Draf'}
-              {statusFilter === 'finalized' && 'Muktamad'}
-              {statusFilter === 'paid' && 'Dibayar'}
-              {statusFilter === 'cancelled' && 'Dibatalkan'}
-            </span>
-            <ChevronDown className="h-4 w-4" />
-          </Button>
-          {showStatusDropdown && (
-            <div className="absolute left-0 top-full z-10 mt-1 w-full rounded-lg border bg-white shadow-lg">
-              {[
-                { value: '', label: 'Semua' },
-                { value: 'draft', label: 'Draf' },
-                { value: 'finalized', label: 'Muktamad' },
-                { value: 'paid', label: 'Dibayar' },
-                { value: 'cancelled', label: 'Dibatalkan' },
-              ].map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => {
-                    setStatusFilter(option.value);
-                    setShowStatusDropdown(false);
-                  }}
-                  className={`block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 first:rounded-t-lg last:rounded-b-lg ${
-                    statusFilter === option.value ? 'bg-blue-50 font-medium text-blue-600' : ''
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Date Range */}
-        <div style={{display: 'flex', flexDirection: 'column', gap: '0.5rem', width: '100%', boxSizing: 'border-box', minWidth: 0}} className="md:flex-row md:items-center">
-          <div style={{flex: 1, width: '100%', boxSizing: 'border-box'}}>
+      <div className="space-y-4 rounded-lg border bg-white p-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {/* Search */}
+          <div className="relative">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
             <Input
-              type="date"
-              value={dateRange.start}
-              onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
-              placeholder="Dari Tarikh"
-              style={{width: '100%', boxSizing: 'border-box'}}
+              placeholder="Cari nombor invois atau pembeli..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
             />
           </div>
-          <div style={{flex: 1, width: '100%', boxSizing: 'border-box'}}>
-            <Input
-              type="date"
-              value={dateRange.end}
-              onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
-              placeholder="Hingga Tarikh"
-              style={{width: '100%', boxSizing: 'border-box'}}
-            />
+
+          {/* Status Filter - Button Group */}
+          <div className="flex gap-2">
+            {['', 'draft', 'finalized', 'paid', 'cancelled'].map((status) => (
+              <Button
+                key={status}
+                variant={statusFilter === status ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => setStatusFilter(status)}
+                className="text-xs"
+              >
+                {status === '' && 'Semua'}
+                {status === 'draft' && 'Draf'}
+                {status === 'finalized' && 'Muktamad'}
+                {status === 'paid' && 'Dibayar'}
+                {status === 'cancelled' && 'Dibatalkan'}
+              </Button>
+            ))}
           </div>
-          
-          {/* Clear Date Button */}
-          <div style={{position: 'relative', flex: 1, boxSizing: 'border-box', minWidth: 0, width: '100%', display: 'flex'}}>
+
+          {/* Sort - Dropdown */}
+          <div className="relative">
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setDateRange({ start: '', end: '' })}
-              className="w-full"
-              style={{display: 'flex', width: '100%', boxSizing: 'border-box', minWidth: 0, whiteSpace: 'nowrap', justifyContent: 'center', padding: '0.5rem 0.75rem'}}
+              onClick={() => setShowSortDropdown(!showSortDropdown)}
+              className="w-full justify-between"
             >
-              Kosongkan Tarikh
+              <span className="text-xs">
+                {[
+                  { value: 'date-desc', label: 'Terbaru' },
+                  { value: 'date-asc', label: 'Tertua' },
+                  { value: 'amount-desc', label: 'Tertinggi' },
+                  { value: 'amount-asc', label: 'Terendah' },
+                  { value: 'buyer-asc', label: 'Pembeli A-Z' },
+                  { value: 'buyer-desc', label: 'Pembeli Z-A' },
+                ].find((opt) => opt.value === sortBy)?.label || 'Isihan'}
+              </span>
+              <ChevronDown className="h-4 w-4" />
             </Button>
+            {showSortDropdown && (
+              <div className="absolute right-0 top-full z-10 mt-1 w-full rounded-lg border bg-white shadow-lg">
+                {[
+                  { value: 'date-desc', label: 'Terbaru' },
+                  { value: 'date-asc', label: 'Tertua' },
+                  { value: 'amount-desc', label: 'Tertinggi' },
+                  { value: 'amount-asc', label: 'Terendah' },
+                  { value: 'buyer-asc', label: 'Pembeli A-Z' },
+                  { value: 'buyer-desc', label: 'Pembeli Z-A' },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    onClick={() => {
+                      setSortBy(option.value);
+                      setShowSortDropdown(false);
+                    }}
+                    className={`block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 first:rounded-t-lg last:rounded-b-lg ${
+                      sortBy === option.value ? 'bg-blue-50 font-medium text-blue-600' : ''
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
-        
-        {/* Sort Row */}
-        <div style={{position: 'relative', width: '100%', boxSizing: 'border-box', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0}}>
+
+        {/* Date Range */}
+        <div className="flex gap-4">
+          <Input
+            type="date"
+            value={dateRange.start}
+            onChange={(e) => setDateRange({ ...dateRange, start: e.target.value })}
+            placeholder="Dari Tarikh"
+          />
+          <Input
+            type="date"
+            value={dateRange.end}
+            onChange={(e) => setDateRange({ ...dateRange, end: e.target.value })}
+            placeholder="Hingga Tarikh"
+          />
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setShowSortDropdown(!showSortDropdown)}
-            className="w-full"
-            style={{display: 'flex', width: '100%', boxSizing: 'border-box', minWidth: 0, justifyContent: 'space-between', padding: '0.5rem 0.75rem'}}
+            onClick={() => setDateRange({ start: '', end: '' })}
+            className="whitespace-nowrap"
           >
-            <span className="text-xs">
-              {[
-                { value: 'date-desc', label: 'Terbaru' },
-                { value: 'date-asc', label: 'Tertua' },
-                { value: 'amount-desc', label: 'Tertinggi' },
-                { value: 'amount-asc', label: 'Terendah' },
-                { value: 'buyer-asc', label: 'Pembeli A-Z' },
-                { value: 'buyer-desc', label: 'Pembeli Z-A' },
-              ].find((opt) => opt.value === sortBy)?.label || 'Isihan'}
-            </span>
-            <ChevronDown className="h-4 w-4" />
+            Kosongkan Tarikh
           </Button>
-          {showSortDropdown && (
-            <div className="absolute right-0 top-full z-10 mt-1 w-full rounded-lg border bg-white shadow-lg">
-              {[
-                { value: 'date-desc', label: 'Terbaru' },
-                { value: 'date-asc', label: 'Tertua' },
-                { value: 'amount-desc', label: 'Tertinggi' },
-                { value: 'amount-asc', label: 'Terendah' },
-                { value: 'buyer-asc', label: 'Pembeli A-Z' },
-                { value: 'buyer-desc', label: 'Pembeli Z-A' },
-              ].map((option) => (
-                <button
-                  key={option.value}
-                  onClick={() => {
-                    setSortBy(option.value);
-                    setShowSortDropdown(false);
-                  }}
-                  className={`block w-full px-4 py-2 text-left text-sm hover:bg-gray-100 first:rounded-t-lg last:rounded-b-lg ${
-                    sortBy === option.value ? 'bg-blue-50 font-medium text-blue-600' : ''
-                  }`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </div>
 
@@ -267,11 +228,9 @@ const InvoiceListPage = () => {
       {filteredInvoices.length === 0 ? (
         <div className="rounded-lg border border-dashed bg-white p-8 text-center">
           <p className="mb-4 text-gray-600">Tiada invois ditemui</p>
-          <div className="flex justify-center">
-            <Button onClick={handleCreateInvoice} variant="outline" style={{display: 'flex'}}>
-              Buat Invois Pertama Anda
-            </Button>
-          </div>
+          <Button onClick={handleCreateInvoice} variant="outline">
+            Buat Invois Pertama Anda
+          </Button>
         </div>
       ) : (
         <div className="rounded-lg border bg-white overflow-hidden">

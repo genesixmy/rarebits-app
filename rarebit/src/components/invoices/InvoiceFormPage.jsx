@@ -12,7 +12,7 @@ import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Trash2, Plus, X, ChevronLeft } from 'lucide-react';
+import { Trash2, Plus, X } from 'lucide-react';
 import { format } from 'date-fns';
 import { ms } from 'date-fns/locale';
 import toast from 'react-hot-toast';
@@ -338,30 +338,22 @@ const InvoiceFormPage = () => {
   };
 
   return (
-    <div className="space-y-6 p-6" style={{width: '100%', maxWidth: '100%', boxSizing: 'border-box'}}>
+    <div className="space-y-6 p-6">
       {/* Header */}
-      <div style={{display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: '1rem', width: '100%', boxSizing: 'border-box'}}>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="w-fit h-fit flex-shrink-0"
-          onClick={() => navigate('/invoices')}
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </Button>
-        <div style={{minWidth: 0, width: '100%'}}>
-          <h1 className="text-3xl font-bold break-words">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">
             {invoiceId ? 'Sunting Invois' : 'Buat Invois Baru'}
           </h1>
-          <p className="mt-2 text-gray-600 text-sm">
+          <p className="mt-2 text-gray-600">
             {invoiceId ? 'Kemaskini butiran invois' : 'Buat invois untuk pembeli anda'}
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 w-full min-w-0">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Form Section */}
-        <div className="space-y-6 lg:col-span-2 min-w-0">
+        <div className="space-y-6 lg:col-span-2">
           {/* Client Selection */}
           <Card>
             <CardHeader>
@@ -393,50 +385,46 @@ const InvoiceFormPage = () => {
                   </div>
                 )}
                 {selectedClientId && (
-                  <div className="flex justify-center">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setSelectedClientId('')}
-                      style={{display: 'flex', marginTop: '0.5rem'}}
-                    >
-                      Padam Pilihan (Tetamu)
-                    </Button>
-                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelectedClientId('')}
+                    className="mt-2 w-full"
+                  >
+                    Padam Pilihan (Invois Tetamu)
+                  </Button>
                 )}
               </div>
             </CardContent>
           </Card>
 
           {/* Items Selection */}
-          <Card className="overflow-hidden" style={{width: '100%', boxSizing: 'border-box'}}>
-            <CardHeader style={{display: 'flex', flexDirection: 'row', gap: '1rem', width: '100%', boxSizing: 'border-box', alignItems: 'flex-start', justifyContent: 'space-between'}}>
-              <div style={{minWidth: 0, flex: 1}}>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
                 <CardTitle>Item Invois</CardTitle>
                 <CardDescription>
                   {selectedItems.length + manualItems.length} item ({selectedItems.length} invois + {manualItems.length} manual)
                 </CardDescription>
               </div>
-              <div style={{display: 'flex', gap: '0.5rem', whiteSpace: 'nowrap', flexShrink: 0}}>
+              <div className="flex gap-2">
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setShowItemSelector(true)}
-                  style={{display: 'flex', gap: '0.5rem'}}
+                  className="gap-2"
                 >
                   <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">Tambah Item</span>
-                  <span className="sm:hidden">Item</span>
+                  Tambah Item
                 </Button>
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => setShowManualItemForm(true)}
-                  style={{display: 'flex', gap: '0.5rem'}}
+                  className="gap-2"
                 >
                   <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">Manual</span>
-                  <span className="sm:hidden">+</span>
+                  Tambah Manual
                 </Button>
               </div>
             </CardHeader>
@@ -458,13 +446,13 @@ const InvoiceFormPage = () => {
                     return (
                     <div
                       key={item.id}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between rounded-lg border p-3 gap-3"
+                      className="flex items-center justify-between rounded-lg border p-3"
                     >
                       <div className="flex-1">
                         <p className="font-medium">{item.name}</p>
                         <p className="text-sm text-gray-600">{item.category}</p>
                       </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
                           <div className="flex items-center gap-1">
                             <Input
@@ -485,12 +473,12 @@ const InvoiceFormPage = () => {
                             {formatCurrency(item.selling_price)}
                           </span>
                         </div>
-                        <div className="w-24 text-right font-semibold sm:text-left">
+                        <div className="w-24 text-right font-semibold">
                           {formatCurrency(item.selling_price * (item.quantity || 1))}
                         </div>
                         <button
                           onClick={() => handleRemoveItem(item.id)}
-                          className="ml-2 text-red-600 hover:text-red-800 self-start"
+                          className="ml-2 text-red-600 hover:text-red-800"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -503,13 +491,13 @@ const InvoiceFormPage = () => {
                   {manualItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex flex-col sm:flex-row sm:items-center sm:justify-between rounded-lg border p-3 bg-blue-50 gap-3"
+                      className="flex items-center justify-between rounded-lg border p-3 bg-blue-50"
                     >
                       <div className="flex-1">
                         <p className="font-medium">{item.name}</p>
                         <p className="text-sm text-gray-600">Manual Item</p>
                       </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
                           <Input
                             type="number"
@@ -523,12 +511,12 @@ const InvoiceFormPage = () => {
                             {formatCurrency(item.selling_price)}
                           </span>
                         </div>
-                        <div className="w-24 text-right font-semibold sm:text-left">
+                        <div className="w-24 text-right font-semibold">
                           {formatCurrency(item.selling_price * (item.quantity || 1))}
                         </div>
                         <button
                           onClick={() => handleRemoveManualItem(item.id)}
-                          className="ml-2 text-red-600 hover:text-red-800 self-start"
+                          className="ml-2 text-red-600 hover:text-red-800"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -565,11 +553,10 @@ const InvoiceFormPage = () => {
                     placeholder="0.00"
                   />
                 </div>
-                <div className="flex gap-2 flex-col sm:flex-row w-full">
+                <div className="flex gap-2">
                   <Button
                     onClick={handleAddManualItem}
-                    className="w-full"
-                    style={{display: 'flex', backgroundColor: '#2563eb', color: 'white', flex: 1, width: '100%', boxSizing: 'border-box', minWidth: 0, padding: '0.5rem 0.75rem'}}
+                    className="flex-1 bg-blue-600 hover:bg-blue-700"
                   >
                     Tambah Item
                   </Button>
@@ -580,8 +567,6 @@ const InvoiceFormPage = () => {
                       setManualItemName('');
                       setManualItemPrice('');
                     }}
-                    className="w-full"
-                    style={{display: 'flex', flex: 1, width: '100%', boxSizing: 'border-box', minWidth: 0, padding: '0.5rem 0.75rem'}}
                   >
                     Batal
                   </Button>
@@ -641,12 +626,11 @@ const InvoiceFormPage = () => {
                 </div>
               )}
 
-              <div className="space-y-2 pt-4 flex flex-col gap-2 sm:flex-row w-full">
+              <div className="space-y-2 pt-4">
                 <Button
                   onClick={handleSaveInvoice}
                   disabled={selectedItems.length === 0 && manualItems.length === 0}
                   className="w-full"
-                  style={{display: 'flex', flex: 1, width: '100%', boxSizing: 'border-box', minWidth: 0, padding: '0.5rem 0.75rem'}}
                 >
                   {invoiceId ? 'Kemaskini Invois' : 'Simpan Invois'}
                 </Button>
@@ -654,7 +638,6 @@ const InvoiceFormPage = () => {
                   variant="outline"
                   onClick={() => navigate('/invoices')}
                   className="w-full"
-                  style={{display: 'flex', flex: 1, width: '100%', boxSizing: 'border-box', minWidth: 0, padding: '0.5rem 0.75rem'}}
                 >
                   Batal
                 </Button>
@@ -666,10 +649,10 @@ const InvoiceFormPage = () => {
 
       {/* Item Selector Card */}
       {showItemSelector && (
-        <Card className="mt-6 border-blue-200 bg-blue-50 overflow-hidden" style={{width: '100%', maxWidth: '100%', boxSizing: 'border-box'}}>
-          <CardHeader style={{width: '100%', boxSizing: 'border-box'}}>
-            <div style={{display: 'flex', flexDirection: 'row', gap: '0.75rem', width: '100%', boxSizing: 'border-box', alignItems: 'center', justifyContent: 'space-between'}}>
-              <div style={{minWidth: 0, flex: 1}}>
+        <Card className="mt-6 border-blue-200 bg-blue-50">
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
                 <CardTitle>Pilih Item</CardTitle>
                 <CardDescription>
                   Cari dan pilih item untuk ditambahkan ke invois
@@ -679,7 +662,6 @@ const InvoiceFormPage = () => {
                 variant="ghost"
                 size="sm"
                 onClick={() => setShowItemSelector(false)}
-                style={{display: 'flex', whiteSpace: 'nowrap', flexShrink: 0}}
               >
                 Tutup
               </Button>
@@ -704,13 +686,13 @@ const InvoiceFormPage = () => {
                 filteredAvailableItems.map((item) => (
                   <div
                     key={item.id}
-                    className="flex flex-col sm:flex-row sm:items-center sm:justify-between rounded-lg border p-3 hover:bg-gray-50 gap-3"
+                    className="flex items-center justify-between rounded-lg border p-3 hover:bg-gray-50"
                   >
                     <div className="flex-1">
                       <p className="font-medium">{item.name}</p>
                       <p className="text-sm text-gray-600">{item.category}</p>
                     </div>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="flex items-center gap-3">
                       <span className="font-semibold">
                         {formatCurrency(item.selling_price)}
                       </span>

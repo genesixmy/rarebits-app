@@ -10,10 +10,6 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import ClientFormModal from './ClientFormModal';
 import {
-  FINANCIAL_SETTLED_INVOICE_STATUSES,
-  resolveInvoiceCollectedSummary,
-} from '@/lib/financialDefinitions';
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -38,30 +34,28 @@ const fetchClientsWithStats = async (userId) => {
     .order('name', { ascending: true });
   if (clientsError) throw clientsError;
 
-  const { data: paidInvoices, error: invoicesError } = await supabase
-    .from('invoices')
-    .select('*')
+  const { data: items, error: itemsError } = await supabase
+    .from('items')
+    .select('client_id, selling_price, actual_sold_amount, invoice_quantity, status')
     .eq('user_id', userId)
-    .in('status', Array.from(FINANCIAL_SETTLED_INVOICE_STATUSES))
-    .not('client_id', 'is', null)
-    .order('created_at', { ascending: false });
-  if (invoicesError) throw invoicesError;
+    .not('client_id', 'is', null);
+  if (itemsError) throw itemsError;
 
-  console.log('[ClientsPage] fetchClientsWithStats - paid invoices fetched:', {
-    count: paidInvoices?.length || 0,
+  console.log('[ClientsPage] fetchClientsWithStats - items fetched:', {
+    count: items.length,
+    itemsWithActualSoldAmount: items.filter(i => i.actual_sold_amount > 0).length
   });
 
-  const stats = (paidInvoices || []).reduce((acc, invoice) => {
-    const clientId = invoice?.client_id;
-    if (!clientId) return acc;
-
-    if (!acc[clientId]) {
-      acc[clientId] = { purchases: 0, totalSpend: 0 };
+  const stats = items.reduce((acc, item) => {
+    // Only count items that have been invoiced (have actual_sold_amount > 0 or status = 'terjual')
+    if (item.actual_sold_amount > 0 || item.status === 'terjual') {
+      if (!acc[item.client_id]) {
+        acc[item.client_id] = { purchases: 0, totalSpend: 0 };
+      }
+      acc[item.client_id].purchases += 1;
+      const amount = parseFloat(item.actual_sold_amount) || parseFloat(item.selling_price) || 0;
+      acc[item.client_id].totalSpend += amount;
     }
-
-    acc[clientId].purchases += 1;
-    acc[clientId].totalSpend += resolveInvoiceCollectedSummary(invoice).finalTotal;
-
     return acc;
   }, {});
 
