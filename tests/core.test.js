@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { QueryClient } from '@tanstack/react-query';
+import { getSaleLineItemSubtotal } from '../src/lib/financialDefinitions.js';
+import { canReversePayment, refreshInvoiceFinancials } from '../src/lib/invoices/payment.js';
 import { getInvoicePlatformFeeTotal } from '../src/lib/invoiceFees.js';
 import {
   isDeliveryRequiredForInvoice,
@@ -42,4 +45,47 @@ test('legacy invoices infer delivery from a positive shipping charge', () => {
 test('platform-managed courier payments are distinct from default seller collection', () => {
   assert.equal(resolveCourierPaymentModeForInvoice({ courier_payment_mode: 'platform' }), 'platform');
   assert.equal(resolveCourierPaymentModeForInvoice({}), 'seller');
+});
+
+test('missing line total applies a return refund only once', () => {
+  const line = {
+    quantity: 2, unit_price: 25,
+    invoice_item_returns: [{ returned_quantity: 1, refund_amount: 25 }],
+  };
+  assert.equal(getSaleLineItemSubtotal(line), 25);
+});
+
+test('reversal is available only for an identifiable, unadjusted payment', () => {
+  const sale = { id: 'sale1', transaction_type: 'sale', metadata: { stock_debits: {} } };
+  const invoice = { status: 'paid', adjustment_total: 0, returned_total: 0, transactions: [sale] };
+  assert.equal(canReversePayment(invoice), true);
+  for (const change of [
+    { status: 'finalized' }, { adjustment_total: 10 }, { returned_total: 25 },
+    { transactions: [{ ...sale, metadata: {} }] }, { transactions: [sale, sale] },
+    { transactions: [sale, { type: 'refund_adjustment', metadata: { reverses_payment_id: sale.id } }] },
+    { invoice_refunds: [{ amount: 10 }] }, { shipment_id: 'pending' },
+  ]) assert.equal(canReversePayment({ ...invoice, ...change }), false);
+  const courier = { ...invoice, shipment_id: 's1' };
+  const pending = { id: 's1', shipping_cost: 0, ship_status: 'pending' };
+  assert.equal(canReversePayment(courier, pending), true);
+  assert.equal(canReversePayment(courier, { ...pending, ship_status: 'shipped' }), false);
+  assert.equal(canReversePayment(courier, { ...pending, courier_paid: true }), false);
+});
+
+test('financial changes refresh inactive dashboard and account queries for the current user', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const related = [
+    ['dashboard-business-wallet-balance', 'a'], ['dashboard-sales', 'a'], ['items', 'a'],
+    ['transactions', 'wallet1', 'a'], ['transactions', 'a', 'all'], ['wallet', 'wallet1', 'a'],
+    ['invoice', 'inv1'], ['invoice-items', 'a'], ['wallet-monthly-summary', 'a', 'wallet1'],
+  ];
+  const unrelated = [['invoice', 'inv2'], ['wallets', 'b'], ['transactions', 'wallet1', 'b'], ['theme']];
+  for (const queryKey of [...related, ...unrelated]) {
+    let calls = 0;
+    await client.fetchQuery({ queryKey, queryFn: async () => ++calls });
+  }
+  await refreshInvoiceFinancials(client, 'a', 'inv1');
+  for (const key of related) assert.equal(client.getQueryData(key), 2);
+  for (const key of unrelated) assert.equal(client.getQueryData(key), 1);
+  client.clear();
 });

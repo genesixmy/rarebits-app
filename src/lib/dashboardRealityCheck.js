@@ -1,5 +1,5 @@
-import { COURIER_PAYMENT_MODES, resolveCourierPaymentModeForInvoice } from '@/lib/shipping';
-import { getInvoicePlatformFeeTotal } from '@/lib/invoiceFees';
+import { COURIER_PAYMENT_MODES, resolveCourierPaymentModeForInvoice } from './shipping.js';
+import { getInvoicePlatformFeeTotal } from './invoiceFees.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

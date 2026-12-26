@@ -81,7 +81,7 @@ const TransactionList = ({
               let title;
               let subtitle = tx.wallets?.name || 'Akaun Dipadam';
               let isEditable = true;
-              let isDeletable = true;
+              let isDeletable = !tx.invoice_id;
 
               if (isSale) {
                 icon = <TrendingUp className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />;

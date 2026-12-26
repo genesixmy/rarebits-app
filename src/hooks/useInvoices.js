@@ -1,3 +1,4 @@
+import { refreshInvoiceFinancials } from '@/lib/invoices/payment';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 import {
@@ -212,6 +213,7 @@ export const useInvoiceDetail = (invoiceId) => {
             item_name,
             item:items(id, name, category, image_url)
           ),
+          transactions(id, type, transaction_type, metadata),
           refunds(id, amount, reason, notes, issued_at, created_at),
           invoice_refunds(
             id,
@@ -1139,78 +1141,7 @@ export const useMarkInvoiceAsPaid = () => {
       console.log('[useMarkInvoiceAsPaid] Success:', response);
       return response;
     },
-    onSuccess: async (response, { invoiceId }) => {
-      console.log('[useMarkInvoiceAsPaid] Payment success response:', response);
-      console.log('[useMarkInvoiceAsPaid] New balance from RPC:', response.new_balance);
-      console.log('[useMarkInvoiceAsPaid] UserId for queries:', userId);
-      console.log('[useMarkInvoiceAsPaid] Invalidating queries...');
-
-      // Invalidate all related queries across the platform
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      // CRITICAL: Use correct query keys that match App.jsx
-      queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['available-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['clients', userId] });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-
-      console.log('[useMarkInvoiceAsPaid] Starting refetch of critical data...');
-
-      // CRITICAL FIX: Refetch items which will trigger Dashboard/Sales re-render via prop change
-      // refetchQueries returns a promise that resolves when all queries are fetched
-      try {
-        console.log('[useMarkInvoiceAsPaid] Refetching items for userId:', userId);
-        await queryClient.refetchQueries({ queryKey: ['items', userId] });
-        console.log('[useMarkInvoiceAsPaid] Items refetched - Dashboard/Sales should re-render now');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching available invoice items...');
-        await queryClient.refetchQueries({ queryKey: ['available-items', userId] });
-        console.log('[useMarkInvoiceAsPaid] Available invoice items refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching wallets...');
-        await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
-        console.log('[useMarkInvoiceAsPaid] Wallets refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching transactions...');
-        await queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] });
-        console.log('[useMarkInvoiceAsPaid] Transactions refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching invoice details...');
-        await queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] });
-        console.log('[useMarkInvoiceAsPaid] Invoice refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching clients...');
-        await queryClient.refetchQueries({ queryKey: ['clients', userId] });
-        console.log('[useMarkInvoiceAsPaid] Clients refetched - Pelanggan should update now');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching dashboard sales...');
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-        console.log('[useMarkInvoiceAsPaid] Dashboard sales refetched');
-
-        console.log('[useMarkInvoiceAsPaid] Refetching invoice items...');
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        console.log('[useMarkInvoiceAsPaid] Invoice items refetched');
-
-        console.log('[useMarkInvoiceAsPaid] ✅ Critical refetches complete');
-      } catch (e) {
-        console.error('[useMarkInvoiceAsPaid] ❌ Error during critical refetch:', e);
-      }
-
-      // Add small delay to ensure state updates propagate
-      await new Promise(resolve => setTimeout(resolve, 500));
-
-      // Refetch other queries in parallel (less critical for immediate UI update)
-      try {
-        console.log('[useMarkInvoiceAsPaid] Refetching invoices list...');
-        await queryClient.refetchQueries({ queryKey: ['invoices'] });
-        console.log('[useMarkInvoiceAsPaid] Invoices list refetched');
-      } catch (e) {
-        console.error('[useMarkInvoiceAsPaid] Error refetching invoices:', e);
-      }
-
-      console.log('[useMarkInvoiceAsPaid] ✅ All refetches complete - dashboard, sales, pelanggan should now be updated');
-    },
+    onSuccess: (_, { invoiceId }) => refreshInvoiceFinancials(queryClient, userId, invoiceId),
     onError: (error) => {
       console.error('[useMarkInvoiceAsPaid] Error:', error);
     },
@@ -1258,53 +1189,7 @@ export const useReverseInvoicePayment = () => {
       console.log('[useReverseInvoicePayment] Success:', response);
       return response;
     },
-    onSuccess: async (response, { invoiceId }) => {
-      console.log('[useReverseInvoicePayment] Payment reversal success:', response);
-      console.log('[useReverseInvoicePayment] New balance from RPC:', response.new_balance);
-      console.log('[useReverseInvoicePayment] Invalidating queries...');
-
-      // Invalidate all related queries across the platform
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      // Be specific with user ID for wallet and transaction queries
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['pelanggan'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-
-      console.log('[useReverseInvoicePayment] Starting refetch of invoice detail, wallets and transactions...');
-
-      // CRITICAL FIX: Force immediate refetch and AWAIT the promises
-      // This ensures wallets and transactions are updated before the UI is re-rendered
-      try {
-        await Promise.all([
-          queryClient.refetchQueries({ queryKey: ['wallets', userId] }),
-          queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] }),
-          queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] })
-        ]);
-        console.log('[useReverseInvoicePayment] Critical refetches complete');
-      } catch (e) {
-        console.error('[useReverseInvoicePayment] Error during critical refetch:', e);
-      }
-
-      // Refetch other queries in parallel (less critical for immediate UI update)
-      try {
-        await Promise.all([
-          queryClient.refetchQueries({ queryKey: ['invoices'] }),
-          queryClient.refetchQueries({ queryKey: ['dashboard'] }),
-          queryClient.refetchQueries({ queryKey: ['clients'] }),
-          queryClient.refetchQueries({ queryKey: ['pelanggan'] }),
-          queryClient.refetchQueries({ queryKey: ['sales'] })
-        ]);
-        console.log('[useReverseInvoicePayment] Secondary refetches complete');
-      } catch (e) {
-        console.error('[useReverseInvoicePayment] Error during secondary refetch:', e);
-      }
-
-      console.log('[useReverseInvoicePayment] All refetches complete - wallet should now be updated');
-    },
+    onSuccess: (_, { invoiceId }) => refreshInvoiceFinancials(queryClient, userId, invoiceId),
     onError: (error) => {
       console.error('[useReverseInvoicePayment] Error:', error);
     },
@@ -1369,111 +1254,7 @@ export const useProcessRefund = () => {
       console.log('[useProcessRefund] Success:', response);
       return response;
     },
-    onSuccess: async (response, { invoiceId }) => {
-      console.log('[useProcessRefund] Refund success response:', response);
-      console.log('[useProcessRefund] New balance from RPC:', response.new_balance);
-      console.log('[useProcessRefund] Invalidating queries...');
-
-      // Invalidate all related queries (same strategy as mark_invoice_as_paid)
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'client'
-      });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet'] });
-      queryClient.invalidateQueries({ queryKey: ['allWallets'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['pelanggan'] });
-      
-      // Dashboard queries with multiple key parameters - use predicate for fuzzy matching
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-      });
-
-      console.log('[useProcessRefund] Starting refetch of critical data...');
-
-      try {
-        console.log('[useProcessRefund] Refetching wallets...');
-        await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
-        console.log('[useProcessRefund] Wallets refetched');
-
-        console.log('[useProcessRefund] Refetching transactions...');
-        await queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] });
-        console.log('[useProcessRefund] Transactions refetched');
-        await queryClient.refetchQueries({ queryKey: ['transactions'] });
-        await queryClient.refetchQueries({ queryKey: ['wallet'] });
-        await queryClient.refetchQueries({ queryKey: ['allWallets'] });
-
-        console.log('[useProcessRefund] Refetching invoice details...');
-        await queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] });
-        console.log('[useProcessRefund] Invoice refetched');
-        await queryClient.refetchQueries({ queryKey: ['invoices'] });
-        await queryClient.refetchQueries({ queryKey: ['clients'] });
-        await queryClient.refetchQueries({ queryKey: ['pelanggan'] });
-
-        console.log('[useProcessRefund] Refetching items...');
-        await queryClient.refetchQueries({ queryKey: ['items', userId] });
-        console.log('[useProcessRefund] Items refetched');
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-
-        console.log('[useProcessRefund] Refetching dashboard refunds...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Dashboard refunds refetched');
-
-        console.log('[useProcessRefund] Refetching dashboard expenses...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Dashboard expenses refetched');
-
-        console.log('[useProcessRefund] Refetching business wallets...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-        });
-        console.log('[useProcessRefund] Business wallets refetched');
-        console.log('[useProcessRefund] Refetching wallet analytics...');
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({ queryKey: ['dashboard'] });
-        await queryClient.refetchQueries({ queryKey: ['sales'] });
-        console.log('[useProcessRefund] Wallet analytics refetched');
-
-        console.log('[useProcessRefund] ✅ Critical refetches complete');
-      } catch (e) {
-        console.error('[useProcessRefund] ❌ Error during critical refetch:', e);
-      }
-
-      // Add small delay to ensure state updates propagate
-      await new Promise(resolve => setTimeout(resolve, 500));
-    },
+    onSuccess: (_, { invoiceId }) => refreshInvoiceFinancials(queryClient, userId, invoiceId),
     onError: (error) => {
       console.error('[useProcessRefund] Error:', error);
     },
@@ -1542,90 +1323,7 @@ export const useProcessInvoiceReturn = () => {
       console.log('[useProcessInvoiceReturn] Success:', response);
       return response;
     },
-    onSuccess: async (_response, { invoiceId }) => {
-      // Broad invalidation (same pattern as payment/refund flows)
-      queryClient.invalidateQueries({ queryKey: ['invoice', invoiceId] });
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      queryClient.invalidateQueries({ queryKey: ['items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['clients'] });
-      queryClient.invalidateQueries({ queryKey: ['wallets', userId] });
-      queryClient.invalidateQueries({ queryKey: ['transactions', userId, 'all'] });
-      queryClient.invalidateQueries({ queryKey: ['transactions'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet'] });
-      queryClient.invalidateQueries({ queryKey: ['allWallets'] });
-      queryClient.invalidateQueries({ queryKey: ['wallet-receipts'] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard-sales', userId] });
-      queryClient.invalidateQueries({ queryKey: ['invoice-items', userId] });
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      queryClient.invalidateQueries({ queryKey: ['sales'] });
-      queryClient.invalidateQueries({ queryKey: ['pelanggan'] });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'client'
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-      });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-      });
-
-      try {
-        await queryClient.refetchQueries({ queryKey: ['invoice', invoiceId] });
-        await queryClient.refetchQueries({ queryKey: ['invoices'] });
-        await queryClient.refetchQueries({ queryKey: ['items', userId] });
-        await queryClient.refetchQueries({ queryKey: ['clients'] });
-        await queryClient.refetchQueries({ queryKey: ['pelanggan'] });
-        await queryClient.refetchQueries({ queryKey: ['wallets', userId] });
-        await queryClient.refetchQueries({ queryKey: ['transactions', userId, 'all'] });
-        await queryClient.refetchQueries({ queryKey: ['transactions'] });
-        await queryClient.refetchQueries({ queryKey: ['wallet'] });
-        await queryClient.refetchQueries({ queryKey: ['allWallets'] });
-        await queryClient.refetchQueries({ queryKey: ['dashboard-sales', userId] });
-        await queryClient.refetchQueries({ queryKey: ['invoice-items', userId] });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-refunds' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'dashboard-expenses' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'business-wallets' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-trend' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-cashflow-breakdown' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-summary' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({
-          predicate: (query) => query.queryKey[0] === 'wallet-monthly-transactions-export' && query.queryKey[1] === userId
-        });
-        await queryClient.refetchQueries({ queryKey: ['dashboard'] });
-        await queryClient.refetchQueries({ queryKey: ['sales'] });
-      } catch (e) {
-        console.error('[useProcessInvoiceReturn] Error during critical refetch:', e);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 300));
-    },
+    onSuccess: (_, { invoiceId }) => refreshInvoiceFinancials(queryClient, userId, invoiceId),
     onError: (error) => {
       console.error('[useProcessInvoiceReturn] Error:', error);
     },

@@ -1,5 +1,5 @@
-import { COURIER_PAYMENT_MODES, resolveCourierPaymentModeForInvoice } from '@/lib/shipping';
-import { getInvoicePlatformFeeTotal } from '@/lib/invoiceFees';
+import { COURIER_PAYMENT_MODES, resolveCourierPaymentModeForInvoice } from './shipping.js';
+import { getInvoicePlatformFeeTotal } from './invoiceFees.js';
 
 export const FINANCIAL_SETTLED_INVOICE_STATUSES = new Set(['paid', 'partially_returned', 'returned']);
 
@@ -111,8 +111,10 @@ export const getSaleLineItemSubtotal = (saleLine) => {
   }
 
   const unitPrice = toFiniteNumber(saleLine?.unit_price ?? saleLine?.selling_price, 0);
-  const quantity = getSaleLineNetQuantity(saleLine);
-  return (unitPrice * quantity) - getSaleLineReturnedRefund(saleLine);
+  // Refunds are applied to the original line value, not the remaining quantity.
+  const originalQty = saleLine?.quantity ?? saleLine?.invoice_quantity;
+  if (originalQty == null) return unitPrice * getSaleLineNetQuantity(saleLine);
+  return unitPrice * toNonNegativeNumber(originalQty) - getSaleLineReturnedRefund(saleLine);
 };
 
 export const getSaleLineUnitCost = (saleLine) => {

@@ -1,3 +1,4 @@
+import { canReversePayment } from '@/lib/invoices/payment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -3327,7 +3328,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
   };
 
   const handleReversePayment = async () => {
-    if (!window.confirm('Anda pasti mahu batalkan pembayaran invois ini?')) return;
+    if (!window.confirm('Batalkan bayaran ini? Baki dompet akan ditolak dan stok akan dikembalikan. Rekod bayaran asal akan dikekalkan.')) return;
 
     try {
       await reversePayment.mutateAsync({
@@ -3735,6 +3736,17 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
             </>
           )}
 
+          {canReversePayment(invoice, shipment) && (
+            <Button
+              variant="outline"
+              onClick={handleReversePayment}
+              disabled={reversePayment.isPending || processRefund.isPending || processInvoiceReturn.isPending}
+              className="flex-1 sm:flex-initial h-10"
+            >
+              {reversePayment.isPending ? 'Membatalkan...' : 'Batalkan Bayaran'}
+            </Button>
+          )}
+
           {canAdjustInvoice && (
             <>
               <Button
@@ -3770,7 +3782,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
                 handleDeleteInvoice();
               }
             }}
-            disabled={isSettledInvoice}
+            disabled={isSettledInvoice || Boolean(invoice.transactions?.length)}
             className="gap-2 flex-1 sm:flex-initial text-red-600 hover:text-red-800 h-10"
           >
             <Trash2 className="h-5 w-5" />
