@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 
+import { getEditableItemStatus, getItemStock } from '@/lib/inventoryStatus';
+
 const ItemFormContext = createContext();
 const LEGACY_STORAGE_KEY_PREFIX = 'rarebit_item_form_draft';
 
@@ -102,7 +104,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
 
     const defaultCategory = categories.length > 0 ? categories[0].name : '';
     const defaultWalletId = wallets.length > 0 ? wallets[0].id : '';
-    const statusValue = item.status || 'tersedia';
+    const statusValue = getEditableItemStatus(item);
     const reservedValue = statusValue === 'reserved' && item.quantity_reserved !== undefined && item.quantity_reserved !== null
       ? (parseInt(item.quantity_reserved, 10) || 0)
       : 0;
@@ -117,7 +119,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       createdAt: reservation.created_at || null,
     }));
 
-    const legacyReservation = reservedValue > 0 || item.reserved_customer_id || item.reserved_customer_name || item.reserved_note
+    const legacyReservation = statusValue === 'reserved' && (reservedValue > 0 || item.reserved_customer_id || item.reserved_customer_name || item.reserved_note)
       ? [{
           id: `legacy-${item.id || Date.now()}`,
           quantity: reservedValue || 1,
@@ -171,7 +173,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       media: normalizedMedia,
       client_id: item.client_id || '',
       wallet_id: statusValue === 'terjual' ? (item.wallet_id || defaultWalletId) : '',
-      quantity: item.quantity || 1,
+      quantity: getItemStock(item),
       quantityReserved: reservedValue,
       reservations: mappedReservations.length > 0 ? mappedReservations : legacyReservation,
     });
@@ -197,13 +199,13 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
         status: newStatus,
         dateSold: prev.dateSold || new Date().toISOString().split('T')[0],
         wallet_id: prev.wallet_id || (wallets.length > 0 ? wallets[0].id : ''),
-        quantity: prev.quantity || 1,
+        quantity: prev.quantity ?? 1,
       }));
       return;
     }
 
     setFormData((prev) => {
-      const totalQuantity = prev.quantity || 1;
+      const totalQuantity = prev.quantity ?? 1;
       const currentReserved = parseInt(prev.quantityReserved, 10);
       const safeReserved = Number.isNaN(currentReserved) ? 0 : currentReserved;
       const nextReserved = newStatus === 'reserved'

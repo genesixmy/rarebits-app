@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
 import { QueryClient } from '@tanstack/react-query';
 import { buildFinancialMetricsFromSalesLines, getSaleLineItemSubtotal } from '../src/lib/financialDefinitions.js';
 import { canReversePayment, refreshInvoiceFinancials } from '../src/lib/invoices/payment.js';
@@ -107,4 +108,35 @@ test('legacy goodwill labels on physical returns do not reduce profit twice', ()
     sale.invoices.invoice_refunds.push({ type: 'goodwill', amount: 10 });
     assert.equal(buildFinancialMetricsFromSalesLines([sale]).netProfit, 5);
   }
+});
+
+test('inventory shows a depleted invoice item as sold without triggering a manual sale', () => {
+  const item = Object.freeze({ status: 'tersedia', quantity: 0, invoice_quantity: 1 });
+  assert.equal(getItemStock(item), 0);
+  assert.equal(getInventoryDisplayStatus(item), 'terjual');
+  assert.equal(item.status, 'tersedia');
+  assert.equal(getInventoryDisplayStatus({ status: 'reserved', quantity: '0', actual_sold_amount: 85 }), 'terjual');
+  assert.equal(getInventoryDisplayStatus({ quantity: 0, invoices: { status: 'paid' } }), 'terjual');
+});
+
+test('partial sales, restored stock and reservations do not imply sold out', () => {
+  const partial = { status: 'tersedia', quantity: 1, invoice_quantity: 2, actual_sold_amount: 170 };
+  assert.equal(getInventoryDisplayStatus(partial), 'tersedia');
+  assert.equal(getInventoryDisplayStatus({ ...partial, status: 'reserved', quantity_reserved: 1 }), 'reserved');
+  assert.equal(getInventoryDisplayStatus({ ...partial, status: 'terjual' }), 'terjual');
+  assert.equal(getInventoryDisplayStatus({ quantity: 0, status: 'tersedia' }), 'habis');
+  assert.equal(getItemStock({ quantity: '0' }), 0);
+  assert.equal(getItemStock({ quantity: null }), 1);
+  assert.equal(getItemStock(), 1);
+});
+
+test('a consumed reservation does not block editing or reappear when stock is restored', () => {
+  const item = { status: 'reserved', quantity: 0, invoice_quantity: 1, quantity_reserved: 0, inventory_reservations: [] };
+  const form = { status: getEditableItemStatus(item), quantity: getItemStock(item) };
+  assert.equal(form.status, 'tersedia');
+  assert.equal(getInventoryDisplayStatus(item, form), 'terjual');
+  assert.equal(getInventoryDisplayStatus(item, { ...form, quantity: 2 }), 'tersedia');
+  assert.equal(getInventoryDisplayStatus({ ...item, quantity: 2, quantity_reserved: 1 }), 'reserved');
+  assert.equal(getEditableItemStatus({ ...item, inventory_reservations: [{ quantity_reserved: 1 }] }), 'reserved');
+  assert.equal(getInventoryDisplayStatus(null, { status: 'tersedia', quantity: 1 }), 'tersedia');
 });

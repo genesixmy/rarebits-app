@@ -11,6 +11,7 @@ import { SwitchToggle } from '@/components/ui/switch-toggle';
 import { X, Save, Loader2, Image as ImageIcon, Trash2, Plus, Edit, User, MessageSquare, Star, GripVertical, ArrowUp, ArrowDown, Package2, BadgeDollarSign, ClipboardList, Copy, Download, FileText, ExternalLink } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
+import { getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
 import { supabase } from '@/lib/customSupabaseClient';
 import ClientFormModal from '@/components/clients/ClientFormModal';
 import { useItemForm } from '@/contexts/ItemFormContext';
@@ -1287,6 +1288,9 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
     setShowClientModal(false);
   };
   
+  const minQuantity = item?.id && getItemStock(item) === 0 ? 0 : 1;
+  const displayStatus = getInventoryDisplayStatus(item, formData);
+  // Only a manual sale requires a wallet and sale date.
   const isSold = formData.status === 'terjual';
   const isReserved = formData.status === 'reserved';
   const reservations = Array.isArray(formData.reservations) ? formData.reservations : [];
@@ -1609,15 +1613,16 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
   const nameError = hasSubmitAttempted && !formData.name?.trim();
   const categoryError = hasSubmitAttempted && !formData.category;
   const costError = hasSubmitAttempted && !formData.costPrice;
-  const quantityError = hasSubmitAttempted && totalQuantity <= 0;
+  const quantityError = hasSubmitAttempted && totalQuantity < minQuantity;
   const soldDateError = hasSubmitAttempted && isSold && !formData.dateSold;
   const soldWalletError = hasSubmitAttempted && isSold && !formData.wallet_id;
   const statusLabelMap = {
     tersedia: 'Tersedia',
     reserved: 'Reserved',
     terjual: 'Terjual',
+    habis: 'Stok habis',
   };
-  const summaryStatusLabel = statusLabelMap[formData.status] || 'Tidak ditetapkan';
+  const summaryStatusLabel = statusLabelMap[displayStatus] || 'Tidak ditetapkan';
 
   useEffect(() => {
     if (!isReserved && reservations.length > 0) {
@@ -1894,10 +1899,11 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
                           </div>
                           <div>
                             <label className="block text-sm font-medium text-foreground/85 mb-2">Status</label>
-                            <Select value={formData.status} onChange={(e) => handleStatusChange(e.target.value)} className="h-10 border-border/80 focus-visible:ring-primary/40">
+                            <Select value={displayStatus} disabled={displayStatus !== formData.status} onChange={(e) => handleStatusChange(e.target.value)} className="h-10 border-border/80 focus-visible:ring-primary/40">
                               <option value="tersedia">Tersedia</option>
                               <option value="reserved">Reserved</option>
-                              <option value="terjual" disabled hidden={!isSold}>Terjual (Auto)</option>
+                              <option value="terjual" disabled hidden={displayStatus !== 'terjual'}>Terjual (Auto)</option>
+                              {displayStatus === 'habis' && <option value="habis" disabled>Stok habis</option>}
                             </Select>
                           </div>
                           <div>
@@ -2197,7 +2203,7 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
                                             type="number"
                                             min="1"
                                             step="1"
-                                            max={formData.quantity || 1}
+                                            max={formData.quantity ?? 1}
                                             value={reservation.quantity ?? 1}
                                             onChange={(e) => {
                                               const nextValue = parseInt(e.target.value, 10);
@@ -2340,15 +2346,15 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
                             <label className="block text-sm font-medium text-muted-foreground mb-2">Kuantiti (Stok) *</label>
                             <Input
                               type="number"
-                              min="1"
+                              min={minQuantity}
                               step="1"
                               value={formData.quantity}
-                              onChange={(e) => updateFormField('quantity', parseInt(e.target.value, 10) || 1)}
+                              onChange={(e) => updateFormField('quantity', Math.max(minQuantity, parseInt(e.target.value, 10) || 0))}
                               placeholder="1"
                               required
                               className={`h-10 border-border/80 focus-visible:ring-primary/40 ${quantityError ? 'border-red-500 focus-visible:ring-red-500' : ''}`}
                             />
-                            {quantityError ? <p className="mt-1 text-xs text-red-500">Kuantiti mestilah sekurang-kurangnya 1.</p> : null}
+                            {quantityError ? <p className="mt-1 text-xs text-red-500">Kuantiti mestilah sekurang-kurangnya {minQuantity}.</p> : null}
                           </div>
                           <div>
                             <label className="block text-sm font-medium text-muted-foreground mb-2">Harga Kos *</label>

@@ -1,5 +1,13 @@
 # RareBits changelog
 
+## Unreleased - 2026-12-27
+
+### Inventory after an invoice sale
+
+- Inventory cards, filters and the edit form show Terjual when invoice sales exhaust stock. Zero stock without sale evidence shows Stok habis. Fully reserved units remain distinct from sold units.
+- Editing an exhausted item preserves zero stock and keeps invoice sales out of the manual wallet flow. Consumed reservations no longer block saving the item.
+- The local build and 13 application tests passed. Edge checks with simulated responses covered ordinary sales, consumed reservations, partial sales, restocking and the update payload. No live data was changed.
+
 ## Unreleased - 2026-12-26
 
 ### Phase 2A.1 - Shared Supabase project, 26 December 2026

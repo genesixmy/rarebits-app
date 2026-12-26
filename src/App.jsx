@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import Dashboard from '@/components/Dashboard';
+import { getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
@@ -177,7 +178,8 @@ const fetchItems = async (userId) => {
     .select(`
       *,
       invoices!invoice_id (
-        invoice_number
+        invoice_number,
+        status
       ),
       item_media (
         id,
@@ -1225,7 +1227,7 @@ function App() {
 
       return matchesKeyword
         && (filterCategory === 'all' || item.category === filterCategory)
-        && (filterStatus === 'all' || item.status === filterStatus)
+        && (filterStatus === 'all' || getInventoryDisplayStatus(item) === filterStatus)
         && matchesAgingStatus
         && matchesQuickFilter;
     });
@@ -1383,6 +1385,7 @@ function App() {
                             <option value="tersedia">Tersedia</option>
                             <option value="reserved">Reserved</option>
                             <option value="terjual">Terjual</option>
+                            <option value="habis">Stok habis</option>
                           </Select>
                         </div>
                         <div className="flex flex-col gap-2">

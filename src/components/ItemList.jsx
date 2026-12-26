@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
+import { getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const ItemCard = ({
@@ -40,8 +41,8 @@ const ItemCard = ({
 
   const profit = item.status === 'terjual' && item.selling_price ? (parseFloat(item.selling_price) - parseFloat(item.cost_price)) : 0;
   const isLoss = profit < 0;
-  const rawTotalQuantity = parseInt(item.quantity, 10);
-  const totalQuantity = Number.isNaN(rawTotalQuantity) ? 1 : rawTotalQuantity;
+  const displayStatus = getInventoryDisplayStatus(item);
+  const totalQuantity = getItemStock(item);
   const rawReservedQuantity = parseInt(item.quantity_reserved, 10);
   const legacyReservedQuantity = Number.isNaN(rawReservedQuantity) ? 0 : rawReservedQuantity;
   const legacyReservation = (legacyReservedQuantity > 0 || item.reserved_customer_id || item.reserved_customer_name || item.reserved_note)
@@ -213,8 +214,8 @@ const ItemCard = ({
                   <Star className={cn('h-4 w-4', isFavorite ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground')} />
                 )}
               </Button>
-              <span className={cn('status-badge', statusClasses[item.status] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200')}>
-                {item.status}
+              <span className={cn('status-badge', statusClasses[displayStatus] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200')}>
+                {displayStatus === 'habis' ? 'Stok habis' : displayStatus}
               </span>
             </div>
           </div>
