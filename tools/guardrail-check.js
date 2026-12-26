@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 
 const checks = [
+  { name: "Development environment", command: "npm run check:env" },
+  { name: "Core tests", command: "npm test" },
   {
     name: "Frontend build",
     command: "npm run guardrail:build",

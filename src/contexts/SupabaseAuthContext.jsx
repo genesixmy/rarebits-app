@@ -2,12 +2,15 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 
+import { useToast } from '@/components/ui/use-toast';
+
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   useEffect(() => {
     const getSession = async () => {
@@ -34,13 +37,27 @@ export function AuthProvider({ children }) {
     signUp: (data) => supabase.auth.signUp(data),
     signIn: (data) => supabase.auth.signInWithPassword(data),
     signOut: async () => {
-      // Clear all React Query cache before signing out
+      // The SDK needs the stored access token to revoke the session.
+      let result;
+      try {
+        result = await supabase.auth.signOut();
+      } catch (error) {
+        result = { error };
+      }
+
+      // Preserve local sign-out even if the server is unavailable.
       queryClient.clear();
-      // Also clear localStorage/sessionStorage
       localStorage.clear();
       sessionStorage.clear();
-      // Then sign out
-      return supabase.auth.signOut();
+      setUser(null);
+      if (result.error) {
+        toast({
+          title: 'Log keluar pada pelayan gagal',
+          description: 'Sesi pada pelayar ini telah ditutup. Sesi pada peranti lain mungkin masih aktif.',
+          variant: 'destructive',
+        });
+      }
+      return result;
     },
     user,
     loading,
