@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { ownsBackupMedia } from "../_shared/backup.js";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
 type JsonObject = Record<string, unknown>;
 
@@ -245,7 +246,7 @@ const toCsv = (rows: JsonObject[]): string => {
   return `${CSV_BOM}${header}\n${body}`;
 };
 
-const concatBytes = (parts: Uint8Array[]): Uint8Array => {
+const concatBytes = (parts: Uint8Array[]): Uint8Array<ArrayBuffer> => {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
   const output = new Uint8Array(totalLength);
   let offset = 0;
@@ -297,7 +298,7 @@ const toBytes = (content: string | Uint8Array): Uint8Array => {
   return textEncoder.encode(content);
 };
 
-const createZip = (entries: Array<{ name: string; content: string | Uint8Array }>): Uint8Array => {
+const createZip = (entries: Array<{ name: string; content: string | Uint8Array }>): Uint8Array<ArrayBuffer> => {
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
   let localOffset = 0;
@@ -860,7 +861,9 @@ const calculateInventoryValue = (inventoryRows: JsonObject[] = []): number => {
 };
 
 const sha256Bytes = async (bytes: Uint8Array): Promise<string> => {
-  const hashBuffer = await crypto.subtle.digest("SHA-256", bytes);
+  const hashBuffer = await crypto.subtle.digest("SHA-256", bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes));
   const hashBytes = new Uint8Array(hashBuffer);
   return Array.from(hashBytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
@@ -1044,7 +1047,7 @@ const collectMediaReferences = (
 };
 
 const collectMediaZipEntries = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  userSupabase: SupabaseClient,
   mediaReferences: MediaReference[],
   exportedAt: string,
 ): Promise<{
@@ -1057,7 +1060,7 @@ const collectMediaZipEntries = async (
   const warnings: MediaWarning[] = [];
 
   for (const reference of mediaReferences) {
-    const { data, error } = await serviceSupabase.storage
+    const { data, error } = await userSupabase.storage
       .from(reference.bucket)
       .download(reference.key);
 
@@ -1134,7 +1137,7 @@ const collectMediaZipEntries = async (
 };
 
 const fetchRowsPaged = async (
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   table: string,
   filter: FetchFilter,
 ): Promise<{ rows: JsonObject[]; error: unknown | null }> => {
@@ -1149,10 +1152,13 @@ const fetchRowsPaged = async (
   for (const segment of segments) {
     let offset = 0;
     while (true) {
-      let query = supabase.from(table).select("*").range(offset, offset + PAGE_SIZE - 1);
+      const selection = table === "profiles"
+        ? supabase.from("profiles").select("id, username, avatar_url, whatsapp_number, updated_at")
+        : supabase.from(table).select("*");
+      let query = selection.range(offset, offset + PAGE_SIZE - 1);
 
       if (filter.type === "user_id") {
-        query = query.eq("user_id", filter.userId);
+        query = query.eq(table === "profiles" ? "id" : "user_id", filter.userId);
       } else {
         query = query.in(filter.column, segment);
       }
@@ -1173,7 +1179,7 @@ const fetchRowsPaged = async (
 };
 
 const fetchFromCandidates = async (
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   exportKey: string,
   candidates: string[],
   filter: FetchFilter,
@@ -1209,7 +1215,7 @@ const fetchFromCandidates = async (
 };
 
 const maybeInsertBusinessSnapshot = async (
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   userId: string,
   fileName: string,
   metadata: JsonObject,
@@ -1417,32 +1423,19 @@ Deno.serve(async (req) => {
     let mediaManifestFiles: MediaManifestFile[] = [];
 
     if (requestOptions.includeMedia) {
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-      if (!serviceRoleKey) {
+      // Use the caller's Storage permissions and the account's supported object paths.
+      const mediaReferences = collectMediaReferences(tables).filter(reference => {
+        if (ownsBackupMedia(reference.bucket, reference.key, userId)) return true;
         pushMediaWarning(mediaWarnings, {
-          category: null,
-          source: null,
-          bucket: null,
-          key: null,
-          message: "SUPABASE_SERVICE_ROLE_KEY is missing; media export skipped.",
+          category: reference.category, source: reference.source, bucket: reference.bucket, key: null,
+          message: "Laluan media di luar akaun ini atau tidak disokong.",
         });
-      } else {
-        const serviceSupabase = createClient(supabaseUrl, serviceRoleKey, {
-          auth: {
-            persistSession: false,
-            autoRefreshToken: false,
-          },
-        });
-        const mediaReferences = collectMediaReferences(tables);
-        const mediaResult = await collectMediaZipEntries(
-          serviceSupabase,
-          mediaReferences,
-          exportedAt,
-        );
-        mediaZipEntries = mediaResult.entries;
-        mediaManifestFiles = mediaResult.files;
-        mediaResult.warnings.forEach((warning) => pushMediaWarning(mediaWarnings, warning));
-      }
+        return false;
+      });
+      const mediaResult = await collectMediaZipEntries(supabase, mediaReferences, exportedAt);
+      mediaZipEntries = mediaResult.entries;
+      mediaManifestFiles = mediaResult.files;
+      mediaResult.warnings.forEach((warning) => pushMediaWarning(mediaWarnings, warning));
     }
     if (requestOptions.includeMedia && mediaZipEntries.length === 0) {
       mediaZipEntries = [

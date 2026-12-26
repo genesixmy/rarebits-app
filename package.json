@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "test": "node --test tests/core.test.js",
+    "test": "node --test tests/core.test.js tests/account.test.js tests/backup.test.js",
     "check:env": "node tools/check-env.js",
     "build": "node tools/generate-llms.js && vite build",
     "guardrail:build": "npm run build",

@@ -7,7 +7,8 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import RestorePreviewSection from '@/components/RestorePreviewSection';
 
-const LAST_BACKUP_KEY = 'rarebits_full_backup_last_downloaded_at';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
+import { backupKey } from '@/lib/accountState';
 
 const formatTimestamp = (isoString) => {
   if (!isoString) return 'Belum pernah';
@@ -33,6 +34,9 @@ const isMethodNotAllowed = (value) => /method not allowed/i.test(String(value ||
 
 const DataSafetySettings = () => {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const userId = user.id;
+  const lastBackupKey = backupKey(userId);
   const [isDownloading, setIsDownloading] = useState(false);
   const [includeMedia, setIncludeMedia] = useState(false);
   const [lastBackupAt, setLastBackupAt] = useState(null);
@@ -42,6 +46,7 @@ const DataSafetySettings = () => {
     const { data, error } = await supabase
       .from('business_snapshots')
       .select('exported_at, metadata')
+      .eq('user_id', userId)
       .order('exported_at', { ascending: false })
       .limit(30);
 
@@ -61,13 +66,13 @@ const DataSafetySettings = () => {
       latestAny,
       latestAuto,
     };
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     let isActive = true;
 
     const hydrateLastBackup = async () => {
-      const saved = localStorage.getItem(LAST_BACKUP_KEY);
+      const saved = localStorage.getItem(lastBackupKey);
       if (saved && isActive) {
         setLastBackupAt(saved);
       }
@@ -75,7 +80,7 @@ const DataSafetySettings = () => {
       const status = await refreshSnapshotStatusFromDb();
       if (status?.latestAny && isActive) {
         setLastBackupAt(status.latestAny);
-        localStorage.setItem(LAST_BACKUP_KEY, status.latestAny);
+        localStorage.setItem(lastBackupKey, status.latestAny);
       }
       if (status?.latestAuto && isActive) {
         setLastAutoBackupAt(status.latestAuto);
@@ -86,7 +91,7 @@ const DataSafetySettings = () => {
     return () => {
       isActive = false;
     };
-  }, [refreshSnapshotStatusFromDb]);
+  }, [refreshSnapshotStatusFromDb, lastBackupKey]);
 
   const lastBackupLabel = useMemo(() => formatTimestamp(lastBackupAt), [lastBackupAt]);
   const lastAutoBackupLabel = useMemo(() => formatTimestamp(lastAutoBackupAt), [lastAutoBackupAt]);
@@ -179,12 +184,12 @@ const DataSafetySettings = () => {
       URL.revokeObjectURL(objectUrl);
 
       const nowIso = new Date().toISOString();
-      localStorage.setItem(LAST_BACKUP_KEY, nowIso);
+      localStorage.setItem(lastBackupKey, nowIso);
       setLastBackupAt(nowIso);
 
       const status = await refreshSnapshotStatusFromDb();
       if (status?.latestAny) {
-        localStorage.setItem(LAST_BACKUP_KEY, status.latestAny);
+        localStorage.setItem(lastBackupKey, status.latestAny);
         setLastBackupAt(status.latestAny);
       }
       if (status?.latestAuto) {

@@ -17,30 +17,35 @@ if (import.meta.env.PROD && import.meta.env.VITE_ENABLE_DEBUG_LOGS !== 'true') {
   console.info = () => {};
 }
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      retry: 1,
+function AccountApp() {
+  const [client] = React.useState(() => new QueryClient({
+    defaultOptions: {
+      queries: {
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        refetchOnMount: false,
+        retry: 1,
+      },
     },
-  },
-});
+  }));
+  React.useEffect(() => () => client.clear(), [client]);
+
+  return (
+    <QueryClientProvider client={client}>
+      <EditingStateProvider>
+        <App />
+      </EditingStateProvider>
+    </QueryClientProvider>
+  );
+}
 
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <>
-    <BrowserRouter>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider storageKey="rarebits-theme">
-          <AuthProvider>
-            <EditingStateProvider>
-              <App />
-              <Toaster />
-            </EditingStateProvider>
-          </AuthProvider>
-        </ThemeProvider>
-      </QueryClientProvider>
-    </BrowserRouter>
-  </>
+  <BrowserRouter>
+    <ThemeProvider storageKey="rarebits-theme">
+      <AuthProvider>
+        <AccountApp />
+      </AuthProvider>
+      <Toaster />
+    </ThemeProvider>
+  </BrowserRouter>
 );

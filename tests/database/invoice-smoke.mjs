@@ -339,3 +339,45 @@ withPaidInvoice('both explicit refund fields and the legacy default are supporte
     assert.deepEqual(row, { type: value, refund_type: value });
   }
 });
+
+withPaidInvoice('two owners can use their own inventory without seeing or changing the other account', async () => {
+  const otherItem = '30000000-0000-4000-8000-000000000002';
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);
+  await db.exec(`INSERT INTO items(id, user_id, name, quantity, status, cost_price, selling_price)
+    VALUES ('${otherItem}', auth.uid(), 'Other item', 2, 'tersedia', 5, 15)`);
+  assert.deepEqual(await one('UPDATE items SET quantity = 4 RETURNING id, quantity'), { id: otherItem, quantity: 4 });
+  assert.deepEqual(await one('SELECT id FROM items'), { id: otherItem });
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
+  assert.deepEqual(await one('SELECT id FROM items'), { id: item });
+  assert.deepEqual(await state(), paid);
+});
+
+withPaidInvoice('non-owners cannot update or remove business records or backup history', async () => {
+  await db.exec("INSERT INTO business_snapshots(user_id,file_name) VALUES (auth.uid(),'owner.zip')");
+  for (const table of ['clients', 'invoices', 'invoice_items', 'items', 'wallets', 'transactions', 'business_snapshots']) {
+    const original = (await db.query(`SELECT id FROM ${table} ORDER BY id`)).rows;
+    assert.ok(original.length > 0, table);
+    await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);
+    for (const command of [`SELECT id FROM ${table}`, `UPDATE ${table} SET id = id RETURNING id`, `DELETE FROM ${table} RETURNING id`]) {
+      assert.deepEqual((await db.query(command)).rows, [], table);
+    }
+    await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
+    assert.deepEqual((await db.query(`SELECT id FROM ${table} ORDER BY id`)).rows, original, table);
+  }
+  assert.deepEqual(await state(), paid);
+});
+
+withPaidInvoice('inventory and backup records must be created under the signed-in owner', async () => {
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);
+  for (const statement of [
+    `INSERT INTO business_snapshots(user_id,file_name) VALUES ('${owner}', 'test.zip')`,
+    `INSERT INTO items(user_id, name, quantity, status, cost_price, selling_price)
+     VALUES ('${owner}', 'Test', 1, 'tersedia', 5, 8)`,
+  ]) {
+    await db.exec('SAVEPOINT ownership');
+    await assert.rejects(db.exec(statement), { code: '42501' });
+    await db.exec('ROLLBACK TO ownership');
+  }
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
+  assert.deepEqual(await state(), paid);
+});

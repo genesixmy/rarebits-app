@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { ownsBackupMedia, validBackupMetadata } from "../_shared/backup.js";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import JSZip from "npm:jszip@3.10.1";
 
 type JsonObject = Record<string, unknown>;
@@ -515,7 +516,9 @@ const parseCsvRows = (
 };
 
 const sha256Bytes = async (bytes: Uint8Array): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes));
   const hashBytes = new Uint8Array(digest);
   return Array.from(hashBytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
@@ -743,7 +746,7 @@ const collectMediaZipEntries = (zip: JSZip): Map<string, JSZip.JSZipObject> => {
 };
 
 const checkObjectExists = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   bucket: string,
   key: string,
 ): Promise<{ exists: boolean; error: string | null }> => {
@@ -768,13 +771,6 @@ const rewriteStorageKeyForDisaster = (key: string, oldUserId: string | null, new
   if (!oldUserId || !isUuid(oldUserId)) return normalized;
   const regex = new RegExp(escapeRegExp(oldUserId), "gi");
   return normalized.replace(regex, newUserId);
-};
-
-const keyBelongsToUser = (key: string, userId: string): boolean => {
-  const normalizedKey = normalizeStoragePath(key).toLowerCase();
-  const normalizedUserId = toString(userId).toLowerCase();
-  if (!normalizedKey || !normalizedUserId) return false;
-  return normalizedKey.includes(normalizedUserId);
 };
 
 const inferOldUserId = (
@@ -992,6 +988,9 @@ const validateMetadataStructure = (metadata: unknown): JsonObject => {
     throw new RestoreValidationError("metadata.json tidak sah.");
   }
 
+  if (!validBackupMetadata(metadata)) {
+    throw new RestoreValidationError("Metadata backup tidak lengkap atau format checksum tidak sah.");
+  }
   const metadataObject = metadata as JsonObject;
   const checksum = toString(metadataObject.checksum);
   if (!checksum) {
@@ -1008,6 +1007,11 @@ const validateMetadataStructure = (metadata: unknown): JsonObject => {
       throw new RestoreValidationError(`metadata.json tidak sah: exported_tables.${tableKey} bukan object.`);
     }
 
+    const spec = RESTORE_TABLE_SPECS.find(candidate => candidate.exportKey === tableKey);
+    const source = (row as JsonObject).source_table;
+    if (spec && source != null && !spec.candidates.includes(String(source))) {
+      throw new RestoreValidationError("Jadual sumber tidak sepadan dengan jenis data backup.");
+    }
     const rowCountRaw = (row as Record<string, unknown>).row_count;
     const rowCount = Number(rowCountRaw);
     if (!Number.isFinite(rowCount) || rowCount < 0 || !Number.isInteger(rowCount)) {
@@ -1119,7 +1123,7 @@ const loadAndValidateBackupTables = async (
   for (const spec of RESTORE_TABLE_SPECS) {
     const rows = await loadBackupJsonRows(zip, spec.exportKey, MAX_ROWS_PER_TABLE);
     const metadataCount = getMetadataTableRowCount(metadata, spec.exportKey);
-    if (metadataCount !== null && metadataCount !== rows.length) {
+    if ((metadataCount ?? 0) !== rows.length) {
       throw new RestoreValidationError(
         `Backup tidak konsisten untuk table ${spec.exportKey} (metadata=${metadataCount}, data=${rows.length}).`,
       );
@@ -1133,7 +1137,7 @@ const loadAndValidateBackupTables = async (
 };
 
 const tableExists = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string,
   cache: Map<string, boolean>,
 ): Promise<boolean> => {
@@ -1159,7 +1163,7 @@ const tableExists = async (
 };
 
 const columnExists = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string,
   columnName: string,
   cache: Map<string, boolean>,
@@ -1193,7 +1197,7 @@ const isMissingFunctionError = (error: unknown): boolean => {
 };
 
 const tryAcquireRestoreLock = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   restoreMode: RestoreMode,
 ): Promise<{ enabled: boolean; acquired: boolean; requestId: string | null }> => {
@@ -1222,7 +1226,7 @@ const tryAcquireRestoreLock = async (
 };
 
 const releaseRestoreLock = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   requestId: string | null,
 ): Promise<void> => {
@@ -1238,7 +1242,7 @@ const releaseRestoreLock = async (
 };
 
 const findFirstExistingTable = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   candidates: string[],
   tableExistsCache: Map<string, boolean>,
 ): Promise<string | null> => {
@@ -1249,7 +1253,7 @@ const findFirstExistingTable = async (
 };
 
 const findRecentIdempotentRestoreEvent = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableExistsCache: Map<string, boolean>,
   columnExistsCache: Map<string, boolean>,
   payload: {
@@ -1300,7 +1304,7 @@ const findRecentIdempotentRestoreEvent = async (
 };
 
 const resolveTargetTable = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   spec: RestoreTableSpec,
   metadata: JsonObject,
   tableExistsCache: Map<string, boolean>,
@@ -1314,7 +1318,7 @@ const resolveTargetTable = async (
   }
 
   const metadataSource = resolveMetadataSourceTable(metadata, spec.exportKey);
-  if (metadataSource && await tableExists(serviceSupabase, metadataSource, tableExistsCache)) {
+  if (metadataSource && spec.candidates.includes(metadataSource) && await tableExists(serviceSupabase, metadataSource, tableExistsCache)) {
     return metadataSource;
   }
   return await findFirstExistingTable(serviceSupabase, spec.candidates, tableExistsCache);
@@ -1406,7 +1410,7 @@ const registerDisasterIdMappings = (
 };
 
 const writeRowsWithFallback = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string,
   rows: JsonObject[],
   onConflict: string | undefined,
@@ -1479,7 +1483,7 @@ const writeRowsWithFallback = async (
 };
 
 const countRowsByUser = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string | null,
   userId: string,
 ): Promise<number> => {
@@ -1496,7 +1500,7 @@ const countRowsByUser = async (
 };
 
 const fetchIdsByUser = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string | null,
   userId: string,
 ): Promise<string[]> => {
@@ -1519,7 +1523,7 @@ const fetchIdsByUser = async (
 };
 
 const deleteByUser = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string | null,
   userId: string,
 ): Promise<void> => {
@@ -1535,7 +1539,7 @@ const deleteByUser = async (
 };
 
 const deleteByIn = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableName: string | null,
   columnName: string,
   ids: string[],
@@ -1555,7 +1559,7 @@ const deleteByIn = async (
 };
 
 const wipeExistingBusinessData = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   tableExistsCache: Map<string, boolean>,
 ): Promise<void> => {
@@ -1617,7 +1621,7 @@ const wipeExistingBusinessData = async (
 };
 
 const syncClientsFromCustomersIfNeeded = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   tableExistsCache: Map<string, boolean>,
   issues: RestoreIssue[],
@@ -1686,7 +1690,7 @@ const syncClientsFromCustomersIfNeeded = async (
 };
 
 const syncClientsFromInvoiceRefsIfNeeded = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   tableExistsCache: Map<string, boolean>,
   issues: RestoreIssue[],
@@ -1789,7 +1793,7 @@ const mergeClientRehydrationHint = (
 };
 
 const rehydratePlaceholderClientsFromHints = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   userId: string,
   hints: ClientRehydrationHint[],
   tableExistsCache: Map<string, boolean>,
@@ -1877,7 +1881,7 @@ const rehydratePlaceholderClientsFromHints = async (
 };
 
 const logRestoreEvent = async (
-  serviceSupabase: ReturnType<typeof createClient>,
+  serviceSupabase: SupabaseClient,
   tableExistsCache: Map<string, boolean>,
   columnExistsCache: Map<string, boolean>,
   payload: {
@@ -1950,7 +1954,7 @@ const logRestoreEvent = async (
 };
 
 const restoreMedia = async (params: {
-  serviceSupabase: ReturnType<typeof createClient>;
+  serviceSupabase: SupabaseClient;
   zip: JSZip;
   mediaFiles: NormalizedMediaFile[];
   restoreMode: RestoreMode;
@@ -2012,7 +2016,7 @@ const restoreMedia = async (params: {
       ? rewriteStorageKeyForDisaster(sourceKey, oldUserId, newUserId)
       : sourceKey;
 
-    if (!keyBelongsToUser(targetKey, newUserId)) {
+    if (!ownsBackupMedia(bucket, targetKey, newUserId)) {
       failedCount += 1;
       pushIssue(issues, {
         table: null,
@@ -2109,7 +2113,7 @@ const restoreMedia = async (params: {
 
     if (uploadError) {
       const message = uploadError.message || "Upload gagal.";
-      if (isLikelyAlreadyExists(message, uploadError.code)) {
+      if (isLikelyAlreadyExists(message, "code" in uploadError ? String(uploadError.code) : undefined)) {
         skippedExistingCount += 1;
         pushIssue(conflicts, { table: null, bucket, key: targetKey, message }, MAX_CONFLICTS);
         mediaMappings.push(mapping);
@@ -2141,7 +2145,7 @@ const restoreMedia = async (params: {
 };
 
 const restoreDataTables = async (params: {
-  serviceSupabase: ReturnType<typeof createClient>;
+  serviceSupabase: SupabaseClient;
   backupTables: Record<string, JsonObject[]>;
   metadata: JsonObject;
   oldUserId: string | null;
@@ -2436,7 +2440,13 @@ const restoreDataTables = async (params: {
 
     registerDisasterIdMappings(spec.exportKey, rawRows, globalIdMappings);
 
-    const remappedRows = rawRows.map((row) => remapRowForRestore(
+    // A restore may update the owner's public profile, never account control flags.
+    const sourceRows = spec.exportKey === "profiles"
+      ? rawRows.map(({ username, avatar_url, whatsapp_number }) => ({
+          id: newUserId, username, avatar_url, whatsapp_number,
+        }))
+      : rawRows;
+    const remappedRows = sourceRows.map((row) => remapRowForRestore(
       spec.exportKey,
       row,
       newUserId,
@@ -2510,7 +2520,7 @@ const restoreDataTables = async (params: {
 
       rowsToWrite = filteredRows;
 
-      if (missingClientIdsToSeed.size === 0 || !customersTable) return;
+      if (dryRun || missingClientIdsToSeed.size === 0 || !customersTable) return;
 
       const seedRows = Array.from(missingClientIdsToSeed).map((id) => ({
         id,
@@ -3387,6 +3397,58 @@ Deno.serve(async (req) => {
         }
       }
 
+      const mediaManifestEntry = findSingleZipEntry(zip, /^media_manifest\.json$/i, "media_manifest.json");
+      if (!mediaManifestEntry) {
+        return jsonResponse({ error: "media_manifest.json tidak dijumpai. Backup ini tiada media restore plan." }, 400);
+      }
+
+      let mediaFiles: NormalizedMediaFile[] = [];
+      try {
+        trackPhase("manifest_validate");
+        const mediaManifest = JSON.parse(await mediaManifestEntry.async("string"));
+        mediaFiles = validateAndNormalizeMediaManifest(mediaManifest);
+      } catch (error) {
+        if (error instanceof RestoreValidationError) {
+          return jsonResponse({ error: error.message }, error.status);
+        }
+        return jsonResponse({ error: "media_manifest.json tidak sah." }, 400);
+      }
+
+      let backupTables: Record<string, JsonObject[]> = {};
+      let totalBackupRows = 0;
+      try {
+        trackPhase("tables_load_validate");
+        const parsedTables = await loadAndValidateBackupTables(zip, metadata);
+        backupTables = parsedTables.backupTables;
+        totalBackupRows = parsedTables.totalRows;
+      } catch (error) {
+        if (error instanceof RestoreValidationError) {
+          return jsonResponse({ error: error.message }, error.status);
+        }
+        throw error;
+      }
+
+      if (restoreMode === "disaster" && totalBackupRows > MAX_TOTAL_DB_WRITES) {
+        return jsonResponse({
+          error: `Jumlah row restore melebihi had ${MAX_TOTAL_DB_WRITES}.`,
+        }, 413);
+      }
+
+      try {
+        trackPhase("manifest_coverage_validate");
+        const mediaZipEntries = collectMediaZipEntries(zip);
+        validateMediaManifestCoverage(mediaFiles, mediaZipEntries);
+      } catch (error) {
+        if (error instanceof RestoreValidationError) {
+          return jsonResponse({ error: error.message }, error.status);
+        }
+        throw error;
+      }
+
+      const oldUserId = inferOldUserId(backupTables, mediaFiles);
+      if (restoreMode === "disaster" && !totalBackupRows) {
+        return jsonResponse({ error: "Backup tidak mengandungi data yang boleh dipulihkan." }, 400);
+      }
       trackPhase("idempotency_replay_check");
       const replayEvent = await findRecentIdempotentRestoreEvent(
         serviceSupabase,
@@ -3478,56 +3540,6 @@ Deno.serve(async (req) => {
         });
       }
 
-      const mediaManifestEntry = findSingleZipEntry(zip, /^media_manifest\.json$/i, "media_manifest.json");
-      if (!mediaManifestEntry) {
-        return jsonResponse({ error: "media_manifest.json tidak dijumpai. Backup ini tiada media restore plan." }, 400);
-      }
-
-      let mediaFiles: NormalizedMediaFile[] = [];
-      try {
-        trackPhase("manifest_validate");
-        const mediaManifest = JSON.parse(await mediaManifestEntry.async("string"));
-        mediaFiles = validateAndNormalizeMediaManifest(mediaManifest);
-      } catch (error) {
-        if (error instanceof RestoreValidationError) {
-          return jsonResponse({ error: error.message }, error.status);
-        }
-        return jsonResponse({ error: "media_manifest.json tidak sah." }, 400);
-      }
-
-      let backupTables: Record<string, JsonObject[]> = {};
-      let totalBackupRows = 0;
-      try {
-        trackPhase("tables_load_validate");
-        const parsedTables = await loadAndValidateBackupTables(zip, metadata);
-        backupTables = parsedTables.backupTables;
-        totalBackupRows = parsedTables.totalRows;
-      } catch (error) {
-        if (error instanceof RestoreValidationError) {
-          return jsonResponse({ error: error.message }, error.status);
-        }
-        throw error;
-      }
-
-      if (restoreMode === "disaster" && totalBackupRows > MAX_TOTAL_DB_WRITES) {
-        return jsonResponse({
-          error: `Jumlah row restore melebihi had ${MAX_TOTAL_DB_WRITES}.`,
-        }, 413);
-      }
-
-      try {
-        trackPhase("manifest_coverage_validate");
-        const mediaZipEntries = collectMediaZipEntries(zip);
-        validateMediaManifestCoverage(mediaFiles, mediaZipEntries);
-      } catch (error) {
-        if (error instanceof RestoreValidationError) {
-          return jsonResponse({ error: error.message }, error.status);
-        }
-        throw error;
-      }
-
-      const oldUserId = inferOldUserId(backupTables, mediaFiles);
-
       const itemsTable = await findFirstExistingTable(serviceSupabase, ["items", "inventory"], tableExistsCache);
       const walletsTable = await findFirstExistingTable(serviceSupabase, ["wallets"], tableExistsCache);
       const invoicesTable = await findFirstExistingTable(serviceSupabase, ["invoices"], tableExistsCache);
@@ -3550,7 +3562,24 @@ Deno.serve(async (req) => {
         }, 409);
       }
 
-      if (restoreMode === "disaster" && !payload.dryRun) {
+      if (restoreMode === "disaster" && payload.forceWipe) {
+        // Missing core tables or failed exports must not replace existing business data.
+        const core = ["inventory", "customers", "invoices", "invoice_items", "wallets", "wallet_transactions"];
+        const incomplete = core.some(key => !resolveMetadataSourceTable(metadata, key));
+        const exportFailed = Array.isArray(metadata.warnings) && metadata.warnings.some(
+          warning => core.includes(toString(warning?.exportKey)),
+        );
+        if (incomplete || exportFailed) {
+          return jsonResponse({ error: "Backup teras tidak lengkap. Data akaun dikekalkan." }, 400);
+        }
+      }
+      if (restoreMode === "disaster" && payload.forceWipe && !payload.dryRun) {
+        const preflight = await restoreMedia({
+          serviceSupabase, zip, mediaFiles, restoreMode, oldUserId, newUserId: userId, supabaseUrl, dryRun: true,
+        });
+        if (preflight.failedCount > 0) {
+          return jsonResponse({ error: "Semakan media gagal. Data akaun dikekalkan." }, 400);
+        }
         trackPhase("force_wipe");
         await wipeExistingBusinessData(serviceSupabase, userId, tableExistsCache);
       }

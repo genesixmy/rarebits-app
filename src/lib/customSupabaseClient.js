@@ -11,4 +11,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// Keep the existing SDK key so upgrades preserve active sessions.
+export const authStorageKey = 'sb-' + new URL(supabaseUrl).hostname.split('.')[0] + '-auth-token';
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: { storageKey: authStorageKey },
+});

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { Button } from '@/components/ui/button';
@@ -15,76 +15,24 @@ const ProfileSettings = ({ user, onUpdateProfile }) => {
   const [profileLoading, setProfileLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
-  const lastLoadedUserIdRef = useRef(null);
-
-  // CRITICAL: Save profile form data to sessionStorage AND localStorage
   useEffect(() => {
-    console.log('[ProfileSettings] Save effect triggered. userId:', user?.id, 'formData.username:', formData.username);
-    if (formData) {
+    let active = true;
+    const getProfile = async () => {
       try {
-        // Save to sessionStorage (quick access)
-        sessionStorage.setItem('rarebit_profile_form_backup', JSON.stringify(formData));
-        
-        // ALSO save to localStorage (used by ProfileFormContext)
-        const storageKey = `rarebit_profile_form_draft_${user.id}`;
-        localStorage.setItem(storageKey, JSON.stringify(formData));
-        
-        // Verify it was saved
-        const saved = localStorage.getItem(storageKey);
-        console.log(`[ProfileSettings] ✅ Saved to localStorage key: ${storageKey}`);
-        console.log('[ProfileSettings] Saved data:', JSON.parse(saved));
+        const { data, error } = await supabase.from('profiles')
+          .select('username, avatar_url').eq('id', user.id).maybeSingle();
+        if (!active) return;
+        if (error) throw error;
+        resetToInitial({ username: data?.username, avatarUrl: data?.avatar_url }, true);
       } catch (error) {
-        console.error('[ProfileSettings] Error saving profile to storage:', error);
+        if (active) toast({ variant: 'destructive', title: 'Gagal memuatkan profil', description: error.message });
+      } finally {
+        if (active) setProfileLoading(false);
       }
-    }
-  }, [formData, user.id]);
-
-  const getProfile = useCallback(async () => {
-    try {
-      setProfileLoading(true);
-      
-      // Only load from server if we haven't loaded for this user yet
-      // OR if a draft doesn't exist
-      const storageKey = `rarebit_profile_form_draft_${user.id}`;
-      const hasDraft = localStorage.getItem(storageKey) !== null;
-      const alreadyLoaded = lastLoadedUserIdRef.current === user.id;
-      
-      console.log(`[ProfileSettings] getProfile called. hasDraft=${hasDraft}, alreadyLoaded=${alreadyLoaded}`);
-      
-      if (hasDraft && alreadyLoaded) {
-        console.log('[ProfileSettings] Draft exists and already loaded, skipping server fetch');
-        setProfileLoading(false);
-        return;
-      }
-      
-      // Load from server
-      const { data, error } = await supabase
-        .from('profiles')
-        .select(`username, avatar_url`)
-        .eq('id', user.id)
-        .maybeSingle();
-      
-      if (error) throw error;
-
-      if (data) {
-        console.log('[ProfileSettings] Loaded profile from server:', data);
-        resetToInitial({ 
-          username: data.username, 
-          avatarUrl: data.avatar_url 
-        });
-      }
-      
-      lastLoadedUserIdRef.current = user.id;
-    } catch (error) {
-      toast({ variant: 'destructive', title: 'Gagal memuatkan profil', description: error.message });
-    } finally {
-      setProfileLoading(false);
-    }
-  }, [user, toast, resetToInitial]);
-
-  useEffect(() => {
+    };
     getProfile();
-  }, [getProfile]);
+    return () => { active = false; };
+  }, [user.id, toast, resetToInitial]);
 
   const updateProfile = async (e) => {
     e.preventDefault();

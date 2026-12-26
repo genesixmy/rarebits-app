@@ -13,7 +13,7 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 - Phase 2B completed locally on 27 December 2026. For dependency updates use Node 24 and npm 11, run `npm ci` in a clean checkout, then `npm run audit:security`, `npm run lint:security`, `npm test`, `npm run build` and `npm run check:security`. The audit requires npm registry access.
 - Confirm the Hostinger build environment and response headers before publishing. Retest browser navigation and authentication when upgrading the Supabase SDK. Evaluate Supabase CLI 3 separately from the current CLI 2 workflow.
 - Review uncommitted migrations against the linked project. Preserve applied versions. Keep pending Tournament SQL out of core deployments.
-- Test item creation, invoice payment, reversal, returns, wallet and dashboard reconciliation. Verify totals and inventory after reload and check user isolation with a second account.
+- Phase 2C completed the local account boundary and backup checks. Retest login, session changes, inventory, invoices, wallet and dashboard with two disposable accounts on an isolated Supabase project. Test the three Edge Functions and Storage policies there before any shared deployment.
 - Test backup and restore in a disposable project, including repeat requests and invalid archives. Extend security lint to general code checks and add CI, then record results in the release checklist.
 
 ## Phase 3 - Owner pilot

@@ -229,7 +229,7 @@ function App() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { editingItem, showAddForm, setEditingItem, setShowAddForm, clearEditingState } = useEditingState();
+  const { editor, openItem, clearEditingState } = useEditingState();
   const isPublicCatalogRoute = location.pathname.startsWith('/c/') || location.pathname.startsWith('/cat/');
   const isPublicInvoiceShareRoute = location.pathname.startsWith('/i/');
   const isPublicTournamentRoute = location.pathname.startsWith('/tournament/');
@@ -247,44 +247,6 @@ function App() {
   const [selectedSuggestedFavoriteIds, setSelectedSuggestedFavoriteIds] = useState(new Set());
   const inventoryRefetchTimeoutRef = useRef(null);
   const previousPathRef = useRef(location.pathname);
-
-  // CRITICAL: Restore form state when page visibility changes or on mount
-  useEffect(() => {
-    const restoreFormState = () => {
-      console.log('[App] Restoring form state from sessionStorage...');
-      try {
-        const savedItem = sessionStorage.getItem('rarebit_editing_item');
-        const savedShowForm = sessionStorage.getItem('rarebit_show_form');
-        
-        if (savedShowForm === 'true') {
-          setShowAddForm(true);
-          console.log('[App] Form visibility restored: true');
-        }
-        
-        if (savedItem) {
-          const parsedItem = JSON.parse(savedItem);
-          setEditingItem(parsedItem);
-          console.log('[App] Editing item restored:', parsedItem);
-        }
-      } catch (error) {
-        console.error('[App] Error restoring form state:', error);
-      }
-    };
-
-    // On initial mount
-    restoreFormState();
-
-    // On page visibility change (CRITICAL FOR TAB SWITCH)
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        console.log('[App] Page became visible, restoring form state...');
-        setTimeout(restoreFormState, 100);
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [setShowAddForm, setEditingItem]);
 
   // React Query for data fetching
   const { data: profile, error: profileError } = useQuery({
@@ -306,6 +268,11 @@ function App() {
     staleTime: 0,
     gcTime: 1000 * 60 * 5,
   });
+
+  const editingItem = editor?.itemId
+    ? items.find(item => item.id === editor.itemId && item.user_id === user?.id)
+    : null;
+  const showAddForm = editor?.itemId === null;
 
   const {
     data: fastSellSuggestionsData,
@@ -1318,7 +1285,7 @@ function App() {
     <>
       <Helmet><title>RareBits - {pageTitle}</title></Helmet>
       
-      <Layout user={user} profile={profile} onSignOut={signOut} onAddItem={() => { setEditingItem(null); setShowAddForm(true); }}>
+      <Layout user={user} profile={profile} onSignOut={signOut} onAddItem={() => openItem(null)}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={location.pathname}
@@ -1418,7 +1385,7 @@ function App() {
                       </span>
                     </div>
                   ) : null}
-                  {isLoadingItems || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList items={filteredItems} categories={categories} clients={clients} onEdit={(item) => { setEditingItem(item); setShowAddForm(true); }} onDelete={deleteItemMutation.mutate} onToggleFavorite={handleToggleFavorite} favoriteUpdatingIds={favoriteUpdatingIds} onBulkDelete={async (itemIds) => {
+                  {isLoadingItems || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList items={filteredItems} categories={categories} clients={clients} onEdit={openItem} onDelete={deleteItemMutation.mutate} onToggleFavorite={handleToggleFavorite} favoriteUpdatingIds={favoriteUpdatingIds} onBulkDelete={async (itemIds) => {
                     console.log('[App] Bulk deleting items:', itemIds);
                     for (const itemId of itemIds) {
                       await new Promise((resolve) => {
@@ -1559,7 +1526,7 @@ function App() {
             <AddItemForm 
               item={editingItem} 
               onSave={(data) => itemMutation.mutateAsync({ itemData: data, originalStatus: editingItem?.status })}
-              onCancel={() => { setShowAddForm(false); setEditingItem(null); }} 
+              onCancel={clearEditingState}
               categories={categories}
               clients={clients}
               wallets={businessWallets}

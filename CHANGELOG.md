@@ -2,6 +2,13 @@
 
 ## Unreleased - 2026-12-27
 
+### Phase 2C - Account isolation and recovery safeguards
+
+- The signed-in account owns its query cache, open forms and backup status. The editor now stores just the item ID and reloads current inventory. Logging out no longer clears unrelated browser storage.
+- Profile password fields stay in memory. On startup the app strips sensitive fields from older RareBits profile drafts in this browser and ignores unowned editor snapshots. This does not remove copies in other browsers or previous logs.
+- The backup export filters profiles by ID and uses the caller's storage permissions. Local restore functions restrict table mappings, profile fields and media paths. A dry run skips customer seeding. A destructive restore needs explicit confirmation and checks core table coverage and media before deletion.
+- Development verification used two simulated accounts. See [database and backup checks](tests/database/README.md#phase-2c-account-isolation-and-backups). No live data was restored and the Edge Functions have not been deployed.
+
 ### Phase 2B - Frontend security and dependencies
 
 - The npm audit baseline was 29 findings, including 3 critical. After a clean install, the full audit and the production-only audit both returned zero on 27 December 2026. This result covers known npm advisories at the time of the checks.

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { supabase } from '@/lib/customSupabaseClient';
+import { cleanLegacyState, editorKey, profileKey } from '@/lib/accountState';
+import { supabase, authStorageKey } from '@/lib/customSupabaseClient';
 
 import { useToast } from '@/components/ui/use-toast';
 
@@ -9,26 +9,37 @@ const AuthContext = createContext();
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const queryClient = useQueryClient();
+
   const { toast } = useToast();
 
   useEffect(() => {
-    const getSession = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
+    try {
+      cleanLegacyState(localStorage, sessionStorage);
+    } catch {
+      // Private browsing may disable storage.
+    }
+
+    let active = true;
+    let receivedEvent = false;
+    const applySession = session => {
+      if (!active) return;
       setUser(session?.user ?? null);
       setLoading(false);
     };
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      receivedEvent = true;
+      applySession(session);
+    });
 
-    getSession();
-
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setUser(session?.user ?? null);
-        setLoading(false);
-      }
-    );
+    // An older initial read must never overwrite a newer sign-in or sign-out.
+    supabase.auth.getSession().then(({ data }) => {
+      if (!receivedEvent) applySession(data?.session);
+    }).catch(() => {
+      if (!receivedEvent) applySession(null);
+    });
 
     return () => {
+      active = false;
       authListener.subscription.unsubscribe();
     };
   }, []);
@@ -46,9 +57,16 @@ export function AuthProvider({ children }) {
       }
 
       // Preserve local sign-out even if the server is unavailable.
-      queryClient.clear();
-      localStorage.clear();
-      sessionStorage.clear();
+      try {
+        if (user?.id) {
+          sessionStorage.removeItem(editorKey(user.id));
+          localStorage.removeItem(profileKey(user.id));
+        }
+        // If the SDK could not revoke the session, still forget this project's token.
+        if (result.error) localStorage.removeItem(authStorageKey);
+      } catch {
+        // In-memory state must still be reset if storage is unavailable.
+      }
       setUser(null);
       if (result.error) {
         toast({
@@ -63,7 +81,7 @@ export function AuthProvider({ children }) {
     loading,
   };
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider key={user?.id ?? 'guest'} value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

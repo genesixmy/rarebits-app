@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { validBackupMetadata } from '../../../supabase/functions/_shared/backup.js';
 
 const ZIP_EXTENSION_REGEX = /\.zip$/i;
 const CHECKSUM_FORMAT_REGEX = /^[a-f0-9]{16,128}$/i;
@@ -124,7 +125,7 @@ const isIsoDateLike = (value) => {
   return !Number.isNaN(date.getTime());
 };
 
-// Preview only; restore not implemented.
+// Match the restore function's upload limits before showing restore controls.
 export async function parseBackupZip(file) {
   if (!(file instanceof File || file instanceof Blob)) {
     throw new BackupZipParseError('Sila pilih fail backup .zip yang sah.', 'INVALID_FILE');
@@ -134,11 +135,27 @@ export async function parseBackupZip(file) {
     throw new BackupZipParseError('Hanya fail .zip disokong untuk preview backup.', 'INVALID_EXTENSION');
   }
 
+  if (file.size > 250 * 1024 * 1024) {
+    throw new BackupZipParseError('Saiz ZIP melebihi had 250 MB.', 'ZIP_TOO_LARGE');
+  }
+
   let zip;
   try {
-    zip = await JSZip.loadAsync(file, { checkCRC32: true });
+    zip = await JSZip.loadAsync(await file.arrayBuffer(), { checkCRC32: true });
   } catch (error) {
     throw new BackupZipParseError(detectZipErrorMessage(error), 'ZIP_PARSE_FAILED');
+  }
+
+  const entries = Object.values(zip.files);
+  if (entries.length > 10000) throw new BackupZipParseError('Terlalu banyak fail dalam ZIP.', 'ZIP_TOO_LARGE');
+  const paths = new Set();
+  for (const entry of entries) {
+    if (entry.dir) continue;
+    const path = entry.name.toLowerCase();
+    if (paths.has(path) || (entry.unsafeOriginalName && entry.unsafeOriginalName !== entry.name)) {
+      throw new BackupZipParseError('Nama fail berulang atau tidak sah dalam ZIP.', 'INVALID_PATH');
+    }
+    paths.add(path);
   }
 
   const metadataFile = zip.file(/^metadata\.json$/i)?.[0] || null;
@@ -155,7 +172,21 @@ export async function parseBackupZip(file) {
     throw new BackupZipParseError('metadata.json tidak sah. Sila gunakan fail backup yang betul.', 'INVALID_METADATA');
   }
 
-  const exportedTables = normalizeExportedTables(metadata?.exported_tables);
+  if (!validBackupMetadata(metadata)) {
+    throw new BackupZipParseError('Maklumat jadual atau checksum backup tidak sah.', 'INVALID_METADATA');
+  }
+  const exportedTables = normalizeExportedTables(metadata.exported_tables);
+  for (const table of exportedTables) {
+    const name = 'json/' + table.key.toLowerCase() + '.json';
+    const json = entries.find(entry => !entry.dir && entry.name.toLowerCase() === name);
+    if (!json && (table.row_count === 0 || paths.has('csv/' + table.key.toLowerCase() + '.csv'))) continue;
+    try {
+      const rows = JSON.parse(await json.async('string'));
+      if (!Array.isArray(rows) || rows.length !== table.row_count) throw new Error();
+    } catch {
+      throw new BackupZipParseError('Data backup tidak sepadan dengan metadata untuk ' + table.key + '.', 'INVALID_TABLE');
+    }
+  }
   const warnings = normalizeWarnings(metadata?.warnings);
 
   const mediaManifestFile = zip.file(/^media_manifest\.json$/i)?.[0] || null;
@@ -164,6 +195,7 @@ export async function parseBackupZip(file) {
   if (mediaManifestFile) {
     try {
       mediaManifest = JSON.parse(await mediaManifestFile.async('string'));
+      if (!Array.isArray(mediaManifest?.files)) throw new Error();
     } catch (_error) {
       mediaManifestParseError = 'media_manifest.json tidak sah.';
     }
@@ -178,6 +210,12 @@ export async function parseBackupZip(file) {
   const mediaManifestFiles = normalizeMediaManifestFiles(mediaManifest?.files);
   const mediaMissingOrFailed = normalizeMediaFailureList(mediaManifestWarnings);
   const mediaManifestExists = Boolean(mediaManifestFile);
+  const mediaPaths = new Set(zipMediaFileNames.map(name => name.split('/').slice(2).join('/')));
+  const validMedia = mediaManifestFiles.length > 0 && mediaManifestFiles.length === mediaManifest?.files?.length
+    && mediaManifestFiles.every(file => file.bucket && file.key && mediaPaths.has(file.bucket + '/' + file.key));
+  if (mediaManifestExists && !validMedia && !mediaManifestParseError) {
+    mediaManifestParseError = 'Fail media tiada atau tidak sepadan dengan manifest.';
+  }
   const hasMediaFolderFiles = zipMediaFileNames.length > 0;
   const mediaFilesCount = mediaManifestFiles.length > 0
     ? mediaManifestFiles.length
@@ -187,7 +225,7 @@ export async function parseBackupZip(file) {
 
   let mediaStatus = 'not_included';
   if (mediaManifestExists) {
-    mediaStatus = mediaWarningsCount > 0 ? 'included_with_warnings' : 'included';
+    mediaStatus = mediaManifestParseError || mediaWarningsCount > 0 ? 'included_with_warnings' : 'included';
   } else if (hasMediaFolderFiles) {
     mediaStatus = 'included_with_warnings';
   }

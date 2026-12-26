@@ -252,6 +252,7 @@ const RestorePreviewSection = () => {
   const canRestoreMedia = Boolean(
     showRestoreMediaButton
       && media?.manifest_exists
+      && !media.manifest_parse_error
       && selectedFile
       && !isParsing
       && !isRestoringMedia
@@ -261,23 +262,24 @@ const RestorePreviewSection = () => {
   const canRestoreDummyMedia = Boolean(
     showRestoreMediaButton
       && media?.manifest_exists
+      && !media.manifest_parse_error
       && selectedFile
       && !isParsing
       && !isRestoringMedia
       && !isRestoringDummyMedia,
   );
 
-  const restoreMediaDisabledReason = !selectedFile
+  const restoreMediaDisabledReason = media?.manifest_parse_error || (!selectedFile
     ? 'Sila upload backup ZIP dahulu.'
     : !media?.manifest_exists
       ? 'media_manifest.json tiada. Restore media sandbox perlukan manifest.'
-      : null;
+      : null);
 
-  const restoreDummyMediaDisabledReason = !selectedFile
+  const restoreDummyMediaDisabledReason = media?.manifest_parse_error || (!selectedFile
     ? 'Sila upload backup ZIP dahulu.'
     : !media?.manifest_exists
       ? 'media_manifest.json tiada. Restore disaster perlukan manifest.'
-      : null;
+      : null);
 
   const handleCopyMediaErrors = async () => {
     if (!media) return;
@@ -314,7 +316,7 @@ const RestorePreviewSection = () => {
   };
 
   const handleRestoreMediaSandbox = async () => {
-    if (!selectedFile) {
+    if (!canRestoreMedia) {
       setMediaRestoreError('Sila pilih fail backup .zip dahulu.');
       return;
     }
@@ -380,12 +382,13 @@ const RestorePreviewSection = () => {
   };
 
   const handleRestoreMediaDummyAccount = async () => {
-    if (!selectedFile) {
+    if (!canRestoreDummyMedia) {
       setDummyMediaRestoreError('Sila pilih fail backup .zip dahulu.');
       return;
     }
 
     setIsRestoringDummyMedia(true);
+    setForceWipeDisaster(false);
     setDummyMediaRestoreError('');
     setDummyMediaRestoreResult(null);
 
@@ -475,6 +478,7 @@ const RestorePreviewSection = () => {
     const file = event.target.files?.[0];
     if (!file) return;
 
+    setForceWipeDisaster(false);
     setIsParsing(true);
     setSelectedFile(file);
     setSelectedFileName(file.name);
@@ -529,7 +533,7 @@ const RestorePreviewSection = () => {
           accept=".zip"
           className="sr-only"
           onChange={handleFileChange}
-          disabled={isParsing}
+          disabled={isParsing || isRestoringMedia || isRestoringDummyMedia}
         />
 
         {(selectedFileName || hasPreview || errorMessage) && (
@@ -1040,7 +1044,7 @@ const RestorePreviewSection = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={isDummyRestoreConfirmOpen} onOpenChange={setIsDummyRestoreConfirmOpen}>
+      <AlertDialog open={isDummyRestoreConfirmOpen} onOpenChange={(open) => { setIsDummyRestoreConfirmOpen(open); if (!open) setForceWipeDisaster(false); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Disaster Restore (Cross-Account)</AlertDialogTitle>
@@ -1057,7 +1061,7 @@ const RestorePreviewSection = () => {
                 onChange={(event) => setForceWipeDisaster(event.target.checked)}
                 disabled={isRestoringDummyMedia}
               />
-              Saya faham risiko. Gunakan `force_wipe=true` jika akaun sasaran ada data.
+              Saya bersetuju memadam data perniagaan akaun semasa sebelum memulihkan backup ini.
             </label>
           </div>
           <AlertDialogFooter>

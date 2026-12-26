@@ -1,4 +1,5 @@
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { ownsBackupMedia, validBackupMetadata } from "../_shared/backup.js";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import JSZip from "npm:jszip@3.10.1";
 
 type JsonObject = Record<string, unknown>;
@@ -126,7 +127,9 @@ const normalizeMediaFiles = (files: unknown): NormalizedMediaFile[] => {
 };
 
 const sha256Bytes = async (bytes: Uint8Array): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", bytes.buffer instanceof ArrayBuffer
+    ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    : new Uint8Array(bytes));
   const hashBytes = new Uint8Array(digest);
   return Array.from(hashBytes).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
@@ -392,6 +395,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "metadata.json tidak sah." }, 400);
     }
 
+    if (!validBackupMetadata(metadata)) return jsonResponse({ error: "Metadata backup tidak sah." }, 400);
     const checksum = toString(metadata?.checksum);
     if (!checksum) {
       return jsonResponse({
@@ -449,7 +453,7 @@ Deno.serve(async (req) => {
 
     const mediaZipEntries = collectMediaZipEntries(zip);
     const restoreTimestamp = new Date().toISOString().replace(/[:.]/g, "-");
-    const sandboxPrefix = `restore_sandbox/${restoreTimestamp}`;
+    const sandboxPrefix = `restore_sandbox/${userId}/${restoreTimestamp}`;
 
     let uploadedCount = 0;
     let skippedCount = 0;
@@ -480,12 +484,12 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      if (!ALLOWED_MEDIA_BUCKETS.has(bucket)) {
+      if (!ALLOWED_MEDIA_BUCKETS.has(bucket) || !ownsBackupMedia(bucket, key, userId)) {
         failedCount += 1;
         pushError({
           bucket,
           key,
-          message: "Bucket media tidak dibenarkan untuk restore sandbox.",
+          message: "Bucket atau laluan media tidak dibenarkan untuk akaun ini.",
         });
         continue;
       }

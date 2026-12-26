@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 and 88 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The read test covers ordinary SELECTs on six tables, not every RPC or cross-account operation.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 and 88 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -65,3 +65,11 @@ On 26 December 2026 the linked database reached 131 migrations through 202612260
 - The initial real return uncovered a default that changed return to goodwill. The Dashboard subtracted RM25 twice and showed a loss of RM10. The retest after migration 88 showed RM15 profit.
 - All temporary QA accounts were removed. Profiles and invoices returned to 10 and 75 respectively. No matching QA users, items or invoices remained.
 - This exercise did not publish a frontend, test account recovery or validate the entire release checklist.
+
+## Phase 2C account isolation and backups
+
+Run `npm test` with Node 24 from the repo root. Include `supabase/functions/` in the checkout and build context. The browser imports the shared validation module. The Node test worker executes the TypeScript handlers with a simulated Deno entry point, in-memory Supabase responses and real ZIP handling. It never needs project keys. It tests account-specific drafts, legacy data cleanup, profile and inventory export, media ownership, replay, invalid archives, a disaster dry run and remapping to a separate account. Deno 2.9.10 also checked the three TypeScript entry points with the pinned Supabase SDK.
+
+Separately run the PostgreSQL checks above. On 27 December 2026 all 27 passed. In the simulated authenticated role the second account could edit its own item. Reads, updates and deletes could not affect the first owner's clients, invoices, invoice lines, items, wallets, transactions or backup history. The engine rejected inserts under another owner for items and business snapshots.
+
+The Edge checks use simulated API responses, so they cannot verify Storage policies, real service grants, network failures or atomic recovery. A restore spans multiple operations and can still stop partway through. Before release, use a disposable project to measure row counts, media coverage, wallet balance and stock before and after a restore. Repeat the same request and verify that counts stay unchanged. Keep a separate, verified recovery copy. Do not run a destructive test on the shared project.
