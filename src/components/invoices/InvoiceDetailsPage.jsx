@@ -3995,7 +3995,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
                           )}
                           {fee.is_overridden && (
                             <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              Auto {formatCurrency(fee.auto_amount)} -> Manual {formatCurrency(fee.amount_override)}
+                              Auto {formatCurrency(fee.auto_amount)} -&gt; Manual {formatCurrency(fee.amount_override)}
                             </p>
                           )}
                         </div>

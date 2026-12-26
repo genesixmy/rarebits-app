@@ -2,6 +2,14 @@
 
 ## Unreleased - 2026-12-27
 
+### Phase 2B - Frontend security and dependencies
+
+- The npm audit baseline was 29 findings, including 3 critical. After a clean install, the full audit and the production-only audit both returned zero on 27 December 2026. This result covers known npm advisories at the time of the checks.
+- Upgraded Vite to 8.4.6, its React plugin to 6.4.0, React Router DOM to 7.18.8, PostCSS to 8.5.35 and the Supabase CLI to 2.122.1. The lockfile resolves cross-spawn to 7.1.2. React 18 and the Supabase browser SDK are unchanged.
+- Development and preview now use 127.0.0.1 on port 3000, require a free port, disable CORS and block framing. Run them separately. The Vite configuration no longer loads the Horizons editor, forwards error details, patches fetch or injects a template banner. Hosted response headers still depend on Hostinger.
+- Production builds check environment values before bundling. Keep the public Supabase settings available during the build. Additional .env variants are ignored by Git. Security lint and checks on the generated HTML now run in the release guardrail.
+- Verified a clean install, 13 application tests, security lint, generated HTML and two builds with and without local pending work. Simulated Edge checks covered authentication, inventory and invoice reversal. The production JavaScript bundle still exceeds Vite's warning threshold. No deployment or database change was made.
+
 ### Inventory after an invoice sale
 
 - Inventory cards, filters and the edit form show Terjual when invoice sales exhaust stock. Zero stock without sale evidence shows Stok habis. Fully reserved units remain distinct from sold units.

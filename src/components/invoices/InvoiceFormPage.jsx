@@ -2446,7 +2446,7 @@ const InvoiceFormPage = () => {
                               </p>
                               {hasOverride && (
                                 <p className="mt-0.5 text-xs text-muted-foreground">
-                                  Auto {formatRM(autoAmount)} -> Manual {formatRM(manualAmount)}
+                                  Auto {formatRM(autoAmount)} -&gt; Manual {formatRM(manualAmount)}
                                 </p>
                               )}
                             </div>

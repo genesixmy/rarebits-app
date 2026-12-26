@@ -395,7 +395,7 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
                     Fail dipilih: <strong>{preparedReceipt.meta?.original_name || preparedReceipt.file?.name}</strong>
                   </div>
                   <div>
-                    Saiz: {formatFileSize(preparedReceipt.meta?.original_size_bytes)} -> {formatFileSize(preparedReceipt.meta?.final_size_bytes)}
+                    Saiz: {formatFileSize(preparedReceipt.meta?.original_size_bytes)} -&gt; {formatFileSize(preparedReceipt.meta?.final_size_bytes)}
                     {preparedReceipt.meta?.compressed ? ' (dimampatkan)' : ' (kekal asal)'}
                   </div>
                 </div>

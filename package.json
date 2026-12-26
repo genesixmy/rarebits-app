@@ -4,20 +4,24 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "dev": "vite --host :: --port 3000",
+    "dev": "vite",
     "test": "node --test tests/core.test.js",
     "check:env": "node tools/check-env.js",
     "build": "node tools/generate-llms.js && vite build",
     "guardrail:build": "npm run build",
     "guardrail:sql": "npx supabase db lint --linked --schema public --fail-on error",
     "guardrail:check": "node tools/guardrail-check.js",
-    "preview": "vite preview --host :: --port 3000",
+    "preview": "vite preview",
     "start": "npm run preview",
     "cli": "node ../../cli/index.js",
     "cli:dev": "node ../../cli/index.js dev",
     "cli:build": "node ../../cli/index.js build",
     "cli:deploy": "node ../../cli/index.js deploy",
-    "cli:debug": "node ../../cli/index.js debug info"
+    "cli:debug": "node ../../cli/index.js debug info",
+    "lint:security": "eslint \"src/**/*.{js,jsx}\" tests tools vite.config.js",
+    "check:security": "node tools/check-frontend-security.js",
+    "audit:security": "npm audit --omit=dev && npm audit",
+    "prebuild": "node tools/check-env.js production"
   },
   "dependencies": {
     "@emotion/is-prop-valid": "^1.2.1",
@@ -47,7 +51,7 @@
     "react-dom": "^18.2.0",
     "react-helmet": "^6.1.0",
     "react-hot-toast": "^2.6.0",
-    "react-router-dom": "^6.16.0",
+    "react-router-dom": "^7.18.8",
     "recharts": "^2.12.7",
     "tailwind-merge": "^1.14.0",
     "tailwindcss-animate": "^1.0.7"
@@ -57,20 +61,19 @@
     "@babel/parser": "^7.27.0",
     "@babel/traverse": "^7.27.0",
     "@babel/types": "^7.27.0",
-    "@types/node": "^20.8.3",
+    "@types/node": "^24.0.0",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
-    "@vitejs/plugin-react": "^4.0.3",
+    "@vitejs/plugin-react": "^6.4.0",
     "autoprefixer": "^10.4.16",
     "chalk": "^5.3.0",
     "commander": "^12.0.0",
     "dotenv": "^16.4.5",
-    "eslint": "^8.57.1",
-    "eslint-config-react-app": "^7.0.1",
-    "postcss": "^8.4.31",
-    "supabase": "^2.54.11",
+    "eslint": "^10.0.0",
+    "postcss": "^8.5.35",
+    "supabase": "^2.122.1",
     "tailwindcss": "^3.3.3",
     "terser": "^5.39.0",
-    "vite": "^4.4.5"
+    "vite": "^8.4.6"
   }
 }
