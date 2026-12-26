@@ -98,7 +98,7 @@ const SalesPage = ({ items }) => {
             courier_payment_mode,
             adjustment_total,
             invoice_fees(id, amount, amount_override),
-            invoice_refunds(refund_type, type, amount, reason, note)
+            invoice_refunds(refund_type, type, amount, reason, note, affects_inventory, legacy_return_id)
           )
         `)
         .order('created_at', { ascending: false });

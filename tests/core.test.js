@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { QueryClient } from '@tanstack/react-query';
-import { getSaleLineItemSubtotal } from '../src/lib/financialDefinitions.js';
+import { buildFinancialMetricsFromSalesLines, getSaleLineItemSubtotal } from '../src/lib/financialDefinitions.js';
 import { canReversePayment, refreshInvoiceFinancials } from '../src/lib/invoices/payment.js';
 import { getInvoicePlatformFeeTotal } from '../src/lib/invoiceFees.js';
 import {
@@ -88,4 +88,23 @@ test('financial changes refresh inactive dashboard and account queries for the c
   for (const key of related) assert.equal(client.getQueryData(key), 2);
   for (const key of unrelated) assert.equal(client.getQueryData(key), 1);
   client.clear();
+});
+
+test('legacy goodwill labels on physical returns do not reduce profit twice', () => {
+  for (const evidence of [{ affects_inventory: true }, { legacy_return_id: 'stock-return' }]) {
+    const sale = {
+      quantity: 2, line_total: 50, cost_price: 10,
+      invoice_item_returns: [{ returned_quantity: 1, refund_amount: 25 }],
+      invoices: {
+        id: 'inv', status: 'partially_returned', adjustment_total: 0, returned_total: 25,
+        total_amount: 50, final_total: 25,
+        invoice_refunds: [{ type: 'goodwill', refund_type: 'goodwill', amount: 25, ...evidence }],
+      },
+    };
+    const result = buildFinancialMetricsFromSalesLines([sale]);
+    assert.equal(result.netProfit, 15);
+    assert.equal(result.goodwillAdjustments, 0);
+    sale.invoices.invoice_refunds.push({ type: 'goodwill', amount: 10 });
+    assert.equal(buildFinancialMetricsFromSalesLines([sale]).netProfit, 5);
+  }
 });

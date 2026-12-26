@@ -38,6 +38,8 @@ before(async () => {
   await db.exec(schema);
   const migration = new URL('../../supabase/migrations/20261226000087_invoice_payment_integrity.sql', import.meta.url);
   await db.exec(readFileSync(migration, 'utf8'));
+  const refundMigration = new URL('../../supabase/migrations/20261226000088_preserve_invoice_refund_type.sql', import.meta.url);
+  await db.exec(readFileSync(refundMigration, 'utf8'));
   await db.exec(`
     RESET search_path;
     SET row_security = on;
@@ -241,7 +243,9 @@ withInvoice('failed payment rolls back deductions from preceding lines', async (
 
 async function checkDashboard(revenue, profit, units) {
   const { rows } = await db.query(`
-    SELECT ii.*, to_jsonb(i) AS invoices, coalesce((
+    SELECT ii.*, to_jsonb(i) || jsonb_build_object('invoice_refunds', coalesce((
+      SELECT jsonb_agg(f) FROM invoice_refunds f WHERE f.invoice_id = i.id
+    ), '[]')) AS invoices, coalesce((
       SELECT jsonb_agg(r) FROM invoice_item_returns r WHERE r.invoice_item_id = ii.id
     ), '[]') AS invoice_item_returns
     FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
@@ -251,6 +255,10 @@ async function checkDashboard(revenue, profit, units) {
   assert.deepEqual([metrics.totalCollected, metrics.netProfit, metrics.totalQuantitySold], [revenue, profit, units]);
   assert.deepEqual([thisWeek.revenueTotal, thisWeek.profitTotal], [revenue, profit]);
   assert.equal((await state()).balance - 100, revenue);
+  // Returns and adjustments use reference_id instead of invoice_id.
+  const ledger = await one(`SELECT sum(CASE WHEN type = 'sale' THEN amount ELSE -amount END)::float8 AS net
+    FROM transactions WHERE invoice_id = '${invoice}' OR (reference_type = 'invoice' AND reference_id = '${invoice}')`);
+  assert.equal(ledger.net, revenue);
 }
 
 withPaidInvoice('Dashboard, wallet and sales agree after reversal and repayment', async () => {
@@ -311,4 +319,23 @@ withPaidInvoice('a duplicate sale requires review instead of guessing which paym
     SELECT user_id, wallet_id, type, amount, transaction_date, invoice_id FROM transactions`);
   await rpc(reverse, false);
   assert.deepEqual(await state(), { ...paid, sales: 2 });
+});
+
+withPaidInvoice('physical return followed by goodwill retains separate labels and amounts', async () => {
+  await rpc(returnOne);
+  const returned = await one('SELECT type, refund_type, inventory_restocked FROM invoice_refunds');
+  assert.deepEqual(returned, { type: 'return', refund_type: 'return', inventory_restocked: true });
+  await checkDashboard(25, 15, 1);
+  await rpc(refund);
+  const goodwill = await one("SELECT type, refund_type FROM invoice_refunds WHERE amount = 10");
+  assert.deepEqual(goodwill, { type: 'goodwill', refund_type: 'goodwill' });
+  await checkDashboard(15, 5, 1);
+});
+
+withPaidInvoice('both explicit refund fields and the legacy default are supported', async () => {
+  for (const [field, value] of [['type','cancel'], ['refund_type','correction'], ['', 'goodwill']]) {
+    const row = await one(`INSERT INTO invoice_refunds (invoice_id,user_id,amount,reason${field ? ', ' + field : ''})
+      VALUES ('${invoice}',auth.uid(),1,'Test'${field ? ", '" + value + "'" : ''}) RETURNING type, refund_type`);
+    assert.deepEqual(row, { type: value, refund_type: value });
+  }
 });

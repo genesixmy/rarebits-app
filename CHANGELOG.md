@@ -2,11 +2,19 @@
 
 ## Unreleased - 2026-12-26
 
+### Phase 2A.1 - Shared Supabase project, 26 December 2026
+
+- Applied 20261226000087 and 20261226000088 to the project used by both development and app.genesix.my. The SQL lint check passed. Tournament migration 20260316000086 remains unapplied. Future CLI plans must account for this older pending migration.
+- Verified two encrypted local archives of public and supabase_migrations with pg_restore, one before each change. They exclude Auth and Storage. No database restore was attempted.
+- Migration 88 removes the secondary default that overrode explicit refund_type values. The CLI warned that SET LOCAL ran outside a transaction and the optional lock timeout did not apply. The resulting column defaults and refund records were verified. No historical rows were rewritten.
+- The local frontend now recognises older physical returns using inventory evidence. No GitHub push or Hostinger deployment was performed. The frontend served by Hostinger is still the prior build.
+- Local checks passed for 10 application tests and 24 database cases. The live integration run used the local production build, Edge and temporary authenticated users. Read [verification details](tests/database/README.md#shared-project-verification).
+
 ### Phase 2A - Invoice, wallet and stock
 
 - Added a local migration to lock payment operations, record stock deductions, reverse an unadjusted payment into its original wallet and prevent deletion of invoices with financial history. Ordinary unpaid invoice deletion no longer restocks unsold items.
 - Added a confirmation action for eligible payments with stock snapshots. Invoice transactions are protected from deletion in the wallet list. Payment, reversal, refund and return now refresh cached invoice, wallet, stock and dashboard data together.
-- Verified 9 application checks, 22 isolated database checks and browser navigation with simulated responses. Server changes have not been deployed. See [database verification](tests/database/README.md).
+- Verified 9 application checks, 22 isolated database checks and browser navigation with simulated responses. At this stage the changes were local only. See [database verification](tests/database/README.md).
 
 ### Phase 1 - Baseline
 
@@ -19,4 +27,4 @@
 
 - Supabase history matched 129 local versions through 20260316000085. Only 20260316000086 (Tournament group stage) was pending in the dry run. Public schema lint passed. No migrations were applied.
 - npm audit reported 29 findings in total, including 14 with development dependencies omitted. The latter included one critical finding in cross-spawn. These counts reflect the audit date and do not establish runtime exposure.
-- Browser checks used simulated Supabase responses. Live account isolation, live transactions and disaster recovery remain unverified.
+- Browser checks used simulated Supabase responses. Live transaction testing followed in Phase 2A.1. Live cross-account isolation and disaster recovery remain unverified.

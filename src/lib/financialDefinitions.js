@@ -26,7 +26,9 @@ const normalizeAdjustmentType = (value) => {
   return value.trim().toLowerCase();
 };
 
-const resolveRefundRowAdjustmentType = (refundRow) => {
+export const resolveRefundRowAdjustmentType = (refundRow) => {
+  // Older stock returns can carry the default goodwill label in both type columns.
+  if (refundRow?.affects_inventory === true || refundRow?.legacy_return_id) return 'return';
   const normalizedType = normalizeAdjustmentType(refundRow?.refund_type || refundRow?.type || '');
   if (INVOICE_ADJUSTMENT_TYPES.has(normalizedType)) {
     return normalizedType;

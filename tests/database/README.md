@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies `20261226000087_invoice_payment_integrity.sql` in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The read test covers ordinary SELECTs on six tables, not every RPC or cross-account operation.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 and 88 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The read test covers ordinary SELECTs on six tables, not every RPC or cross-account operation.
 
 ## Reproduce locally
 
@@ -40,9 +40,28 @@ The payment RPC records a sale linked by invoice_id and decrements quantity. In 
 
 ## Phase 2A results
 
-All 22 checks passed against the schema through 20260316000085 with the new migration in memory. The same sample now returns to RM100 and five units after a reversal. Paying again leaves RM150 and three units. Deleting a finalized but unpaid invoice leaves stock unchanged.
+All 24 checks passed against the schema through 20260316000085 with both migrations in memory. The same sample now returns to RM100 and five units after a reversal. Paying again leaves RM150 and three units. Deleting a finalized but unpaid invoice leaves stock unchanged.
 
 - A sale includes a per-item stock snapshot. The reversal appends an outgoing adjustment linked to the exact sale, retaining both entries for wallet reconciliation. Manual lines do not create inventory. Released reservations are not re-created.
 - Payments without stock snapshots, ambiguous or missing payments, insufficient funds, adjusted invoices and processed shipments require separate review. This migration does not alter historical balances.
-- Check real API permissions and concurrent sessions in staging. The local tests simulate Auth, run sequentially and do not test real PostgREST relationships.
+- The local tests simulate Auth, run sequentially and do not test real PostgREST relationships. The separate integration run below used real Auth and API requests.
 - The separate Tournament migration 20260316000086 was pending at baseline. Review the migration plan and exclude it from a core-only deployment. Do not run the local harness against any remote database.
+
+## Shared project verification
+
+On 26 December 2026 the linked database reached 131 migrations through 20261226000088. The local production build connected to the real API. Stock was seeded at 5 units with RM10 unit cost and RM25 unit price. The wallet opened at RM100. These figures are for synthetic users only.
+
+| Event | Wallet | Stock | Dashboard net profit |
+| --- | ---: | ---: | ---: |
+| Pay for 2 units | RM150 | 3 | RM30 |
+| Reverse | RM100 | 5 | RM0 |
+| Pay again | RM150 | 3 | RM30 |
+| Return 1 unit | RM125 | 4 | RM15 |
+| RM10 goodwill adjustment | RM115 | 4 | RM5 |
+
+- Edge drove login, payment, reversal, repayment and logout. The authenticated API handled fixture setup, return and goodwill adjustment. Reloaded Wallet, Inventory and Dashboard pages matched the database.
+- Two concurrent requests for the same payment produced one success. The same held for reversal. A reversal after a return was rejected.
+- Returns and adjustments point to the invoice via reference_id. Include those rows when reconciling the ledger. Verify that the refund type columns agree and that inventory_restocked is true only for a physical return.
+- The initial real return uncovered a default that changed return to goodwill. The Dashboard subtracted RM25 twice and showed a loss of RM10. The retest after migration 88 showed RM15 profit.
+- All temporary QA accounts were removed. Profiles and invoices returned to 10 and 75 respectively. No matching QA users, items or invoices remained.
+- This exercise did not publish a frontend, test account recovery or validate the entire release checklist.

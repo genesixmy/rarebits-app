@@ -1,3 +1,4 @@
+export { resolveRefundRowAdjustmentType as resolveInvoiceAdjustmentType } from '../financialDefinitions.js';
 import { format } from 'date-fns';
 import { ms } from 'date-fns/locale';
 import { formatCurrency } from '@/lib/utils';
@@ -14,31 +15,6 @@ export const INVOICE_ADJUSTMENT_TYPES = ['goodwill', 'return', 'cancel', 'correc
 export const normalizeAdjustmentType = (value) => {
   if (typeof value !== 'string') return '';
   return value.trim().toLowerCase();
-};
-
-export const resolveInvoiceAdjustmentType = (entry) => {
-  const normalizedType = normalizeAdjustmentType(entry?.refund_type || entry?.type || '');
-  if (INVOICE_ADJUSTMENT_TYPES.includes(normalizedType)) {
-    return normalizedType;
-  }
-
-  const amount = Number.parseFloat(entry?.amount);
-  if (Number.isFinite(amount) && amount < 0) {
-    return 'goodwill';
-  }
-
-  const hint = String(entry?.reason || entry?.note || entry?.notes || '').toLowerCase();
-  if (
-    hint.includes('courtesy')
-    || hint.includes('gerak budi')
-    || hint.includes('diskaun')
-    || hint.includes('price adjustment')
-    || hint.includes('kompensasi')
-  ) {
-    return 'goodwill';
-  }
-
-  return '';
 };
 
 export const getSellerCollectedShippingCharged = (invoiceData) => {
