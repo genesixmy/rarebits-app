@@ -73,3 +73,38 @@ Run `npm test` with Node 24 from the repo root. Include `supabase/functions/` in
 Separately run the PostgreSQL checks above. On 27 December 2026 all 27 passed. In the simulated authenticated role the second account could edit its own item. Reads, updates and deletes could not affect the first owner's clients, invoices, invoice lines, items, wallets, transactions or backup history. The engine rejected inserts under another owner for items and business snapshots.
 
 The Edge checks use simulated API responses, so they cannot verify Storage policies, real service grants, network failures or atomic recovery. A restore spans multiple operations and can still stop partway through. Before release, use a disposable project to measure row counts, media coverage, wallet balance and stock before and after a restore. Repeat the same request and verify that counts stay unchanged. Keep a separate, verified recovery copy. Do not run a destructive test on the shared project.
+
+## Phase 2D browser sales flow
+
+Use the disposable folder from the database checks above with the trusted schema-only export. Run the following in a fresh PowerShell session at the root of a disposable copy of the application with dependencies installed, the same `$lab` value and Microsoft Edge available. The build regenerates `public/llms.txt` and `dist/`. The test uses ports 4217 and 54321 on loopback. Only the preview listens on a port. Playwright intercepts the simulated API requests and blocks other origins.
+
+```powershell
+$flow = (Resolve-Path -LiteralPath tests/database/sales-flow.mjs -ErrorAction Stop).Path
+npm.cmd install --prefix $lab --ignore-scripts --no-fund --no-audit @electric-sql/pglite@0.6.4 playwright-core@1.56.1
+if ($LASTEXITCODE) { throw 'Temporary install failed' }
+$env:VITE_SUPABASE_URL = 'http://127.0.0.1:54321'
+$env:VITE_SUPABASE_ANON_KEY = 'sb_publishable_local_test_only'
+npm.cmd run build
+if ($LASTEXITCODE) { throw 'Test build failed' }
+Push-Location -LiteralPath $lab -ErrorAction Stop
+try {
+  node $flow
+  if ($LASTEXITCODE) { throw 'Browser flow failed' }
+} finally {
+  Pop-Location
+}
+```
+
+The browser uses Kuala Lumpur time at 01:30 to test the calendar date around midnight. Auth, PostgREST responses and optional lookups are simulated. The PostgreSQL functions, triggers, payment ledger and stock changes run in memory. No linked project, account keys or customer records are required. The scenario starts with RM100 and two units costing RM10 each.
+
+| Action | Stock | Wallet | Invoice total | Ledger rows |
+| --- | ---: | ---: | ---: | ---: |
+| Save and finalize two units at RM25 | 2 | RM100 | RM50 | 0 |
+| Pay | 0 | RM150 | RM50 | 1 |
+| Reverse | 2 | RM100 | RM50 | 2 |
+| Pay again | 0 | RM150 | RM50 | 3 |
+| Adjust by RM5 | 0 | RM145 | RM45 | 4 |
+| Return one unit | 1 | RM120 | RM20 | 5 |
+| Return the remaining unit | 2 | RM100 | RM0 | 6 |
+
+After the last return, item revenue is RM5 before the RM5 adjustment. Net profit and final collection are both zero. Check these figures separately when comparing Sales, Dashboard and Wallet. The database generates invoice numbers and transaction dates using its own clock. Verify the business timezone and month boundaries on an isolated Supabase project before release.

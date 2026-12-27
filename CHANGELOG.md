@@ -2,6 +2,13 @@
 
 ## Unreleased - 2026-12-27
 
+### Phase 2D - Core sales workflow
+
+- Keep the outgoing route on its own page during transitions. A quantity changed as the invoice opened could reset before saving. Quick sales now fetch current stock and disable saving while checking availability.
+- Use browser calendar dates for new items and invoices. Cap suggested returns at the remaining invoice balance after adjustments or earlier returns.
+- Include fees and shipping on fully returned invoices in Sales. Show the adjustment alongside item revenue in Sales and Dashboard. CSV item totals use the same amount after goodwill as the table.
+- See the [local browser scenario](tests/database/README.md#phase-2d-browser-sales-flow) for stock, payment reversal, repayment, price adjustment and return checks. No live deployment or data change in this phase.
+
 ### Phase 2C - Account isolation and recovery safeguards
 
 - The signed-in account owns its query cache, open forms and backup status. The editor now stores just the item ID and reloads current inventory. Logging out no longer clears unrelated browser storage.

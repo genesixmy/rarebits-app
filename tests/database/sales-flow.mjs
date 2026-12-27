@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { preview } from 'vite';
+import { db, initializeDatabase } from './fixture.mjs';
+import { handle, seed, snapshot, user } from './sales-api.mjs';
+
+const { chromium } = createRequire(resolve('package.json'))('playwright-core');
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const origin = 'http://127.0.0.1:4217';
+const server = await preview({ root, configFile: false, preview: { host: '127.0.0.1', port: 4217, strictPort: true } });
+let browser, page;
+const errors = [];
+const itemName = 'Stock 2D';
+const button = name => page.getByRole('button', { name, exact: true }).first();
+const input = label => page.getByText(label, { exact: true }).last().locator('..').locator('input').first();
+const text = () => page.locator('body').innerText();
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+const navigate = path => page.locator('a[href="' + path + '"]:visible').first().click();
+async function visible(...parts) {
+  try {
+    await page.waitForFunction(expected => {
+      const content = document.body.innerText.toLowerCase().replace(/\s+/g, ' ');
+      return expected.every(part => content.includes(part.toLowerCase()));
+    }, parts);
+  } catch (error) {
+    throw new Error('Expected on ' + page.url() + ': ' + parts.join(', '), { cause: error });
+  }
+}
+
+async function state(step, stock, balance, status, total, postings) {
+  const { wallet, items, invoices, lines, transactions } = await snapshot();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].date_bought, today);
+  assert.equal(invoices.length, status ? 1 : 0);
+  assert.equal(lines.length, invoices.length);
+  if (status) assert.equal(invoices[0].invoice_date, today);
+  assert.deepEqual([items[0].quantity, wallet.balance, invoices[0]?.status,
+    invoices[0]?.final_total, transactions.length], [stock, balance, status, total, postings], step);
+  assert.deepEqual(errors, []);
+  console.log('PASS', step, { stock, balance, status, total, postings });
+}
+
+async function reports({ stock, balance, revenue, profit, adjusted = false }) {
+  const sold = 2 - stock;
+  const count = sold ? '1 jualan' : '0 jualan';
+  const note = adjusted ? ['Sebelum pelarasan RM'] : [];
+  await navigate('/inventory');
+  await visible(itemName + (stock ? ' Tersedia' : ' Terjual'), stock + ' unit • ' + stock + ' tersedia');
+  assert.equal(await button('Jual Item Ini').isDisabled(), stock === 0);
+  await navigate('/sales');
+  await visible('Revenue Item RM' + revenue.toFixed(2), count, 'Untung Bersih RM' + profit.toFixed(2),
+    sold ? itemName : 'Tiada jualan', ...note);
+  await navigate('/wallet');
+  await visible('Jumlah Baki (Business) RM ' + balance.toFixed(2));
+  await navigate('/');
+  await visible('Revenue Item RM ' + revenue.toFixed(2), count, 'Untung Bersih RM ' + profit.toFixed(2),
+    'Baki Duit Semasa RM ' + balance.toFixed(2), 'Unit Terjual ' + sold, ...note);
+  assert.deepEqual(errors, []);
+}
+
+try {
+  await initializeDatabase();
+  await seed();
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  page = await browser.newPage({ serviceWorkers: 'block', timezoneId: 'Asia/Kuala_Lumpur' });
+  // Force a time where the UTC calendar date is still yesterday.
+  await page.clock.setFixedTime(new Date(today + 'T01:30:00+08:00'));
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('dialog', dialog => dialog.accept());
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin === origin) return route.continue();
+    if (url.origin !== 'http://127.0.0.1:54321') return route.abort();
+    try {
+      const json = await handle(req);
+      return route.fulfill({ status: 200, json, headers: { 'access-control-allow-origin': origin } });
+    } catch (e) {
+      console.log('Unexpected API error', url.pathname, e.message);
+      errors.push(e.message);
+      return route.fulfill({ status: 400, json: { message: e.message } });
+    }
+  });
+  await page.goto(origin + '/inventory');
+  await page.locator('input[type=email]').fill(user.email);
+  const password = page.locator('input[type=password]');
+  await password.fill('test-password');
+  await password.press('Enter');
+  await button('Tambah Item').waitFor();
+  await page.goto(origin + '/inventory');
+  await button('Tambah Item').click();
+  await input('Nama Item *').fill(itemName);
+  await input('Kuantiti (Stok) *').fill('2');
+  await input('Harga Kos *').fill('10');
+  await input('Harga Jual *').fill('25');
+  await button('Tambah').click();
+  await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
+  await state('create', 2, 100, undefined, undefined, 0);
+  await button('Jual Item Ini').click();
+  await page.getByText(itemName, { exact: true }).first().waitFor();
+  const quantity = page.locator('input[type=number][min="1"][max="2"]');
+  await quantity.press('ArrowUp');
+  await quantity.blur();
+  assert.equal(await quantity.inputValue(), '2');
+  await visible('Subtotal: 50.00');
+  // The second click must not start another draft while stock is being verified.
+  await button('Simpan Invois').dblclick();
+  await button('Muktamadkan').waitFor();
+  const invoiceUrl = page.url();
+  await state('draft', 2, 100, 'draft', 50, 0);
+  await button('Muktamadkan').click();
+  await button('Tandai Dibayar').waitFor();
+  await state('finalized', 2, 100, 'finalized', 50, 0);
+  await button('Tandai Dibayar').click();
+  await button('Batalkan Bayaran').waitFor();
+  await state('paid', 0, 150, 'paid', 50, 1);
+  await reports({ stock: 0, balance: 150, revenue: 50, profit: 30 });
+  await navigate('/inventory');
+  await page.reload();
+  await visible(itemName + ' Terjual', '0 unit • 0 tersedia');
+  await page.getByRole('heading', { name: itemName, exact: true }).click();
+  await visible('Status Terjual Jumlah Stok 0', 'Available 0 unit');
+  assert.equal(await input('Kuantiti (Stok) *').inputValue(), '0');
+  await button('Batal').click();
+  await page.goto(invoiceUrl);
+  await button('Batalkan Bayaran').click();
+  await button('Tandai Dibayar').waitFor();
+  await state('reversed', 2, 100, 'finalized', 50, 2);
+  await reports({ stock: 2, balance: 100, revenue: 0, profit: 0 });
+  await page.goto(invoiceUrl);
+  await button('Tandai Dibayar').click();
+  await button('Batalkan Bayaran').waitFor();
+  await state('repaid', 0, 150, 'paid', 50, 3);
+  await button('Adjust Price').click();
+  await input('Amaun Pelarasan (RM) *').fill('5');
+  await button('Simpan Pelarasan').click();
+  await button('Simpan Pelarasan').waitFor({ state: 'hidden' });
+  await state('goodwill', 0, 145, 'paid', 45, 4);
+  await button('Return Item').click();
+  const amount = input('Amaun Refund (RM) *');
+  assert.equal(await amount.inputValue(), '25.00');
+  await input('Kuantiti Return *').fill('2');
+  assert.equal(await amount.inputValue(), '45.00');
+  await input('Kuantiti Return *').fill('1');
+  assert.equal(await amount.inputValue(), '25.00');
+  await button('Process Return').click();
+  await button('Process Return').waitFor({ state: 'hidden' });
+  await state('partial return', 1, 120, 'partially_returned', 20, 5);
+  await page.reload();
+  await visible('Invois Separa Pulang', 'Final Paid: 20.00');
+  await reports({ stock: 1, balance: 120, revenue: 25, profit: 10, adjusted: true });
+  await page.goto(invoiceUrl);
+  await button('Return Item').click();
+  assert.equal(await amount.inputValue(), '20.00');
+  await button('Process Return').click();
+  await button('Process Return').waitFor({ state: 'hidden' });
+  await page.reload();
+  await visible('Status Dipulangkan', 'Final Paid: 0.00');
+  await state('full return after reload', 2, 100, 'returned', 0, 6);
+  await reports({ stock: 2, balance: 100, revenue: 5, profit: 0, adjusted: true });
+  const { refunds, returns } = await snapshot();
+  assert.equal(returns.length, 2);
+  assert.equal(refunds.filter(row => row.refund_type === 'goodwill').length, 1);
+  await navigate('/inventory');
+  await button('Jual Item Ini').click();
+  await page.getByText(itemName, { exact: true }).first().waitFor();
+  await quantity.waitFor();
+  assert.equal(await quantity.inputValue(), '1');
+  assert.deepEqual(errors, []);
+  console.log('PASS Inventory, Sales, Wallet, Dashboard and repeat quick sale');
+} catch (e) {
+  console.error(e.message.slice(0, 500), errors);
+  if (page) console.log((await text()).slice(-1050));
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  await server.close();
+  await db.close();
+}

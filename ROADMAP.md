@@ -14,6 +14,7 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 - Confirm the Hostinger build environment and response headers before publishing. Retest browser navigation and authentication when upgrading the Supabase SDK. Evaluate Supabase CLI 3 separately from the current CLI 2 workflow.
 - Review uncommitted migrations against the linked project. Preserve applied versions. Keep pending Tournament SQL out of core deployments.
 - Phase 2C completed the local account boundary and backup checks. Retest login, session changes, inventory, invoices, wallet and dashboard with two disposable accounts on an isolated Supabase project. Test the three Edge Functions and Storage policies there before any shared deployment.
+- Phase 2D verified the core sales flow in Edge with a disposable PostgreSQL database. Repeat it against isolated Supabase Auth and PostgREST before release. Check invoice numbering and wallet posting dates around local midnight and at month end.
 - Test backup and restore in a disposable project, including repeat requests and invalid archives. Extend security lint to general code checks and add CI, then record results in the release checklist.
 
 ## Phase 3 - Owner pilot

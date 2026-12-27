@@ -1,0 +1,132 @@
+// Local PostgREST adapter for the browser test. Only business operations in this
+// scenario run against the in-memory database. Unused read-only lookups are empty.
+import assert from 'node:assert/strict';
+import { db, owner } from './fixture.mjs';
+
+export const user = {
+  id: owner, email: 'owner@example.invalid', role: 'authenticated', aud: 'authenticated',
+  app_metadata: {}, user_metadata: {},
+};
+const procedures = new Set([
+  'get_wallet_monthly_summary', 'get_wallet_monthly_transactions_export',
+  'generate_invoice_number', 'add_item_to_invoice', 'recalculate_invoice_totals',
+  'update_invoice_status', 'mark_invoice_as_paid', 'reverse_invoice_payment',
+  'process_refund', 'process_invoice_return', 'update_invoice_shipping_charged',
+]);
+// PostgREST sends numeric columns as JSON numbers and dates as calendar strings.
+async function query(sql, values) {
+  const { rows, fields } = await db.query(sql, values);
+  for (const { name, dataTypeID } of fields) {
+    if (dataTypeID !== 1700 && dataTypeID !== 1082) continue;
+    for (const row of rows) {
+      if (row[name] == null) continue;
+      row[name] = dataTypeID === 1700 ? Number(row[name]) : row[name].toISOString().slice(0, 10);
+    }
+  }
+  return rows;
+}
+
+export async function seed() {
+  await db.exec(`
+    INSERT INTO wallets(user_id, name, balance) VALUES (auth.uid(), 'Test wallet', 100);
+    INSERT INTO clients(user_id, name) VALUES (auth.uid(), 'Test client');
+  `);
+}
+
+async function procedure(name, body) {
+  if (name === 'get_user_tags') return [];
+  assert(procedures.has(name), 'Unexpected RPC: ' + name);
+  const args = Object.keys(body).map((key, i) => {
+    assert.match(key, /^p_[a-z_]+$/);
+    return key + ' => $' + (i + 1);
+  });
+  const rows = await query('SELECT * FROM public.' + name + '(' + args.join(',') + ')', Object.values(body));
+  if (name.startsWith('get_wallet_monthly_')) return rows;
+  if (name === 'generate_invoice_number') return rows[0].generate_invoice_number;
+  assert.equal(rows[0].success, true, name + ': ' + rows[0].message);
+  return rows;
+}
+
+async function write(table, method, params, body) {
+  if (method === 'DELETE' && ['item_media', 'inventory_reservations', 'invoice_fees'].includes(table)) {
+    // No images, reservations or fee rules are seeded in this scenario.
+    assert.deepEqual(await query('SELECT id FROM ' + table), []);
+    return [];
+  }
+  assert(['items', 'invoices'].includes(table), 'Unexpected write: ' + method + ' ' + table);
+  const columns = Object.keys(body);
+  for (const column of columns) assert.match(column, /^[a-z_]+$/);
+  const record = 'jsonb_populate_record(NULL::' + table + ', $1::jsonb)';
+  if (method === 'POST') {
+    assert.equal(body.user_id, owner);
+    return query('INSERT INTO ' + table + '(' + columns.join(',') + ') SELECT ' +
+      columns.join(',') + ' FROM ' + record + ' RETURNING *', [JSON.stringify(body)]);
+  }
+  assert.equal(method, 'PATCH');
+  const id = params.get('id');
+  assert(id?.startsWith('eq.'));
+  return query('UPDATE ' + table + ' SET (' + columns.join(',') + ') = (SELECT ' +
+    columns.join(',') + ' FROM ' + record + ') WHERE id=$2 AND user_id=auth.uid() RETURNING *',
+    [JSON.stringify(body), id.slice(3)]);
+}
+
+export async function snapshot() {
+  const [wallet] = await query('SELECT * FROM wallets');
+  const items = await query('SELECT * FROM items');
+  const transactions = await query('SELECT * FROM transactions ORDER BY created_at');
+  const invoices = await query('SELECT * FROM invoices');
+  const lines = await query('SELECT * FROM invoice_items');
+  const returns = await query('SELECT * FROM invoice_item_returns');
+  const refunds = await query('SELECT * FROM invoice_refunds');
+  return { wallet, items, transactions, invoices, lines, returns, refunds };
+}
+
+async function read(table, params) {
+  if (table === 'categories') return [{ id: 'cat', name: 'Test category', color: '#123456' }];
+  if (table === 'profiles') return [{ id: owner, username: 'Test owner' }];
+  if (table === 'clients') return query('SELECT * FROM clients');
+  if (!['wallets', 'items', 'transactions', 'invoices', 'invoice_items', 'invoice_item_returns', 'invoice_refunds'].includes(table)) return [];
+  const { wallet, items, transactions, invoices, lines, returns, refunds } = await snapshot();
+  const saleLines = lines.map(line => {
+    const item = items.find(row => row.id === line.item_id);
+    return { ...line, item, items: item, invoice_item_returns: returns.filter(row => row.invoice_item_id === line.id) };
+  });
+  const details = invoices.map(inv => ({
+    ...inv, invoice_items: saleLines.filter(line => line.invoice_id === inv.id),
+    invoice_refunds: refunds.filter(row => row.invoice_id === inv.id),
+    invoice_item_returns: returns.filter(row => row.invoice_id === inv.id),
+    refunds: [], invoice_fees: [], client: null, transactions: transactions.filter(tx => tx.invoice_id === inv.id),
+  }));
+  const result = {
+    wallets: [wallet],
+    items: items.map(item => ({ ...item, inventory_reservations: [], item_media: [],
+      invoices: invoices.find(inv => inv.id === item.invoice_id) ?? null })),
+    transactions: transactions.map(tx => ({ ...tx, wallets: wallet })),
+    invoices: details,
+    invoice_items: saleLines.map(line => {
+      const inv = invoices.find(row => row.id === line.invoice_id);
+      const invoice = { ...inv, invoice_refunds: refunds.filter(row => row.invoice_id === inv.id), invoice_fees: [] };
+      return { ...line, invoice, invoices: invoice };
+    }),
+    invoice_item_returns: returns, invoice_refunds: refunds,
+  }[table];
+  return result.filter(row => [...params].every(([key, value]) => {
+    if (value.startsWith('eq.')) return String(row[key]) === value.slice(3);
+    if (value.startsWith('neq.')) return String(row[key]) !== value.slice(4);
+    if (value.startsWith('in.(')) return value.slice(4, -1).split(',').includes(String(row[key]));
+    return true;
+  }));
+}
+
+export async function handle(request) {
+  const { pathname, searchParams } = new URL(request.url());
+  const table = pathname.split('/').at(-1);
+  if (pathname.endsWith('/token')) return { access_token: 'fake.test.token', refresh_token: 'test',
+    expires_in: 3600, token_type: 'bearer', user };
+  if (pathname.endsWith('/user')) return user;
+  if (pathname.includes('/rpc/')) return procedure(table, request.postDataJSON());
+  const rows = request.method() === 'GET' || request.method() === 'HEAD'
+    ? await read(table, searchParams)
+    : await write(table, request.method(), searchParams, request.postDataJSON());
+  return request.headers().accept?.includes('vnd.pgrst.object') ? rows[0] ?? null : rows;
+}

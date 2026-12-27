@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 
 import { getEditableItemStatus, getItemStock } from '@/lib/inventoryStatus';
@@ -53,7 +54,7 @@ const getDefaultFormData = (categories = []) => ({
   costPrice: '',
   sellingPrice: '',
   status: 'tersedia',
-  dateBought: new Date().toISOString().split('T')[0],
+  dateBought: format(new Date(), 'yyyy-MM-dd'),
   dateSold: '',
   platforms: [],
   sold_platforms: [],
@@ -165,7 +166,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       costPrice: item.cost_price ? String(parseFloat(item.cost_price).toFixed(2)) : '',
       sellingPrice: item.selling_price ? String(parseFloat(item.selling_price).toFixed(2)) : '',
       status: statusValue,
-      dateBought: item.date_bought || new Date().toISOString().split('T')[0],
+      dateBought: item.date_bought || format(new Date(), 'yyyy-MM-dd'),
       dateSold: item.date_sold || '',
       platforms: item.platforms || [],
       sold_platforms: item.sold_platforms || [],
@@ -197,7 +198,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       setFormData((prev) => ({
         ...prev,
         status: newStatus,
-        dateSold: prev.dateSold || new Date().toISOString().split('T')[0],
+        dateSold: prev.dateSold || format(new Date(), 'yyyy-MM-dd'),
         wallet_id: prev.wallet_id || (wallets.length > 0 ? wallets[0].id : ''),
         quantity: prev.quantity ?? 1,
       }));

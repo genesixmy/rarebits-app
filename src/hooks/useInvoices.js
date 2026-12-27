@@ -1,3 +1,4 @@
+import { format } from 'date-fns';
 import { refreshInvoiceFinancials } from '@/lib/invoices/payment';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -398,7 +399,7 @@ export const useCreateInvoice = () => {
           user_id: userId,
           invoice_number: invoiceNumber,
           client_id: clientId || null,
-          invoice_date: new Date().toISOString().split('T')[0],
+          invoice_date: format(new Date(), 'yyyy-MM-dd'),
           notes,
           platform,
           sales_channel_id: salesChannelId || null,

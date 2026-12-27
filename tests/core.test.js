@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
 import { QueryClient } from '@tanstack/react-query';
-import { buildFinancialMetricsFromSalesLines, getSaleLineItemSubtotal } from '../src/lib/financialDefinitions.js';
-import { canReversePayment, refreshInvoiceFinancials } from '../src/lib/invoices/payment.js';
+import { buildFinancialMetricsFromSalesLines, buildSalesReport, getSaleLineItemSubtotal, getSaleLineFinancialBreakdown } from '../src/lib/financialDefinitions.js';
+import { canReversePayment, refreshInvoiceFinancials, suggestedReturnAmount } from '../src/lib/invoices/payment.js';
 import { getInvoicePlatformFeeTotal } from '../src/lib/invoiceFees.js';
 import {
   isDeliveryRequiredForInvoice,
@@ -73,14 +73,57 @@ test('reversal is available only for an identifiable, unadjusted payment', () =>
   assert.equal(canReversePayment(courier, { ...pending, courier_paid: true }), false);
 });
 
+test('return suggestions respect prior adjustments and the remaining paid balance', () => {
+  assert.equal(suggestedReturnAmount(25, 1, 45), '25.00');
+  assert.equal(suggestedReturnAmount(25, 2, 45), '45.00');
+  assert.equal(suggestedReturnAmount(25, 1, '20.00'), '20.00');
+  assert.equal(suggestedReturnAmount('0.29', 3, 1), '0.87');
+  assert.equal(suggestedReturnAmount(25, 1, 0), '0.00');
+});
+
+test('sales retains shipping and fees once on full return and excludes unrelated dates and drafts', () => {
+  const invoice = {
+    id: 'i', invoice_date: '2026-12-27', status: 'returned', shipping_charged: 8,
+    shipment: { courier_paid: true, shipping_cost: 6 }, channel_fee_amount: 3,
+  };
+  const line = { invoice, quantity: 1, line_total: 25, cost_price: 10,
+    invoice_item_returns: [{ returned_quantity: 1, refund_amount: 25 }] };
+  const report = buildSalesReport([line, line,
+    { ...line, invoice: { ...invoice, id: 'd', status: 'draft' } },
+    { ...line, invoice: { ...invoice, id: 'old', invoice_date: '2026-12-26' } },
+  ], { startDate: '2026-12-27', endDate: '2026-12-27' });
+  assert.equal(report.rows.length, 0);
+  assert.equal(report.financialMetrics.soldInvoiceCount, 0);
+  assert.equal(report.financialMetrics.netProfit, -1);
+  assert.equal(report.financialMetrics.shippingCharged, 8);
+  assert.equal(report.financialMetrics.platformFeeTotal, 3);
+});
+
+test('a final return after goodwill leaves no sold units or double deduction', () => {
+  const line = { quantity: 2, line_total: 50, cost_price: 10,
+    invoice: { id: 'i', status: 'partially_returned', adjustment_total: 5 },
+    invoice_item_returns: [{ returned_quantity: 1, refund_amount: 25 }] };
+  const partial = buildSalesReport([line]);
+  assert.equal(getSaleLineFinancialBreakdown(partial.rows[0], partial.financialMetrics).netRevenueAfterGoodwill, 20);
+  assert.equal(partial.financialMetrics.netProfit, 10);
+  line.invoice.status = 'returned';
+  line.invoice_item_returns.push({ returned_quantity: 1, refund_amount: 20 });
+  const full = buildSalesReport([line]);
+  assert.equal(full.financialMetrics.netProfit, 0);
+  assert.equal(full.financialMetrics.soldInvoiceCount, 0);
+  assert.equal(full.rows.length, 0);
+});
+
 test('financial changes refresh inactive dashboard and account queries for the current user', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const related = [
     ['dashboard-business-wallet-balance', 'a'], ['dashboard-sales', 'a'], ['items', 'a'],
     ['transactions', 'wallet1', 'a'], ['transactions', 'a', 'all'], ['wallet', 'wallet1', 'a'],
+    ['invoice-quick-add-items', 'a', ['item']], ['fast-sell-suggestions', 'a'],
     ['invoice', 'inv1'], ['invoice-items', 'a'], ['wallet-monthly-summary', 'a', 'wallet1'],
   ];
-  const unrelated = [['invoice', 'inv2'], ['wallets', 'b'], ['transactions', 'wallet1', 'b'], ['theme']];
+  const unrelated = [['invoice', 'inv2'], ['wallets', 'b'],
+    ['invoice-quick-add-items', 'b', ['item']], ['fast-sell-suggestions', 'b'], ['transactions', 'wallet1', 'b'], ['theme']];
   for (const queryKey of [...related, ...unrelated]) {
     let calls = 0;
     await client.fetchQuery({ queryKey, queryFn: async () => ++calls });

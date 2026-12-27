@@ -1294,7 +1294,7 @@ function App() {
             exit={isKnowledgeBaseRoute ? { opacity: 0 } : { opacity: 0, y: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <Routes>
+            <Routes location={location}>
               <Route
                 path="/"
                 element={

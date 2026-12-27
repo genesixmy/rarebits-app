@@ -768,7 +768,9 @@ const DashboardKpiGrid = ({
       key: 'revenue',
       title: 'Revenue Item',
       value: formatRM(filteredStats.totalRevenue),
-      subtext: `${filteredStats.soldItemsCount} jualan`,
+      subtext: filteredStats.totalAdjustments > 0
+        ? `${filteredStats.soldItemsCount} jualan · Sebelum pelarasan ${formatRM(filteredStats.totalAdjustments)}`
+        : `${filteredStats.soldItemsCount} jualan`,
       tooltip: `Revenue Item = jualan barang (line item) selepas refund return item, tidak termasuk caj pos dan tidak tolak pelarasan goodwill. Jumlah Kutipan (akhir invois, termasuk pos): ${formatRM(filteredStats.totalCollected)}.`,
       icon: Wallet,
       tone: 'bg-emerald-100 text-emerald-700',

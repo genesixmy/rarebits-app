@@ -369,7 +369,7 @@ const InvoiceFormPage = () => {
     [quickAddPayloadById]
   );
 
-  const { data: stateItems = [], isLoading: isLoadingStateItems } = useQuery({
+  const { data: stateItems = [], isFetching: isFetchingStateItems } = useQuery({
     queryKey: ['invoice-quick-add-items', userId, quickAddItemIds],
     queryFn: async () => {
       if (!userId || quickAddItemIds.length === 0) return [];
@@ -389,6 +389,8 @@ const InvoiceFormPage = () => {
       return quickAddItemIds.map((id) => itemById.get(id)).filter(Boolean);
     },
     enabled: !!userId && quickAddItemIds.length > 0,
+    refetchOnMount: 'always',
+    gcTime: 0,
   });
 
   // Fetch available items (exclude sold)
@@ -476,7 +478,7 @@ const InvoiceFormPage = () => {
 
   // Initialize form with quick-add items from inventory (single or bulk).
   useEffect(() => {
-    if (invoiceId || initialItemLoaded || quickAddItemIds.length === 0 || isLoadingStateItems) return;
+    if (!userId || invoiceId || initialItemLoaded || quickAddItemIds.length === 0 || isFetchingStateItems) return;
 
     const stateItemById = new Map(stateItems.map((item) => [item.id, item]));
     let skippedCount = 0;
@@ -569,7 +571,8 @@ const InvoiceFormPage = () => {
   }, [
     invoiceId,
     initialItemLoaded,
-    isLoadingStateItems,
+    userId,
+    isFetchingStateItems,
     quickAddItemIds,
     quickAddPayloadById,
     selectedClientId,
@@ -1548,11 +1551,6 @@ const InvoiceFormPage = () => {
       return;
     }
 
-    const availabilityCheck = await validateInventoryAvailability();
-    if (!availabilityCheck.ok) {
-      return;
-    }
-
     const selectedMode = normalizeCourierPaymentMode(courierPaymentMode);
     const normalizedShipping = selectedMode === COURIER_PAYMENT_MODES.PLATFORM
       ? { ok: true, value: 0, display: '0.00' }
@@ -1585,9 +1583,16 @@ const InvoiceFormPage = () => {
       setCourierPaymentMode(resolvedCourierPaymentMode);
     }
 
+    // Disable the button before the first network request to prevent duplicate drafts.
     setIsSaving(true);
 
     try {
+      const availabilityCheck = await validateInventoryAvailability();
+      if (!availabilityCheck.ok) {
+        setIsSaving(false);
+        return;
+      }
+
       if (invoiceId) {
         if (!userId) {
           throw new Error('User tidak sah');

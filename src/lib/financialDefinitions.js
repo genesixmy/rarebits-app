@@ -184,6 +184,10 @@ export const getInvoiceShippingBreakdown = (invoiceLike) => {
   };
 };
 
+const isActiveSale = (invoice, quantity, subtotal) => (
+  quantity > 0 || (invoice?.status !== 'returned' && Math.abs(subtotal) > EPSILON)
+);
+
 export const buildFinancialMetricsFromSalesLines = (saleLines = []) => {
   const invoiceById = new Map();
   const invoiceItemSubtotalById = new Map();
@@ -210,7 +214,7 @@ export const buildFinancialMetricsFromSalesLines = (saleLines = []) => {
 
     if (!invoiceId) return;
 
-    if (lineQuantity > 0 || Math.abs(lineSubtotal) > EPSILON) {
+    if (isActiveSale(invoice, lineQuantity, lineSubtotal)) {
       soldInvoiceIds.add(invoiceId);
     }
 
@@ -296,6 +300,30 @@ export const buildFinancialMetricsFromSalesLines = (saleLines = []) => {
     invoiceCollectedById,
   };
 };
+
+export function buildSalesReport(lines, { startDate, endDate } = {}) {
+  const settled = lines.filter(({ invoice }) => (
+    FINANCIAL_SETTLED_INVOICE_STATUSES.has(invoice?.status) &&
+    (!startDate || invoice.invoice_date >= startDate) &&
+    (!endDate || invoice.invoice_date <= endDate)
+  ));
+  // A fully returned invoice may still have courier costs, fees or adjustments.
+  // Keep it in the totals even when it has no remaining units to list.
+  const financialMetrics = buildFinancialMetricsFromSalesLines(settled);
+  const rows = settled
+    .filter(line => isActiveSale(line.invoice, getSaleLineNetQuantity(line), getSaleLineItemSubtotal(line)))
+    .map(line => {
+      const manual = line.is_manual || !line.item_id;
+      return {
+        ...line,
+        name: manual ? (line.item_name || 'Item Manual') : (line.item?.name || 'Item'),
+        category: manual ? 'Manual' : (line.item?.category || 'Lain-lain'),
+        date_sold: line.invoice.invoice_date,
+      };
+    })
+    .sort((a, b) => new Date(b.date_sold) - new Date(a.date_sold));
+  return { rows, financialMetrics };
+}
 
 export const getSaleLineFinancialBreakdown = (saleLine, metrics) => {
   const invoiceId = getInvoiceIdFromSaleLine(saleLine);

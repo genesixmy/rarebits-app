@@ -2,6 +2,7 @@
 // to a cached dashboard or wallet after a mutation shows the new totals.
 const userViews = new Set([
   'invoices', 'items', 'available-items', 'invoice-items', 'clients',
+  'invoice-quick-add-items', 'fast-sell-suggestions',
   'wallets', 'allWallets', 'wallet-receipts', 'business-wallets',
   'wallet-cashflow-trend', 'wallet-cashflow-breakdown', 'wallet-monthly-summary',
   'wallet-monthly-transactions-export', 'dashboard-sales', 'dashboard-business-wallet-balance',
@@ -21,6 +22,14 @@ export function refreshInvoiceFinancials(queryClient, userId, invoiceId) {
       return ['client', 'dashboard', 'pelanggan', 'sales'].includes(view);
     },
   });
+}
+
+// A previous adjustment or return can leave less than the original unit price.
+export function suggestedReturnAmount(unitPrice, quantity, finalTotal) {
+  const priceCents = Math.round(Number(unitPrice) * 100);
+  const balanceCents = Math.round(Number(finalTotal) * 100);
+  if (!Number.isFinite(priceCents) || !Number.isFinite(balanceCents) || !Number.isInteger(quantity)) return '0.00';
+  return (Math.max(0, Math.min(priceCents * quantity, balanceCents)) / 100).toFixed(2);
 }
 
 export function canReversePayment(invoice, shipment) {

@@ -19,7 +19,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 import {
-  buildFinancialMetricsFromSalesLines,
+  buildSalesReport,
   getSaleLineFinancialBreakdown,
 } from '@/lib/financialDefinitions';
 
@@ -46,7 +46,6 @@ const getInitialDateRange = () => {
   };
 };
 
-const SETTLED_INVOICE_STATUSES = new Set(['paid', 'partially_returned', 'returned']);
 
 const SalesPage = ({ items }) => {
   const navigate = useNavigate();
@@ -97,6 +96,7 @@ const SalesPage = ({ items }) => {
             channel_fee_amount,
             courier_payment_mode,
             adjustment_total,
+            total_amount, returned_total, final_total,
             invoice_fees(id, amount, amount_override),
             invoice_refunds(refund_type, type, amount, reason, note, affects_inventory, legacy_return_id)
           )
@@ -147,80 +147,9 @@ const SalesPage = ({ items }) => {
     enabled: !!userId,
   });
 
-  // Transform invoice items to sales records format
-  const soldItems = useMemo(() => {
-    const getEffectiveUnitCost = (invItem) => {
-      const isManual = invItem.is_manual || !invItem.item_id;
-      const snapshotUnitCost = parseFloat(invItem.cost_price);
-      const fallbackItemUnitCost = parseFloat(invItem.item?.cost_price);
-
-      const hasSnapshotCost = Number.isFinite(snapshotUnitCost) && snapshotUnitCost > 0;
-      if (hasSnapshotCost) return snapshotUnitCost;
-
-      if (!isManual && Number.isFinite(fallbackItemUnitCost) && fallbackItemUnitCost >= 0) {
-        return fallbackItemUnitCost;
-      }
-
-      if (Number.isFinite(snapshotUnitCost) && snapshotUnitCost >= 0) {
-        return snapshotUnitCost;
-      }
-
-      return 0;
-    };
-
-    return invoiceItems
-      .filter(invItem => invItem.invoice && SETTLED_INVOICE_STATUSES.has(invItem.invoice.status))
-      .map(invItem => {
-        const returnEntries = Array.isArray(invItem.invoice_item_returns) ? invItem.invoice_item_returns : [];
-        const returnedQty = returnEntries.reduce((sum, entry) => (
-          sum + Math.max(parseFloat(entry?.returned_quantity) || 0, 0)
-        ), 0);
-        const returnedRefund = returnEntries.reduce((sum, entry) => (
-          sum + Math.max(parseFloat(entry?.refund_amount) || 0, 0)
-        ), 0);
-
-        const baseQty = Math.max(parseFloat(invItem.quantity) || 0, 0);
-        const netQty = Math.max(baseQty - returnedQty, 0);
-        const baseRevenue = parseFloat(invItem.line_total) || 0;
-        const netRevenue = baseRevenue - returnedRefund;
-
-        return ({
-          id: invItem.id,
-          name: (invItem.is_manual || !invItem.item_id)
-            ? (invItem.item_name || 'Item Manual')
-            : (invItem.item?.name || 'Item'),
-          cost_price: getEffectiveUnitCost(invItem),
-          category: (invItem.is_manual || !invItem.item_id) ? 'Manual' : (invItem.item?.category || 'Lain-lain'),
-          selling_price: invItem.unit_price,
-          quantity_sold: netQty,
-          actual_sold_amount: netRevenue,
-          date_sold: invItem.invoice.invoice_date,
-          invoice_id: invItem.invoice_id,
-          invoice: invItem.invoice,
-          status: invItem.invoice.status,
-        });
-      })
-      .filter((row) => row.quantity_sold > 0 || Math.abs(row.actual_sold_amount) > 0.0001);
-  }, [invoiceItems]);
-
-  const filteredSoldItems = useMemo(() => {
-    let filtered = soldItems;
-    if (dateRange.startDate && dateRange.endDate) {
-      const start = new Date(dateRange.startDate);
-      const end = new Date(dateRange.endDate);
-      end.setHours(23, 59, 59, 999);
-
-      filtered = soldItems.filter(item => {
-        const soldDate = new Date(item.date_sold);
-        return soldDate >= start && soldDate <= end;
-      });
-    }
-    return filtered.sort((a, b) => new Date(b.date_sold) - new Date(a.date_sold));
-  }, [soldItems, dateRange]);
-
-  const financialMetrics = useMemo(
-    () => buildFinancialMetricsFromSalesLines(filteredSoldItems),
-    [filteredSoldItems]
+  const { rows: filteredSoldItems, financialMetrics } = useMemo(
+    () => buildSalesReport(invoiceItems, dateRange),
+    [invoiceItems, dateRange]
   );
 
   const salesSummary = useMemo(() => ({
@@ -259,7 +188,7 @@ const SalesPage = ({ items }) => {
     }
     const headers = ['Tarikh Jual', 'Nama Item', 'Harga Jual (RM)', 'Platform', 'Kategori'];
     const rows = filteredSoldItems.map(item => {
-      const actualRevenue = parseFloat(item.actual_sold_amount) || parseFloat(item.selling_price) || 0;
+      const actualRevenue = getSaleLineFinancialBreakdown(item, financialMetrics).netRevenueAfterGoodwill;
       return [
         item.date_sold,
         `"${item.name.replace(/"/g, '""')}"`,
@@ -339,7 +268,10 @@ const SalesPage = ({ items }) => {
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Revenue Item</p>
                 <p className="text-lg font-semibold">RM{salesSummary.revenueItem.toFixed(2)}</p>
-                <p className="text-[11px] text-muted-foreground">{salesSummary.soldInvoiceCount} jualan</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {salesSummary.soldInvoiceCount} jualan
+                  {salesSummary.totalAdjustments > 0 && ` · Sebelum pelarasan RM${salesSummary.totalAdjustments.toFixed(2)}`}
+                </p>
               </div>
             </div>
           </CardContent>

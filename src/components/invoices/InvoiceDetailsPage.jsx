@@ -1,4 +1,4 @@
-import { canReversePayment } from '@/lib/invoices/payment';
+import { canReversePayment, suggestedReturnAmount } from '@/lib/invoices/payment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -3401,7 +3401,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
     const firstItem = returnableItems[0];
     setSelectedReturnItemId(firstItem.invoiceItemId);
     setReturnQuantity('1');
-    setReturnRefundAmount((firstItem.unitPrice || 0).toFixed(2));
+    setReturnRefundAmount(suggestedReturnAmount(firstItem.unitPrice, 1, financialSummary.finalTotal));
     setReturnReason('');
     setReturnNotes('');
     setShowReturnModal(true);
@@ -3412,7 +3412,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
     const nextItem = returnableItems.find((entry) => entry.invoiceItemId === invoiceItemId);
     if (!nextItem) return;
     setReturnQuantity('1');
-    setReturnRefundAmount((nextItem.unitPrice || 0).toFixed(2));
+    setReturnRefundAmount(suggestedReturnAmount(nextItem.unitPrice, 1, financialSummary.finalTotal));
   };
 
   const handleReturnQuantityChange = (rawValue) => {
@@ -3431,7 +3431,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
 
     const clamped = Math.min(Math.max(parsed, 1), selectedItem.maxReturnQty);
     setReturnQuantity(String(clamped));
-    setReturnRefundAmount((selectedItem.unitPrice * clamped).toFixed(2));
+    setReturnRefundAmount(suggestedReturnAmount(selectedItem.unitPrice, clamped, financialSummary.finalTotal));
   };
 
   const handleProcessReturn = async () => {
