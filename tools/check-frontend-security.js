@@ -23,6 +23,16 @@ assert.doesNotMatch(html, /horizons-|window\.parent\.postMessage|window\.fetch\s
 // Catch builds that omit hidden files. The host must also enable these rules.
 const rewrite = readFileSync(new URL('../dist/.htaccess', import.meta.url), 'utf8');
 assert.equal(rewrite, readFileSync(new URL('../public/.htaccess', import.meta.url), 'utf8'));
+const archiveRule = rewrite.match(/^\s*RewriteRule\s+(\S+)\s+-\s+\[F,L,NC\]/m);
+assert(archiveRule && archiveRule.index < rewrite.indexOf('RewriteCond'), 'Protect archives before exempting real files');
+const privatePaths = new RegExp(archiveRule[1], 'i');
+for (const path of ['RareBits-0.1.1-6a1d1b81-Hostinger.zip', 'release.ZIP', '.trash', '.trash/old/receipt.pdf']) {
+  assert(privatePaths.test(path), 'Missing access restriction for ' + path);
+}
+for (const path of ['assets/app.js', 'cat/sample', 'i/sample', 'index.html']) assert(!privatePaths.test(path));
+for (const header of ['X-Content-Type-Options "nosniff"', 'X-Frame-Options "DENY"', 'Referrer-Policy "no-referrer"']) {
+  assert(rewrite.includes('Header always set ' + header));
+}
 const rule = rewrite.match(/^\s*RewriteRule\s+(\S+)\s+index\.html\s+\[L\]/m);
 assert(rule, 'Expected an SPA rewrite to index.html');
 const routes = new RegExp(rule[1]);

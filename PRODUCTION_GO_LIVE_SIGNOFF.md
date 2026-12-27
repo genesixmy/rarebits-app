@@ -3,9 +3,20 @@
 Date: __________  
 Owner: __________
 
-## Owner pilot 0.1.1 — 27 December 2026
+## Phase 3B — 27 December 2026
 
-Local evidence covers a clean Node 24 build, npm audit, security checks, 26 application tests, 28 PostgreSQL checks and the Edge browser sales flow. The browser checked the footer at desktop width and 390 × 844. The [database checks](tests/database/README.md) simulate Supabase Auth, Storage and API responses. Hosted checks below remain open.
+The owner confirmed the live 0.1.1 catalog and Paperang checks. Physical printing and device details were not recorded. See the [release manifest](PRODUCTION_RELEASE_MANIFEST.md) for independent static checks. The following steps apply to the pending 0.1.2 ZIP.
+
+1. Keep a private copy of the working site, including hidden rules. Upload the release ZIP outside the public site where possible. Extract its contents directly into the app document root. Preserve unrelated rules and publish the new hidden `.htaccess`. Leave the main domain, database, environment and Edge Functions unchanged. No server build is required.
+2. Remove the installer from the public site and keep discarded archives private. Do not rely on a temporary workspace as the only backup. If the switch fails, restore the previous static files and rules together.
+3. From the repo, run `node tools/verify-hostinger.js build/hostinger/RareBits-0.1.2-<commit>-Hostinger.zip` with the actual filename. It compares all JS/CSS assets and eight HTML routes, checks three headers and expects 403, 404 or 410 for the installer. A missing installer alone does not prove the deny rule works. Confirm the rules with the host, including HTML revalidation.
+4. Confirm **Versi 0.1.2** after login. On a phone, open an existing receipt and download it individually and in a filtered ZIP. Compare the files. Recheck a real catalog link and Paperang. Record any failure without including customer information.
+
+## Previous 0.1.1 preparation — 27 December 2026
+
+
+
+Local evidence covers a clean Node 24 build, npm audit, security checks, 26 application tests, 28 PostgreSQL checks and the Edge browser sales flow. The browser checked the footer at desktop width and 390 × 844. The [database checks](tests/database/README.md) simulate Supabase Auth, Storage and API responses. The original checklist follows for reference. See Phase 3B above for the latest results.
 
 ### Hostinger handoff
 

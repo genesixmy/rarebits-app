@@ -22,6 +22,9 @@ import {
 } from '@/components/ui/alert-dialog';
 import {
   createTransactionReceiptSignedUrl,
+  downloadTransactionReceipt,
+  fetchReceiptBlob,
+  saveReceiptBlob,
   formatFileSize,
 } from '@/lib/walletTransactionReceipts';
 
@@ -96,18 +99,6 @@ const buildUniqueFileName = (usedNames, rawName) => {
   const fallback = `${base}-${Date.now()}${ext}`;
   usedNames.add(fallback);
   return fallback;
-};
-
-const downloadBlob = (blob, fileName) => {
-  const blobUrl = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = blobUrl;
-  link.download = fileName;
-  link.rel = 'noopener noreferrer';
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(blobUrl), 30000);
 };
 
 const toCsv = (rows) => rows
@@ -242,19 +233,7 @@ const WalletReceiptsPage = () => {
     if (!transaction?.receipt_path) return;
 
     try {
-      const signedUrl = await createTransactionReceiptSignedUrl({
-        supabase,
-        receiptPath: transaction.receipt_path,
-        downloadFileName: transaction.receipt_name || `receipt-${transaction.id}`,
-      });
-      const popup = window.open(signedUrl, '_blank', 'noopener,noreferrer');
-      if (!popup) {
-        toast({
-          title: 'Popup disekat',
-          description: 'Benarkan popup untuk muat turun resit.',
-          variant: 'destructive',
-        });
-      }
+      await downloadTransactionReceipt(supabase, transaction);
     } catch (downloadError) {
       console.error('[WalletReceiptsPage] Failed to download receipt:', downloadError);
       toast({
@@ -314,18 +293,12 @@ const WalletReceiptsPage = () => {
             : `receipt-${tx.id}`;
           const desiredName = sanitizeFileName(tx.receipt_name || fallbackName, fallbackName);
 
-          const signedUrl = await createTransactionReceiptSignedUrl({
+          const blob = await fetchReceiptBlob({
             supabase,
             receiptPath: tx.receipt_path,
             downloadFileName: desiredName,
             expiresInSec: 900,
           });
-
-          const response = await fetch(signedUrl);
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-          const blob = await response.blob();
           const uniqueName = buildUniqueFileName(usedNames, desiredName);
           zip.file(`receipts/${uniqueName}`, blob);
 
@@ -355,7 +328,7 @@ const WalletReceiptsPage = () => {
       zip.file('manifest.csv', toCsv(csvRows));
       const zipBlob = await zip.generateAsync({ type: 'blob' });
       const zipName = `wallet-receipts-${format(new Date(), 'yyyyMMdd-HHmm')}.zip`;
-      downloadBlob(zipBlob, zipName);
+      saveReceiptBlob(zipBlob, zipName);
 
       if (failCount > 0) {
         toast({

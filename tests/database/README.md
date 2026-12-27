@@ -113,6 +113,10 @@ The browser uses Kuala Lumpur time at 01:30 to test the calendar date around mid
 
 After the last return, item revenue is RM5 before the RM5 adjustment. Net profit and final collection are both zero. Check these figures separately when comparing Sales, Dashboard and Wallet. The database generates invoice numbers and transaction dates using its own clock. Verify the business timezone and month boundaries on an isolated Supabase project before release.
 
+## Phase 3B mobile pilot
+
+Repeat the [browser setup](#phase-2d-browser-sales-flow) above with `tests/database/pilot-flow.mjs` in place of `tests/database/sales-flow.mjs`. Use the same loopback build. The second preview uses port 4218. The test opens an emulated 390 × 844 touch viewport in Edge. It verifies valid and expired invoice links before login, a saved reminder after refresh, receipt preview, filtered ZIP contents and manifest, individual download bytes and logout across refresh. Auth, Storage and API responses use local fixtures. Test hosted links and real mobile downloads separately.
+
 ## Phase 3A backup recovery
 
 Use the same temporary folder, schema-only export and PGlite installation as the database checks. Run from the root of the application with Node 24 and the application dependencies installed.

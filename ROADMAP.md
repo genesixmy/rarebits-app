@@ -6,7 +6,7 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 
 - Compare the development checkout with GitHub and the linked Supabase history. Keep pending local work separate from release changes.
 - Verify clean installation, production build output, configuration, invoice and shipping tests, and login/logout with simulated backend responses.
-- Open checks before release: confirm the Hostinger branch and build settings for app.genesix.my. Exercise real login/logout and account switching with isolated test users. Record the evidence without credentials.
+- The current Hostinger release uses a manually supplied static ZIP. Exercise real login/logout and account switching with isolated test users. Record the evidence without credentials.
 
 ## Phase 2 - Core reliability
 
@@ -20,6 +20,8 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 ## Phase 3 - Owner pilot
 
 - Phase 3A prepared version 0.1.0. Use `develop` for changes and publish tested releases via `main`. The [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md) distinguishes local evidence from hosted verification.
+- Phase 3B verified the live 0.1.1 catalog and Paperang with the owner and compared public files with the ZIP. The 0.1.2 candidate adds direct receipt downloads, stricter hosting rules and local mobile checks. Verify the new release on Hostinger after the manual upload.
+- Phase 3C will focus on daily reconciliation of stock, invoice totals and wallet balances during the owner pilot. Use the [pilot log](SMOKE_TEST_10DAY_LOG.md) and record real usage separately from simulated browser runs.
 - Before relying on recovery, deploy and verify the matching Edge Functions separately. Repeat the ZIP recovery on an isolated Supabase project with real file storage. Keep Tournament changes out of the pilot.
 
 Run a full sales cycle using representative data. Reconcile stock, invoices and wallet balances independently. Verify public catalog, shared links, reminders and receipts on mobile. Release through main after checking the deployment source, rollback plan and signoff. Track issues found during daily use before expanding plugin scope.

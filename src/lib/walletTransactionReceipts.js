@@ -311,3 +311,37 @@ export const createTransactionReceiptSignedUrl = async ({
 
   return data.signedUrl;
 };
+
+export async function fetchReceiptBlob(options) {
+  const url = await createTransactionReceiptSignedUrl(options);
+  const response = await fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' });
+  if (!response.ok) throw new Error(`Gagal memuat turun resit (HTTP ${response.status}).`);
+  const blob = await response.blob();
+  if (!blob.size || blob.type.startsWith('text/html')) throw new Error('Fail resit tidak sah.');
+  return blob;
+}
+
+export function saveReceiptBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+}
+
+export async function downloadTransactionReceipt(supabase, transaction) {
+  const fileName = sanitizeFileName(transaction.receipt_name, 'receipt-' + transaction.id);
+  const blob = await fetchReceiptBlob({
+    supabase,
+    receiptPath: transaction.receipt_path,
+    downloadFileName: fileName,
+  });
+  saveReceiptBlob(blob, fileName);
+}

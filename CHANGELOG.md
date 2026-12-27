@@ -1,5 +1,11 @@
 # RareBits changelog
 
+## 0.1.2 - 2026-12-27
+
+- Download individual Wallet receipts directly from the wallet, account and receipt views. Check for empty files and HTML errors before saving a receipt or adding it to a ZIP.
+- Block root ZIP files and the root trash directory on Hostinger. Request security headers and revalidation of the HTML entry point. See the [deployment checklist](PRODUCTION_GO_LIVE_SIGNOFF.md).
+- Add a read-only comparison of the hosted app with a local release ZIP and a [mobile browser check](tests/database/README.md#phase-3b-mobile-pilot) for invoice links, reminders, receipts and logout.
+
 ## 0.1.1 - 2026-12-27
 
 - Ship a Hostinger rewrite file for direct catalog, invoice and application URLs. Preserve real files and directories. Verify that the host publishes the hidden file or configures equivalent rules.

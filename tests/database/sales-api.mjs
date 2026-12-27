@@ -59,7 +59,7 @@ async function write(table, method, params, body) {
     assert.deepEqual(await query('SELECT id FROM ' + table), []);
     return [];
   }
-  assert(['items', 'invoices'].includes(table), 'Unexpected write: ' + method + ' ' + table);
+  assert(['items', 'invoices', 'reminders'].includes(table), 'Unexpected write: ' + method + ' ' + table);
   const columns = Object.keys(body);
   for (const column of columns) assert.match(column, /^[a-z_]+$/);
   const record = 'jsonb_populate_record(NULL::' + table + ', $1::jsonb)';

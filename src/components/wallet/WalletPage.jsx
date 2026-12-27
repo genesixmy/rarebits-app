@@ -24,6 +24,7 @@ import {
 import {
   applyTransactionReceiptChange,
   createTransactionReceiptSignedUrl,
+  downloadTransactionReceipt,
   findLatestCreatedTransactionId,
   hasPendingReceiptChange,
 } from '@/lib/walletTransactionReceipts';
@@ -322,18 +323,7 @@ const WalletPage = () => {
   const handleDownloadReceipt = async (transaction) => {
     if (!transaction?.receipt_path) return;
     try {
-      const signedUrl = await createTransactionReceiptSignedUrl({
-        supabase,
-        receiptPath: transaction.receipt_path,
-        downloadFileName: transaction.receipt_name || `receipt-${transaction.id}`,
-      });
-      const link = document.createElement('a');
-      link.href = signedUrl;
-      link.rel = 'noopener noreferrer';
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      await downloadTransactionReceipt(supabase, transaction);
     } catch (error) {
       console.error('[WalletPage] Failed to download receipt:', error);
       toast({ title: 'Gagal memuat turun resit', description: error.message, variant: 'destructive' });
