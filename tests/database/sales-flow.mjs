@@ -81,6 +81,49 @@ async function checkPageScroll() {
   console.log('PASS desktop and mobile scroll reset on navigation and Back');
 }
 
+let failInvoiceSigning = false;
+async function checkWhatsApp() {
+  const desktop = page.viewportSize();
+  const dialog = page.getByRole('alertdialog');
+  const recipient = dialog.getByLabel('Nombor WhatsApp (pilihan)');
+  const link = dialog.getByRole('link', { name: 'Buka WhatsApp' });
+  const getLink = async () => new URL(await link.getAttribute('href'));
+  // Inspect the link locally. Never open WhatsApp or send anything.
+  await button('Send WhatsApp').click();
+  await link.waitFor();
+  assert.equal(await recipient.inputValue(), '');
+  const picker = await getLink();
+  assert.equal(picker.origin, 'https://wa.me');
+  assert.equal(picker.pathname, '/');
+  assert.match(picker.searchParams.get('text'), /Jumlah: RM50\.00/);
+  assert.match(picker.searchParams.get('text'), /\/object\/sign\/wallet_receipts\/.+\/invoice-shares\//);
+  assert.doesNotMatch(picker.searchParams.get('text'), /\/object\/public\/|:4217\/i\//);
+  await recipient.fill('012-345 6789');
+  assert.equal((await getLink()).pathname, '/60123456789');
+  await recipient.fill('invalid');
+  assert.equal(await link.count(), 0);
+  await recipient.fill('+60 12 345 6789');
+  assert.equal((await getLink()).pathname, '/60123456789');
+  await button('Tutup').click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  failInvoiceSigning = true;
+  await button('Send WhatsApp').click();
+  await visible('Pautan gagal dijana');
+  assert.doesNotMatch((await getLink()).searchParams.get('text'), /https?:/);
+  const box = await link.boundingBox();
+  assert(box && box.x >= 0 && box.x + box.width <= 390);
+  const download = page.waitForEvent('download');
+  await button('Muat turun PNG').click();
+  const png = readFileSync(await (await download).path());
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16), 1240 * 2); // A4 canvas renders at 2x.
+  await button('Tutup').click();
+  failInvoiceSigning = false;
+  await page.setViewportSize(desktop);
+  console.log('PASS WhatsApp recipient, private link, invalid number and mobile PNG fallback');
+}
+
 async function checkPaperang() {
   // Never invoke the operating system's real share sheet in automation.
   await page.evaluate(() => {
@@ -230,6 +273,15 @@ try {
     if (url.origin === origin) return route.continue();
     if (url.origin !== 'http://127.0.0.1:54321') return route.abort();
     try {
+      const storage = '/storage/v1/object/';
+      if (url.pathname.startsWith(storage + 'wallet_receipts/') || url.pathname.startsWith(storage + 'sign/wallet_receipts/')) {
+        const signed = url.pathname.startsWith(storage + 'sign/');
+        const key = url.pathname.slice(storage.length + (signed ? 5 : 0));
+        assert(key.startsWith('wallet_receipts/' + user.id + '/invoice-shares/'));
+        const headers = { 'access-control-allow-origin': origin };
+        if (signed && failInvoiceSigning) return route.fulfill({ status: 400, headers, json: { message: 'Test rejection' } });
+        return route.fulfill({ status: 200, headers, json: signed ? { signedURL: '/object/sign/' + key + '?token=test' } : { Key: key } });
+      }
       const json = await handle(req);
       return route.fulfill({ status: 200, json, headers: { 'access-control-allow-origin': origin } });
     } catch (e) {
@@ -286,6 +338,7 @@ try {
   await button('Tandai Dibayar').click();
   await button('Batalkan Bayaran').waitFor();
   await state('paid', 0, 150, 'paid', 50, 1);
+  await checkWhatsApp();
   await checkPaperang();
   await reports({ stock: 0, balance: 150, revenue: 50, profit: 30 });
   await checkShippingQueue();

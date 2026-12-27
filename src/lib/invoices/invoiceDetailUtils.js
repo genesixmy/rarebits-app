@@ -53,22 +53,11 @@ export const normalizeWhatsAppPhone = (phoneValue) => {
   const trimmed = phoneValue.trim();
   if (!trimmed) return '';
 
-  const keepDigitsAndPlus = trimmed.replace(/[^\d+]/g, '');
-  const withoutLeadingPlus = keepDigitsAndPlus.startsWith('+')
-    ? keepDigitsAndPlus.slice(1)
-    : keepDigitsAndPlus;
-
-  let normalized = withoutLeadingPlus.replace(/\D/g, '');
-  if (!normalized) return '';
-
-  if (normalized.startsWith('00')) {
-    normalized = normalized.slice(2);
-  }
-  if (normalized.startsWith('0')) {
-    normalized = `60${normalized.slice(1)}`;
-  }
-
-  return normalized.length >= 8 ? normalized : '';
+  if (!/^\+?[\d\s().-]+$/.test(trimmed)) return '';
+  let digits = trimmed.replace(/\D/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  else if (digits.startsWith('0')) digits = '60' + digits.slice(1);
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
 };
 
 export const getPrimaryClientPhone = (invoiceData) => {
@@ -98,7 +87,7 @@ export const buildInvoiceWhatsAppMessage = ({ invoice, printSettings }) => {
     '',
     `No Invois: ${invoiceNumber}`,
     `Tarikh: ${invoiceDateLabel}`,
-    `Jumlah: ${amountLabel}`,
+    `Jumlah: RM${amountLabel}`,
     `Status: ${paymentStatus}`,
     '',
     'Terima kasih.',

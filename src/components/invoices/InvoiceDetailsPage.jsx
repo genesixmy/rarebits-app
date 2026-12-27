@@ -31,18 +31,17 @@ import {
   buildInvoiceWhatsAppMessage,
   getInvoiceExportFileName,
   getInvoiceFinancialSummary,
-  getPrimaryClientPhone,
   getSellerCollectedShippingCharged,
   INVOICE_ADJUSTMENT_TYPES,
   normalizeAdjustmentType,
-  normalizeWhatsAppPhone,
   resolveInvoiceAdjustmentType,
 } from '@/lib/invoices/invoiceDetailUtils';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ChevronLeft, Edit, Download, Trash2, DollarSign, AlertCircle, X, Send } from 'lucide-react';
+import { ChevronLeft, Edit, Download, Trash2, DollarSign, AlertCircle, X } from 'lucide-react';
 import QRCode from 'qrcode';
+import InvoiceWhatsApp from './InvoiceWhatsApp';
 import PaperangPreview from './PaperangPreview';
 import { renderPaperang } from '@/lib/invoices/paperang';
 import { format } from 'date-fns';
@@ -100,7 +99,8 @@ const COURIER_MAX_LENGTH = 50;
 const TRACKING_NO_MAX_LENGTH = 64;
 const TRACKING_NO_PATTERN = /^[A-Za-z0-9\- ]*$/;
 const SHIPMENT_NOTES_MAX_LENGTH = 500;
-const INVOICE_SHARE_BUCKET = 'item_images';
+// Share new invoice files from the existing owner-only bucket, never the public image bucket.
+const INVOICE_SHARE_BUCKET = 'wallet_receipts';
 const INVOICE_SHARE_LINK_EXPIRES_SEC = 60 * 60 * 24 * 7;
 const INVOICE_SHARE_SHORT_CODE_LENGTH = 12;
 
@@ -112,17 +112,6 @@ const sanitizeFileSegment = (value, fallback = 'invoice') => {
     .replace(/^-|-$/g, '')
     .slice(0, 80);
   return cleaned || fallback;
-};
-
-const withDownloadQuery = (rawUrl, fileName) => {
-  if (!rawUrl) return '';
-  try {
-    const url = new URL(rawUrl);
-    url.searchParams.set('download', fileName);
-    return url.toString();
-  } catch (_error) {
-    return rawUrl;
-  }
 };
 
 const buildInvoiceShareStoragePath = (invoiceData, ownerUserId) => {
@@ -209,13 +198,6 @@ const uploadInvoiceAttachmentAndGetSignedShare = async ({ invoiceData, invoiceBl
   );
 
   if (signedError || !signedData?.signedUrl) {
-    const { data: publicData } = storage.getPublicUrl(storagePath);
-    if (publicData?.publicUrl) {
-      return {
-        signedUrl: withDownloadQuery(publicData.publicUrl, fileName),
-        expiresAtIso,
-      };
-    }
     if (signedError) throw new Error(`Signed URL gagal: ${getErrorMessage(signedError)}`);
     throw new Error('Gagal jana link invois.');
   }
@@ -275,49 +257,6 @@ const downloadBlobFile = (blob, fileName) => {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-};
-
-const openWhatsAppThread = ({ normalizedPhone, message, targetWindow = null }) => {
-  const encodedText = encodeURIComponent(message);
-  const primaryUrl = `https://wa.me/${normalizedPhone}?text=${encodedText}`;
-  const fallbackUrl = `https://api.whatsapp.com/send?phone=${normalizedPhone}&text=${encodedText}`;
-
-  const navigateTab = (tabRef, url) => {
-    if (!tabRef || tabRef.closed) return false;
-    try {
-      tabRef.location.replace(url);
-      return true;
-    } catch (_error) {
-      try {
-        tabRef.location.href = url;
-        return true;
-      } catch (_error2) {
-        return false;
-      }
-    }
-  };
-
-  if (targetWindow && !targetWindow.closed) {
-    if (navigateTab(targetWindow, primaryUrl)) {
-      return { opened: true, url: primaryUrl };
-    }
-    if (navigateTab(targetWindow, fallbackUrl)) {
-      return { opened: true, url: fallbackUrl };
-    }
-    try {
-      targetWindow.close();
-    } catch (_error) {
-      // noop
-    }
-  }
-
-  const popup = window.open(primaryUrl, '_blank', 'noopener,noreferrer');
-  if (!popup) {
-    const fallbackPopup = window.open(fallbackUrl, '_blank', 'noopener,noreferrer');
-    if (!fallbackPopup) return { opened: false, url: fallbackUrl };
-    return { opened: true, url: fallbackUrl };
-  }
-  return { opened: true, url: primaryUrl };
 };
 
 const normalizeWhitespaceText = (value) => {
@@ -761,135 +700,44 @@ const InvoiceDetailsPage = () => {
 
 const handleDeleteInvoice = async () => {    try {      await deleteInvoice.mutateAsync({ invoiceId });      toast.success('Invois dihapus');      navigate('/invoices');    } catch (error) {      console.error('[InvoiceDetailsPage] Error deleting invoice:', error);      toast.error('Gagal menghapus invois');    }  };
 
-  const handleSendInvoiceWhatsApp = async () => {
-    if (!invoice) return;
+  const prepareWhatsApp = async (isCurrent) => {
+    const { data } = await withTimeout(supabase.auth.getSession(), 5000, 'Sesi tamat masa.');
+    const actorUserId = data?.session?.user?.id;
+    if (!actorUserId || actorUserId !== invoice.user_id || !isCurrent()) throw new Error('Sesi tidak sah.');
 
-    const rawPhone = getPrimaryClientPhone(invoice);
-    const normalizedPhone = normalizeWhatsAppPhone(rawPhone);
-    if (!normalizedPhone) {
-      console.warn('[InvoiceDetailsPage] Invalid/missing client WhatsApp number', { rawPhone });
-      toast.error('Nombor WhatsApp pelanggan tiada / tidak sah.');
-      return;
-    }
-
-    const loadingToastId = toast.loading('Menyediakan WhatsApp...');
     const message = buildInvoiceWhatsAppMessage({ invoice, printSettings });
     const fileName = getInvoiceExportFileName(invoice);
-    let actorUserId = '';
-    try {
-      const { data: sessionData } = await withTimeout(
-        supabase.auth.getSession(),
-        5000,
-        'Timeout semasa semak sesi pengguna.'
-      );
-      actorUserId = normalizeOptionalText(sessionData?.session?.user?.id);
-    } catch (authError) {
-      console.warn('[InvoiceDetailsPage] Unable to resolve current auth session:', authError);
-    }
-
-    if (!actorUserId) {
-      toast.dismiss(loadingToastId);
-      toast.error('Sesi login tidak sah. Sila refresh dan log masuk semula.');
-      return;
-    }
-
     let invoiceBlob;
     try {
-      toast.loading('Menjana lampiran invois...', { id: loadingToastId });
-      invoiceBlob = await withTimeout(
-        generateA4InvoiceBlob(),
-        45000,
-        'Timeout semasa menjana lampiran A4.'
-      );
-    } catch (exportError) {
-      console.error('[InvoiceDetailsPage] Failed to generate A4 invoice attachment, fallback to thermal:', exportError);
-      try {
-        toast.loading('Lampiran A4 gagal, guna fallback...', { id: loadingToastId });
-        invoiceBlob = await withTimeout(
-          generateThermalInvoiceBlob(),
-          20000,
-          'Timeout semasa menjana lampiran fallback.'
-        );
-      } catch (fallbackError) {
-        console.error('[InvoiceDetailsPage] Failed to generate fallback attachment:', fallbackError);
-        toast.dismiss(loadingToastId);
-        toast.error('Gagal sediakan lampiran invois.');
-        return;
-      }
+      invoiceBlob = await withTimeout(generateA4InvoiceBlob(), 45000, 'Penjanaan A4 tamat masa.');
+    } catch {
+      if (!isCurrent()) return;
+      invoiceBlob = await withTimeout(generateThermalInvoiceBlob(), 20000, 'Penjanaan PNG tamat masa.');
     }
+    if (!isCurrent()) return;
 
-    let shareFailureReason = '';
+    let shareData;
     try {
-      toast.loading('Memuat naik invois dan menjana link...', { id: loadingToastId });
-      const shareData = await withTimeout(
-        uploadInvoiceAttachmentAndGetSignedShare({
-          invoiceData: invoice,
-          invoiceBlob,
-          fileName,
-          actorUserId,
-        }),
-        20000,
-        'Timeout semasa memuat naik invois.'
-      );
-
-      let shareUrlToSend = shareData.signedUrl;
-      try {
-        shareUrlToSend = await withTimeout(
-          createInvoiceShortShareLink({
-            invoiceData: invoice,
-            targetUrl: shareData.signedUrl,
-            expiresAtIso: shareData.expiresAtIso,
-            actorUserId,
-          }),
-          10000,
-          'Timeout semasa menjana short link.'
-        );
-      } catch (shortLinkError) {
-        console.warn('[InvoiceDetailsPage] Short link unavailable, using signed URL:', shortLinkError);
-      }
-
-      const messageWithLink = `${message}\n\nMuat turun invois:\n${shareUrlToSend}`;
-      const openResult = openWhatsAppThread({
-        normalizedPhone,
-        message: messageWithLink,
-      });
-      if (!openResult.opened) {
-        try {
-          await navigator.clipboard.writeText(openResult.url);
-          toast.dismiss(loadingToastId);
-          toast.error('Popup disekat browser. Link WhatsApp disalin, sila buka tab baru dan paste.');
-        } catch (_clipboardError) {
-          toast.dismiss(loadingToastId);
-          toast.error('Popup disekat browser. Benarkan popup untuk RareBits.');
-        }
-        return;
-      }
-      toast.dismiss(loadingToastId);
-      toast.success('Link invois berjaya disediakan untuk WhatsApp.');
-      return;
-    } catch (shareError) {
-      console.error('[InvoiceDetailsPage] Failed to create invoice share link, fallback to manual attachment:', shareError);
-      shareFailureReason = getErrorMessage(shareError);
+      shareData = await withTimeout(uploadInvoiceAttachmentAndGetSignedShare({
+        invoiceData: invoice, invoiceBlob, fileName, actorUserId,
+      }), 20000, 'Muat naik tamat masa.');
+    } catch {
+      return { message, download: () => downloadBlobFile(invoiceBlob, fileName) };
     }
 
-    downloadBlobFile(invoiceBlob, fileName);
-    const openResult = openWhatsAppThread({
-      normalizedPhone,
-      message,
-    });
-    if (!openResult.opened) {
+    // A recipient on another device cannot resolve a development server's /i/ URL.
+    let url = shareData.signedUrl;
+    if (isCurrent() && window.location.protocol === 'https:' &&
+        !['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)) {
       try {
-        await navigator.clipboard.writeText(openResult.url);
-        toast.dismiss(loadingToastId);
-        toast.error('Popup disekat browser. Link WhatsApp disalin, sila buka tab baru dan paste.');
-      } catch (_clipboardError) {
-        toast.dismiss(loadingToastId);
-        toast.error('Popup disekat browser. Benarkan popup untuk RareBits.');
+        url = await withTimeout(createInvoiceShortShareLink({
+          invoiceData: invoice, targetUrl: url, expiresAtIso: shareData.expiresAtIso, actorUserId,
+        }), 10000, 'Pautan pendek tamat masa.');
+      } catch {
+        // The original signed download remains usable if the shortener is unavailable.
       }
-      return;
     }
-    toast.dismiss(loadingToastId);
-    toast.error(`Gagal jana link automatik (${shareFailureReason || 'unknown'}). Fail dimuat turun, sila attach manual dalam WhatsApp.`);
+    return { message: `${message}\n\nMuat turun invois:\n${url}` };
   };
 
   const printHtmlInIframe = (htmlContent, title) => {
@@ -3063,15 +2911,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
             <Download className="h-5 w-5" />
             Cetak
           </Button>
-          <Button
-            variant="outline"
-            size="default"
-            onClick={handleSendInvoiceWhatsApp}
-            className="gap-2 flex-1 sm:flex-initial h-10"
-          >
-            <Send className="h-5 w-5" />
-            Send WhatsApp
-          </Button>
+          <InvoiceWhatsApp key={invoice.id} invoice={invoice} prepare={prepareWhatsApp} />
           <Button
             variant="outline"
             size="default"
