@@ -3,7 +3,7 @@
 Date: __________  
 Owner: __________
 
-## Owner pilot 0.1.0 — 27 December 2026
+## Owner pilot 0.1.1 — 27 December 2026
 
 Local evidence covers a clean Node 24 build, npm audit, security checks, 26 application tests, 28 PostgreSQL checks and the Edge browser sales flow. The browser checked the footer at desktop width and 390 × 844. The [database checks](tests/database/README.md) simulate Supabase Auth, Storage and API responses. Hosted checks below remain open.
 
@@ -11,11 +11,13 @@ Local evidence covers a clean Node 24 build, npm audit, security checks, 26 appl
 
 1. Record the current document root, rewrite rules and published assets for app.genesix.my. Keep a restorable copy before switching builds.
 2. Build the root of `genesixmy/rarebits-app` from `main` using Node 24 and npm 11. Use `npm ci` and `npm run build`. Supply the existing public Supabase URL and public anon or publishable key as described in `.env.example`. Keep privileged credentials out of the build.
-3. Publish the contents of `dist/` with all hashed assets. Retain existing assets during the switch and route application deep links back to `index.html`. Keep real files available directly. Confirm a hard refresh of `/inventory` and `/invoices` works. Verify the footer says **Versi 0.1.0** without the Dev suffix.
+3. Publish the contents of `dist/` with all hashed assets and the hidden `dist/.htaccess` file in the site document root. Merge the SPA rules with any existing host rules. If the server ignores .htaccess, configure equivalent internal rewrites to `index.html` while preserving the browser URL. Retain existing assets during the switch and route application deep links back to `index.html`. Keep real files available directly. Confirm a hard refresh of `/inventory` and `/invoices` works. Verify the footer says **Versi 0.1.1** without the Dev suffix.
 4. If loading or navigation fails, restore the previous static files and rewrite rules together. A frontend rollback does not undo database writes or change Edge Functions. Do not run database migrations as part of this frontend release.
 
 ### Daily pilot log
 
+- [ ] Open a valid shared `/cat/<code>` link in a private browser and reload it. Verify the catalog or its access prompt appears without signing in. Check the older `/c/<code>` route too. Missing assets must still return HTTP 404.
+- [ ] In an invoice choose Cetak → Export Paperang. Confirm the PNG preview, amount, optional logo and QR. Download or share to the Paperang app and verify a physical print on the target device.
 - [ ] Before the first sale, record opening stock and wallet balances. Download a full backup with media enabled and check the ZIP preview and media warnings.
 - [ ] Reconcile each sale, reversal, return and adjustment against the actual invoice and ledger. Confirm stock and totals after refresh. Use disposable accounts for rehearsals.
 - [ ] At closing, compare wallet movements and remaining units to the opening record. Check local dates near midnight and month end. Log discrepancies with version, date and reproducible steps, without customer data.

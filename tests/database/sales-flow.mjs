@@ -43,6 +43,84 @@ async function state(step, stock, balance, status, total, postings) {
   console.log('PASS', step, { stock, balance, status, total, postings });
 }
 
+async function checkPaperang() {
+  // Never invoke the operating system's real share sheet in automation.
+  await page.evaluate(() => {
+    Object.defineProperties(navigator, {
+      canShare: { configurable: true, value: ({ files }) => files[0].type === 'image/png' },
+      share: { configurable: true, value: async () => { throw new DOMException('Cancelled', 'AbortError'); } },
+    });
+  });
+  await button('Cetak').click();
+  const automatic = page.waitForEvent('download');
+  await button('Export Paperang').click();
+  const download = await automatic;
+  assert.match(download.suggestedFilename(), /^invoice-.*\.png$/);
+  assert.equal(await download.failure(), null);
+  const png = readFileSync(await download.path());
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(png.readUInt32BE(16), 384);
+  assert(png.readUInt32BE(20) > 500);
+  const preview = page.getByAltText('Pratonton resit Paperang');
+  await preview.waitFor();
+  await visible('Logo gagal dimuatkan');
+  assert.equal(await page.getByText(/Kod QR gagal/).count(), 0);
+  const ink = await preview.evaluate(async image => {
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let dark = 0;
+    for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 80 && pixels[i + 3] === 255) dark++;
+    return dark;
+  });
+  assert(ink > 1000, 'Receipt must contain visible ink');
+  await button('Kongsi').click();
+  await visible('Perkongsian dibatalkan');
+  const manual = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Muat turun PNG' }).click();
+  assert.deepEqual(readFileSync(await (await manual).path()), png);
+  await button('Tutup').click();
+  await preview.waitFor({ state: 'hidden' });
+  console.log('PASS Paperang PNG, missing logo, cancelled sharing and manual download');
+
+  // Rehearse a small screen without native file sharing and a failed first render.
+  const desktop = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Android Mobile' });
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    const original = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback) {
+      HTMLCanvasElement.prototype.toBlob = original;
+      callback(null);
+    };
+  });
+  await button('Cetak').click();
+  await button('Export Paperang').click();
+  await visible('Gagal menjana imej resit');
+  await button('Cuba lagi').click();
+  await preview.waitFor();
+  assert.equal(await button('Kongsi').count(), 0);
+  const save = page.getByRole('link', { name: 'Muat turun PNG' });
+  const rect = await save.boundingBox();
+  assert(rect && rect.x >= 0 && rect.x + rect.width <= 390);
+  const mobile = page.waitForEvent('download');
+  await save.click();
+  assert.deepEqual(readFileSync(await (await mobile).path()), png);
+  await button('Tutup').click();
+  await page.evaluate(() => {
+    delete navigator.userAgent;
+    delete navigator.share;
+    delete navigator.canShare;
+  });
+  await page.setViewportSize(desktop);
+  console.log('PASS mobile Paperang recovery and download without Web Share');
+}
+
 async function reports({ stock, balance, revenue, profit, adjusted = false }) {
   const sold = 2 - stock;
   const count = sold ? '1 jualan' : '0 jualan';
@@ -85,6 +163,17 @@ try {
       return route.fulfill({ status: 400, json: { message: e.message } });
     }
   });
+  // A recipient opens a shared URL in a fresh browser without an owner session.
+  for (const prefix of ['/cat/', '/c/']) {
+    const response = await page.goto(origin + prefix + 'test-public');
+    assert.equal(response.status(), 200);
+    const heading = page.getByRole('heading', { name: 'Katalog Ujian', exact: true });
+    await heading.waitFor();
+    await page.reload();
+    await heading.waitFor();
+    assert.equal(await page.locator('input[type=email]').count(), 0);
+  }
+  console.log('PASS direct catalog links and refresh before login');
   await page.goto(origin + '/inventory');
   await page.locator('input[type=email]').fill(user.email);
   const password = page.locator('input[type=password]');
@@ -121,6 +210,7 @@ try {
   await button('Tandai Dibayar').click();
   await button('Batalkan Bayaran').waitFor();
   await state('paid', 0, 150, 'paid', 50, 1);
+  await checkPaperang();
   await reports({ stock: 0, balance: 150, revenue: 50, profit: 30 });
   await navigate('/inventory');
   await page.reload();

@@ -1,0 +1,9 @@
+# RareBits uses browser history. Direct visits to SPA routes need the same
+# entry point as navigation from the dashboard. Leave missing assets as 404s.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^(?:cat|c|i|catalogs|inventory|invoices|wallet|clients|sales|reminders|settings|knowledge-base|plugins|tournament)(?:/.*)?$ index.html [L]
+</IfModule>

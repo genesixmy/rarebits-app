@@ -95,6 +95,10 @@ try {
 }
 ```
 
+The browser checks direct visits and refreshes of `/cat/` and `/c/` using synthetic public catalog responses before login. Vite preview serves the routes locally. Run `npm run check:security` after building to check the packaged rewrite file. Only a hosted test can confirm server rules.
+
+The paid invoice check verifies a nonblank 384-pixel PNG, a missing logo, QR generation, cancellation of file sharing and an identical manual download. A mobile viewport also exercises retry after a simulated PNG failure. Native sharing and a physical printer require a device test.
+
 The browser uses Kuala Lumpur time at 01:30 to test the calendar date around midnight. Auth, PostgREST responses and optional lookups are simulated. The PostgreSQL functions, triggers, payment ledger and stock changes run in memory. No linked project, account keys or customer records are required. The scenario starts with RM100 and two units costing RM10 each.
 
 | Action | Stock | Wallet | Invoice total | Ledger rows |

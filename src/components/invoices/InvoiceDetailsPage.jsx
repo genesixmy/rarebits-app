@@ -43,6 +43,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ChevronLeft, Edit, Download, Trash2, DollarSign, AlertCircle, X, Send } from 'lucide-react';
 import QRCode from 'qrcode';
+import PaperangPreview from './PaperangPreview';
+import { renderPaperang } from '@/lib/invoices/paperang';
 import { format } from 'date-fns';
 import { ms } from 'date-fns/locale';
 import toast from 'react-hot-toast';
@@ -395,7 +397,6 @@ const isValidHttpUrl = (value) => {
 };
 
 const qrDataUrlCache = new Map();
-const qrSvgCache = new Map();
 
 const getQrDataUrl = async (url, width = 160) => {
   if (!isValidHttpUrl(url)) return '';
@@ -420,33 +421,6 @@ const getQrDataUrl = async (url, width = 160) => {
     return qrDataUrl;
   } catch (error) {
     console.error('[InvoiceDetailsPage] Failed to generate QR:', error);
-    return '';
-  }
-};
-
-const getQrSvgMarkup = async (url, width = 256) => {
-  if (!isValidHttpUrl(url)) return '';
-
-  const cacheKey = `${url}|${width}`;
-  if (qrSvgCache.has(cacheKey)) {
-    return qrSvgCache.get(cacheKey);
-  }
-
-  try {
-    const qrSvg = await QRCode.toString(url, {
-      type: 'svg',
-      width,
-      margin: 1,
-      color: {
-        dark: '#000000',
-        light: '#FFFFFF',
-      },
-    });
-
-    qrSvgCache.set(cacheKey, qrSvg);
-    return qrSvg;
-  } catch (error) {
-    console.error('[InvoiceDetailsPage] Failed to generate QR SVG:', error);
     return '';
   }
 };
@@ -527,6 +501,7 @@ const InvoiceDetailsPage = () => {
   const [returnReason, setReturnReason] = useState('');
   const [returnNotes, setReturnNotes] = useState('');
   const [showPrintOptions, setShowPrintOptions] = useState(false);
+  const [showPaperang, setShowPaperang] = useState(false);
   const [showCourierPaidModal, setShowCourierPaidModal] = useState(false);
   const [courierPaidCost, setCourierPaidCost] = useState('');
   const [courierPaidCostError, setCourierPaidCostError] = useState('');
@@ -831,7 +806,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
       try {
         toast.loading('Lampiran A4 gagal, guna fallback...', { id: loadingToastId });
         invoiceBlob = await withTimeout(
-          generateThermalInvoiceBlob({ showQrFallbackToast: false }),
+          generateThermalInvoiceBlob(),
           20000,
           'Timeout semasa menjana lampiran fallback.'
         );
@@ -2537,610 +2512,10 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
     printHtmlInIframe(buildThermalReceiptHtml(invoice, { qrDataUrl }), 'thermal-print');
   };
 
-  const buildThermalExportMarkup = (invoiceData, options = {}) => {
-    const escapeHtml = (value) => {
-      if (value === null || value === undefined) return '';
-      return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    };
-
-    const itemsHtml = (invoiceData.invoice_items || [])
-      .map((item) => {
-        const name = item.is_manual ? item.item_name : item.item?.name;
-        const qty = item.quantity || 1;
-        const unitPrice = item.unit_price || 0;
-        const lineTotal = item.line_total || 0;
-        return `
-          <div class="item-row">
-            <div class="item-name">${escapeHtml(name || 'Item')}</div>
-            <div class="item-line">
-              <div class="item-meta">${qty} x ${escapeHtml(formatCurrency(unitPrice))}</div>
-              <div class="item-total">${escapeHtml(formatCurrency(lineTotal))}</div>
-            </div>
-          </div>
-        `;
-      })
-      .join('');
-
-    const clientName = invoiceData.client?.name || 'Pelanggan';
-    const invoiceDate = invoiceData.invoice_date
-      ? format(new Date(invoiceData.invoice_date), 'dd MMM yyyy', { locale: ms })
-      : '';
-    const createdAt = invoiceData.created_at
-      ? format(new Date(invoiceData.created_at), 'dd MMM yyyy, HH:mm', { locale: ms })
-      : '';
-    const companyName = printSettings.companyName;
-    const addressLines = printSettings.addressLinesThermal;
-    const contactLines = [
-      (printSettings.thermalShowPhone && printSettings.phone) ? `Tel: ${printSettings.phone}` : '',
-      (printSettings.thermalShowWebsite && printSettings.website) ? printSettings.website : '',
-      (printSettings.thermalShowEmail && printSettings.email) ? printSettings.email : '',
-    ].filter(Boolean);
-    const paperangQrSvgMarkup = typeof options.qrSvgMarkup === 'string' ? options.qrSvgMarkup : '';
-    const showQr = Boolean(printSettings.showQrPaperang && paperangQrSvgMarkup);
-    const shippingCharged = getSellerCollectedShippingCharged(invoiceData);
-    const financialSummary = getInvoiceFinancialSummary(invoiceData);
-    const showShippingLine = shippingCharged > 0;
-
-    return `
-      <style>
-        * { box-sizing: border-box; }
-        .export-receipt {
-          width: 384px;
-          background: #fff;
-          color: #000;
-          font-family: Arial, sans-serif;
-          font-size: 25px;
-          font-weight: 700;
-          line-height: 1.4;
-          padding: 16px;
-        }
-        .export-center { text-align: center; }
-        .export-logo {
-          max-width: 92px;
-          max-height: 92px;
-          width: auto;
-          height: auto;
-          object-fit: contain;
-          display: block;
-          margin: 0 auto 8px;
-        }
-        .export-company { font-size: 32px; font-weight: 700; letter-spacing: 0.2px; line-height: 1.2; margin-top: 10px; }
-        .export-contact { font-size: 25px; line-height: 1.25; margin-top: 2px; }
-        .export-title { font-size: 28px; font-weight: 700; letter-spacing: 0.3px; }
-        .export-sub { font-size: 25px; font-weight: 700; margin-top: 2px; }
-        .divider { border-top: 3px dashed #000; margin: 14px 0; }
-        .row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
-        .item-row { padding: 6px 0; margin-bottom: 8px; }
-        .item-name { font-weight: 700; font-size: 25px; margin-bottom: 2px; }
-        .item-line { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-top: 2px; }
-        .item-meta { font-size: 25px; }
-        .item-total { font-weight: 700; text-align: right; font-size: 25px; }
-        .totals .row { font-size: 25px; padding: 3px 0; }
-        .grand { font-size: 27px; font-weight: 700; }
-        .export-qr-wrap { text-align: center; padding: 8px 0; }
-        .export-qr-svg {
-          width: 190px;
-          height: 190px;
-          margin: 0 auto 6px;
-        }
-        .export-qr-svg svg {
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        .export-qr-label {
-          font-size: 25px;
-          line-height: 1.25;
-          text-align: center;
-        }
-        .footer-note { white-space: pre-wrap; font-size: 19px; line-height: 1.35; text-align: center; }
-        .generated { font-size: 19px; text-align: center; margin-top: 8px; margin-bottom: 10px; }
-      </style>
-      <div class="export-receipt">
-        ${printSettings.showLogoPaperang ? `<img class="export-logo" src="${escapeHtml(printSettings.logoUrl)}" alt="Logo" />` : ''}
-        <div class="export-center export-company">${escapeHtml(companyName)}</div>
-        ${addressLines.map((line) => `<div class="export-center export-contact">${escapeHtml(line)}</div>`).join('')}
-        ${contactLines.map((line) => `<div class="export-center export-contact">${escapeHtml(line)}</div>`).join('')}
-        <div class="divider"></div>
-        <div class="export-center export-title">INVOIS</div>
-        <div class="export-center export-sub">${escapeHtml(invoiceData.invoice_number || '')}</div>
-        <div class="divider"></div>
-        <div class="row"><span>Pelanggan</span><span>${escapeHtml(clientName)}</span></div>
-        <div class="row"><span>Tarikh</span><span>${escapeHtml(invoiceDate)}</span></div>
-        ${createdAt ? `<div class="row"><span>Masa</span><span>${escapeHtml(createdAt.split(', ')[1] || '')}</span></div>` : ''}
-        <div class="divider"></div>
-        ${itemsHtml}
-        <div class="divider"></div>
-        <div class="totals">
-          ${showShippingLine ? `<div class="row"><span>Caj Pos</span><span>${escapeHtml(formatCurrency(shippingCharged))}</span></div>` : ''}
-          ${financialSummary.adjustmentTotal > 0 ? `<div class="row"><span>Refund (Goodwill)</span><span>- ${escapeHtml(formatCurrency(financialSummary.adjustmentTotal))}</span></div>` : ''}
-          ${financialSummary.returnedTotal > 0 ? `<div class="row"><span>Return/Cancel</span><span>- ${escapeHtml(formatCurrency(financialSummary.returnedTotal))}</span></div>` : ''}
-          <div class="row grand"><span>Jumlah</span><span>${escapeHtml(formatCurrency(financialSummary.finalTotal || 0))}</span></div>
-        </div>
-        ${showQr ? `
-          <div class="divider"></div>
-          <div class="export-qr-wrap">
-            <div class="export-qr-svg">${paperangQrSvgMarkup}</div>
-            <div class="export-qr-label">${escapeHtml(printSettings.qrLabel)}</div>
-          </div>
-        ` : ''}
-        ${invoiceData.notes ? `<div class="divider"></div><div class="footer-note">Nota: ${escapeHtml(invoiceData.notes)}</div>` : ''}
-        ${printSettings.footerNotes ? `<div class="divider"></div><div class="footer-note">${escapeHtml(printSettings.footerNotes)}</div>` : ''}
-        ${printSettings.showGeneratedByPaperang ? '<div class="divider"></div><div class="generated">Generated by RareBits</div>' : ''}
-      </div>
-    `;
-  };
-
-  const generateThermalInvoiceBlob = async ({ showQrFallbackToast = true } = {}) => {
-    if (!invoice) {
-      throw new Error('Invois tidak dijumpai.');
-    }
-
-    const exportWidth = 384;
-    const scale = 2;
-    const isMobile = typeof navigator !== 'undefined'
-      ? /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-      : false;
-
-    const dataUrlToBlob = (dataUrl) => {
-      const [meta, base64] = dataUrl.split(',');
-      const mimeMatch = meta.match(/data:(.*?);base64/);
-      const mime = mimeMatch?.[1] || 'image/png';
-      const binary = atob(base64 || '');
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      return new Blob([bytes], { type: mime });
-    };
-
-    const isTaintedCanvasError = (error) => {
-      if (!error) return false;
-      const message = String(error?.message || '').toLowerCase();
-      return error?.name === 'SecurityError' || message.includes('tainted canvases');
-    };
-
-    const canvasToBlob = async (canvas) => {
-      if (canvas.toBlob) {
-        try {
-          const blob = await new Promise((resolve, reject) => {
-            try {
-              canvas.toBlob((result) => resolve(result), 'image/png');
-            } catch (error) {
-              reject(error);
-            }
-          });
-          if (blob) return blob;
-        } catch (error) {
-          throw error;
-        }
-      }
-
-      try {
-        return dataUrlToBlob(canvas.toDataURL('image/png'));
-      } catch (error) {
-        throw error;
-      }
-    };
-
-    const loadImage = async (src) => {
-      if (!src) return null;
-      return await new Promise((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Gagal memuat imej QR'));
-        image.src = src;
-      });
-    };
-
-    const buildMobileExportBlob = async (qrDataUrlForExport) => {
-      const measureCanvas = document.createElement('canvas');
-      const measureCtx = measureCanvas.getContext('2d');
-      if (!measureCtx) {
-        throw new Error('Gagal ukur layout export');
-      }
-
-      const paddingX = 16;
-      const contentWidth = exportWidth - (paddingX * 2);
-      const ops = [];
-      let y = 18;
-      const defaultSize = 25;
-      const defaultLineHeight = 36;
-
-      const wrapText = (text, font) => {
-        if (!text) return [];
-        const paragraphs = String(text).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-        if (paragraphs.length === 0) return [];
-        measureCtx.font = font;
-        const lines = [];
-        paragraphs.forEach((paragraph) => {
-          const words = paragraph.split(/\s+/);
-          let current = '';
-          words.forEach((word) => {
-            const candidate = current ? `${current} ${word}` : word;
-            if (measureCtx.measureText(candidate).width <= contentWidth || !current) {
-              current = candidate;
-            } else {
-              lines.push(current);
-              current = word;
-            }
-          });
-          if (current) lines.push(current);
-        });
-        return lines;
-      };
-
-      const addTextBlock = (text, options = {}) => {
-        if (!text) return;
-        const size = options.size ?? defaultSize;
-        const weight = options.weight ?? 700;
-        const lineHeight = options.lineHeight ?? defaultLineHeight;
-        const align = options.align ?? 'left';
-        const color = options.color ?? '#000000';
-        const font = `${weight} ${size}px Arial`;
-        const lines = wrapText(text, font);
-        lines.forEach((line) => {
-          ops.push({ type: 'text', text: line, x: align === 'center' ? exportWidth / 2 : paddingX, y, align, size, weight, color });
-          y += lineHeight;
-        });
-      };
-
-      const addDivider = () => {
-        y += 10;
-        ops.push({ type: 'divider', y });
-        y += 20;
-      };
-
-      const addRow = (left, right, options = {}) => {
-        const size = options.size ?? defaultSize;
-        const weight = options.weight ?? 700;
-        const color = options.color ?? '#000000';
-        ops.push({ type: 'row', left: String(left || ''), right: String(right || ''), y, size, weight, color });
-        y += options.lineHeight ?? defaultLineHeight;
-      };
-
-      const invoiceDate = invoice.invoice_date
-        ? format(new Date(invoice.invoice_date), 'dd MMM yyyy', { locale: ms })
-        : '';
-      const createdAt = invoice.created_at
-        ? format(new Date(invoice.created_at), 'dd MMM yyyy, HH:mm', { locale: ms })
-        : '';
-      const clientName = invoice.client?.name || 'Pelanggan';
-      const addressLines = printSettings.addressLinesThermal;
-      const contactLines = [
-        (printSettings.thermalShowPhone && printSettings.phone) ? `Tel: ${printSettings.phone}` : '',
-        (printSettings.thermalShowWebsite && printSettings.website) ? printSettings.website : '',
-        (printSettings.thermalShowEmail && printSettings.email) ? printSettings.email : '',
-      ].filter(Boolean);
-
-      addTextBlock(printSettings.companyName, { align: 'center', size: 32, weight: 700, lineHeight: 39 });
-      addressLines.forEach((line) => addTextBlock(line, { align: 'center', size: 25, weight: 700, lineHeight: 31 }));
-      contactLines.forEach((line) => addTextBlock(line, { align: 'center', size: 25, weight: 700, lineHeight: 31 }));
-
-      addDivider();
-      addTextBlock('INVOIS', { align: 'center', size: 28, weight: 700, lineHeight: 36 });
-      addTextBlock(invoice.invoice_number || '', { align: 'center', size: 25, weight: 700, lineHeight: 33 });
-      addDivider();
-
-      addRow('Pelanggan', clientName);
-      addRow('Tarikh', invoiceDate);
-      if (createdAt) {
-        addRow('Masa', createdAt.split(', ')[1] || '');
-      }
-
-      addDivider();
-      (invoice.invoice_items || []).forEach((item) => {
-        const name = item.is_manual ? item.item_name : item.item?.name;
-        const qty = item.quantity || 1;
-        const unitPrice = item.unit_price || 0;
-        const lineTotal = item.line_total || 0;
-
-        addTextBlock(name || 'Item', { align: 'left', size: 25, weight: 700, lineHeight: 32 });
-        addRow(`${qty} x ${formatCurrency(unitPrice)}`, formatCurrency(lineTotal), { lineHeight: 32 });
-        y += 6;
-      });
-
-      addDivider();
-      const shippingCharged = getSellerCollectedShippingCharged(invoice);
-      const financialSummary = getInvoiceFinancialSummary(invoice);
-      if (shippingCharged > 0) {
-        addRow('Caj Pos', formatCurrency(shippingCharged));
-      }
-      if (financialSummary.adjustmentTotal > 0) {
-        addRow('Refund (Goodwill)', `- ${formatCurrency(financialSummary.adjustmentTotal)}`);
-      }
-      if (financialSummary.returnedTotal > 0) {
-        addRow('Return/Cancel', `- ${formatCurrency(financialSummary.returnedTotal)}`);
-      }
-      addRow('Jumlah', formatCurrency(financialSummary.finalTotal || 0), { size: 27, weight: 700, lineHeight: 36 });
-
-      if (qrDataUrlForExport) {
-        addDivider();
-        const qrSize = 190;
-        ops.push({ type: 'qr', x: (exportWidth - qrSize) / 2, y, size: qrSize, src: qrDataUrlForExport });
-        y += qrSize + 10;
-        addTextBlock(printSettings.qrLabel, { align: 'center', size: 25, weight: 700, lineHeight: 33 });
-      }
-
-      if (invoice.notes) {
-        addDivider();
-        addTextBlock(`Nota: ${invoice.notes}`, { align: 'center', size: 25, weight: 700, lineHeight: 33 });
-      }
-
-      if (printSettings.footerNotes) {
-        addDivider();
-        addTextBlock(printSettings.footerNotes, { align: 'center', size: 19, weight: 700, lineHeight: 27 });
-      }
-
-      if (printSettings.showGeneratedByPaperang) {
-        addDivider();
-        addTextBlock('Generated by RareBits', { align: 'center', size: 19, weight: 700, lineHeight: 27 });
-      }
-
-      const finalHeight = Math.max(Math.ceil(y + 72), 260);
-      const canvas = document.createElement('canvas');
-      canvas.width = exportWidth * scale;
-      canvas.height = finalHeight * scale;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        throw new Error('Canvas context tidak tersedia');
-      }
-
-      ctx.scale(scale, scale);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, exportWidth, finalHeight);
-
-      let qrImage = null;
-      if (qrDataUrlForExport) {
-        try {
-          qrImage = await loadImage(qrDataUrlForExport);
-        } catch (error) {
-          console.error('[InvoiceDetailsPage] Mobile QR load failed:', error);
-        }
-      }
-
-      for (const op of ops) {
-        if (op.type === 'divider') {
-          ctx.save();
-          ctx.strokeStyle = '#000000';
-          ctx.setLineDash([7, 4]);
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(paddingX, op.y);
-          ctx.lineTo(exportWidth - paddingX, op.y);
-          ctx.stroke();
-          ctx.restore();
-          continue;
-        }
-
-        if (op.type === 'text') {
-          ctx.save();
-          ctx.fillStyle = op.color || '#000000';
-          ctx.textAlign = op.align || 'left';
-          ctx.textBaseline = 'top';
-          ctx.font = `${op.weight || 700} ${op.size || defaultSize}px Arial`;
-          ctx.fillText(op.text, op.x, op.y);
-          ctx.restore();
-          continue;
-        }
-
-        if (op.type === 'row') {
-          ctx.save();
-          ctx.fillStyle = op.color || '#000000';
-          ctx.font = `${op.weight || 700} ${op.size || defaultSize}px Arial`;
-          ctx.textBaseline = 'top';
-          ctx.textAlign = 'left';
-          ctx.fillText(op.left, paddingX, op.y);
-          ctx.textAlign = 'right';
-          ctx.fillText(op.right, exportWidth - paddingX, op.y);
-          ctx.restore();
-          continue;
-        }
-
-        if (op.type === 'qr' && qrImage) {
-          ctx.drawImage(qrImage, op.x, op.y, op.size, op.size);
-        }
-      }
-
-      return await canvasToBlob(canvas);
-    };
-
-    const buildExportBlob = async (qrSvgMarkupForExport) => {
-      const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.left = '-9999px';
-      container.style.top = '0';
-      container.style.width = `${exportWidth}px`;
-      container.style.background = '#fff';
-      container.innerHTML = buildThermalExportMarkup(invoice, { qrSvgMarkup: qrSvgMarkupForExport });
-      document.body.appendChild(container);
-
-      try {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-        const height = Math.ceil(container.scrollHeight);
-
-        const svg = `
-          <svg xmlns="http://www.w3.org/2000/svg" width="${exportWidth}" height="${height}">
-            <foreignObject width="100%" height="100%">
-              <div xmlns="http://www.w3.org/1999/xhtml" style="width:${exportWidth}px;height:${height}px;">
-                ${container.innerHTML}
-              </div>
-            </foreignObject>
-          </svg>
-        `;
-
-        const svgBlob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-        const svgObjectUrl = URL.createObjectURL(svgBlob);
-
-        const img = await new Promise((resolve, reject) => {
-          const image = new Image();
-          const timeoutId = setTimeout(() => {
-            image.onload = null;
-            image.onerror = null;
-            reject(new Error('Timeout render SVG untuk export Paperang'));
-          }, 10000);
-
-          image.onload = () => {
-            clearTimeout(timeoutId);
-            resolve(image);
-          };
-          image.onerror = () => {
-            clearTimeout(timeoutId);
-            reject(new Error('Gagal render SVG untuk export Paperang'));
-          };
-          image.src = svgObjectUrl;
-        });
-        URL.revokeObjectURL(svgObjectUrl);
-
-        const canvas = document.createElement('canvas');
-        canvas.width = exportWidth * scale;
-        canvas.height = height * scale;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          throw new Error('Canvas context tidak tersedia');
-        }
-        ctx.scale(scale, scale);
-        ctx.drawImage(img, 0, 0);
-
-        const finalCanvas = document.createElement('canvas');
-        finalCanvas.width = exportWidth;
-        finalCanvas.height = height;
-        const finalCtx = finalCanvas.getContext('2d');
-        if (!finalCtx) {
-          throw new Error('Final canvas context tidak tersedia');
-        }
-        finalCtx.imageSmoothingEnabled = true;
-        finalCtx.drawImage(canvas, 0, 0, exportWidth, height);
-
-        return await canvasToBlob(finalCanvas);
-      } finally {
-        container.remove();
-      }
-    };
-
-    const buildFallbackMobileBlob = async (triggerError) => {
-      console.error('[InvoiceDetailsPage] Export fallback to safe mobile renderer:', triggerError);
-      if (showQrFallbackToast) {
-        toast.error('Imej luaran tidak dapat diexport automatik. Sistem guna mod fallback.');
-      }
-      let qrDataUrl = '';
-      if (printSettings.showQrPaperang) {
-        qrDataUrl = await getQrDataUrl(printSettings.qrUrl, 256);
-      }
-      return await buildMobileExportBlob(qrDataUrl);
-    };
-
-    if (isMobile) {
-      let qrDataUrl = '';
-      if (printSettings.showQrPaperang) {
-        qrDataUrl = await getQrDataUrl(printSettings.qrUrl, 256);
-      }
-      return await buildMobileExportBlob(qrDataUrl);
-    }
-
-    let qrSvgMarkup = '';
-    if (printSettings.showQrPaperang) {
-      qrSvgMarkup = await getQrSvgMarkup(printSettings.qrUrl, 256);
-    }
-
-    try {
-      return await buildExportBlob(qrSvgMarkup);
-    } catch (error) {
-      if (isTaintedCanvasError(error)) {
-        return await buildFallbackMobileBlob(error);
-      }
-
-      if (!qrSvgMarkup) throw error;
-      console.error('[InvoiceDetailsPage] Paperang export with QR failed, retrying without QR:', error);
-      if (showQrFallbackToast) {
-        toast.error('QR gagal dirender untuk Paperang. Export diteruskan tanpa QR.');
-      }
-
-      try {
-        return await buildExportBlob('');
-      } catch (retryError) {
-        if (isTaintedCanvasError(retryError)) {
-          return await buildFallbackMobileBlob(retryError);
-        }
-        throw retryError;
-      }
-    }
-  };
-
-  const handleExportThermal = async () => {
-    if (!invoice) return;
-
-    const isMobile = typeof navigator !== 'undefined'
-      ? /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
-      : false;
-
-    try {
-      const blob = await generateThermalInvoiceBlob({ showQrFallbackToast: true });
-      const fileName = getInvoiceExportFileName(invoice);
-
-      if (isMobile) {
-        const canShareFile = typeof navigator !== 'undefined'
-          && typeof navigator.share === 'function'
-          && typeof File !== 'undefined';
-
-        if (canShareFile) {
-          const mobileFile = new File([blob], fileName, { type: 'image/png' });
-          const canSharePayload = typeof navigator.canShare !== 'function'
-            || navigator.canShare({ files: [mobileFile] });
-
-          if (canSharePayload) {
-            try {
-              await navigator.share({
-                files: [mobileFile],
-                title: invoice.invoice_number || 'Resit',
-                text: 'Resit untuk dicetak',
-              });
-              return;
-            } catch (error) {
-              if (error?.name === 'AbortError') return;
-              console.error('[InvoiceDetailsPage] Mobile share failed, fallback to download:', error);
-            }
-          }
-        }
-
-        downloadBlobFile(blob, fileName);
-        return;
-      }
-
-      const canShareOnDesktop = typeof navigator !== 'undefined'
-        && typeof navigator.share === 'function'
-        && typeof File !== 'undefined';
-
-      if (canShareOnDesktop) {
-        const file = new File([blob], fileName, { type: 'image/png' });
-        const canSharePayload = typeof navigator.canShare !== 'function'
-          || navigator.canShare({ files: [file] });
-
-        if (canSharePayload) {
-          try {
-            await navigator.share({
-              files: [file],
-              title: invoice.invoice_number || 'Resit',
-              text: 'Resit untuk dicetak',
-            });
-            return;
-          } catch (error) {
-            if (error?.name === 'AbortError') return;
-            console.error('[InvoiceDetailsPage] Share file failed:', error);
-          }
-        }
-      }
-
-      downloadBlobFile(blob, fileName);
-    } catch (error) {
-      console.error('[InvoiceDetailsPage] Export Paperang failed:', error);
-      toast.error('Gagal export resit Paperang');
-    }
+  const generateThermalInvoiceBlob = async (warn = () => {}) => {
+    if (!invoice) throw new Error('Invois tidak dijumpai.');
+    const qr = printSettings.showQrPaperang ? await getQrDataUrl(printSettings.qrUrl, 256) : '';
+    return withTimeout(renderPaperang(invoice, printSettings, qr, warn), 15000, 'Penjanaan PNG tamat masa.');
   };
 
   async function validateInvoiceAvailability() {
@@ -3791,45 +3166,50 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
         </div>
       </div>
 
-      <AlertDialog open={showPrintOptions} onOpenChange={setShowPrintOptions}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Pilih Cara Cetak</AlertDialogTitle>
-            <AlertDialogDescription>
-              Pilih jenis cetakan yang anda mahu gunakan.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="flex flex-row flex-nowrap gap-2 overflow-x-auto">
-            <AlertDialogCancel className="whitespace-nowrap">Batal</AlertDialogCancel>
-            <AlertDialogAction
-              className="whitespace-nowrap"
-              onClick={() => {
-                setShowPrintOptions(false);
-                handlePrintInvoice();
-              }}
-            >
-              Cetak A4
-            </AlertDialogAction>
-            <AlertDialogAction
-              className="whitespace-nowrap"
-              onClick={() => {
-                setShowPrintOptions(false);
-                handlePrintThermal();
-              }}
-            >
-              Cetak Thermal
-            </AlertDialogAction>
-            <AlertDialogAction
-              className="whitespace-nowrap"
-              onClick={() => {
-                setShowPrintOptions(false);
-                handleExportThermal();
-              }}
-            >
-              Export Paperang
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
+      <AlertDialog open={showPrintOptions} onOpenChange={(open) => {
+        setShowPrintOptions(open);
+        if (!open) setShowPaperang(false);
+      }}>
+        {showPaperang ? (
+          <PaperangPreview
+            key={invoice.id}
+            generate={generateThermalInvoiceBlob}
+            fileName={getInvoiceExportFileName(invoice)}
+          />
+        ) : (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Pilih Cara Cetak</AlertDialogTitle>
+              <AlertDialogDescription>
+                Pilih jenis cetakan yang anda mahu gunakan.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="grid grid-cols-2 gap-2 sm:space-x-0">
+              <AlertDialogCancel className="mt-0 whitespace-nowrap">Batal</AlertDialogCancel>
+              <AlertDialogAction
+                className="whitespace-nowrap"
+                onClick={() => {
+                  setShowPrintOptions(false);
+                  handlePrintInvoice();
+                }}
+              >
+                Cetak A4
+              </AlertDialogAction>
+              <AlertDialogAction
+                className="whitespace-nowrap"
+                onClick={() => {
+                  setShowPrintOptions(false);
+                  handlePrintThermal();
+                }}
+              >
+                Cetak Thermal
+              </AlertDialogAction>
+              <Button type="button" className="whitespace-nowrap" onClick={() => setShowPaperang(true)}>
+                Export Paperang
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
       </AlertDialog>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

@@ -1,5 +1,11 @@
 # RareBits changelog
 
+## 0.1.1 - 2026-12-27
+
+- Ship a Hostinger rewrite file for direct catalog, invoice and application URLs. Preserve real files and directories. Verify that the host publishes the hidden file or configures equivalent rules.
+- Generate a 384-pixel PNG for Paperang on desktop and mobile. Preview the image and allow repeat downloads or file sharing. Keep the preview available after share cancellation and show a retry action on render errors.
+- Check direct catalog links before login and Paperang downloads in the [browser flow](tests/database/README.md#phase-2d-browser-sales-flow).
+
 ## 0.1.0 - 2026-12-27
 
 ### Phase 3A - Owner pilot preparation

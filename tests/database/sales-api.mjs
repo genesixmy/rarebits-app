@@ -35,6 +35,12 @@ export async function seed() {
 
 async function procedure(name, body) {
   if (name === 'get_user_tags') return [];
+  if (['get_catalog_public', 'get_catalog_items_public', 'get_catalog_company_public'].includes(name)) {
+    assert.equal(body.p_public_code, 'test-public');
+    assert.equal(body.p_access_code, null);
+    if (name === 'get_catalog_public') return [{ title: 'Katalog Ujian', is_active: true, access_granted: true }];
+    return [];
+  }
   assert(procedures.has(name), 'Unexpected RPC: ' + name);
   const args = Object.keys(body).map((key, i) => {
     assert.match(key, /^p_[a-z_]+$/);
@@ -82,6 +88,11 @@ export async function snapshot() {
 }
 
 async function read(table, params) {
+  if (table === 'invoice_settings') return [{
+    user_id: owner, company_name: 'Test & Co', qr_mode: 'url', qr_enabled_paperang: true,
+    qr_url: 'https://example.invalid/cat/test-public', qr_label: 'Katalog Ujian',
+    show_logo_paperang: true, logo_url: 'https://example.invalid/unavailable.png',
+  }];
   if (table === 'categories') return [{ id: 'cat', name: 'Test category', color: '#123456' }];
   if (table === 'profiles') return [{ id: owner, username: 'Test owner' }];
   if (table === 'clients') return query('SELECT * FROM clients');
