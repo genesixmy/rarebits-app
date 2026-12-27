@@ -1,3 +1,4 @@
+import { isPendingShippingInvoice } from '@/lib/shipping';
 import { businessRange, inDateRange, malaysiaBounds } from '@/lib/businessDates';
 import { fetchWallets, walletBalance } from './wallet/walletReport';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -77,7 +78,6 @@ const getLocalDateKey = (date = new Date()) => {
 };
 
 const SETTLED_INVOICE_STATUSES = new Set(['paid', 'partially_returned', 'returned']);
-const NEXT_STEP_PENDING_COMPLETED_STATUSES = new Set(['delivered', 'completed']);
 const NEXT_STEP_URGENCY_THRESHOLDS = {
   pending_shipping: { warning: 1, critical: 4 },
   risk_stock: { warning: 1, critical: 6 },
@@ -146,24 +146,8 @@ export const computeNextSteps = ({ invoices, inventory }) => {
     return acc;
   }, new Map());
 
-  const pendingShippingCount = Array.from(uniqueInvoicesById.values()).reduce((count, invoice) => {
-    if (normalizeLowerText(invoice?.status) !== 'paid') return count;
-    if (invoice?.shipping_required !== true) return count;
-
-    const shipmentMeta = invoice?.shipment && typeof invoice.shipment === 'object'
-      ? invoice.shipment
-      : null;
-    const trackingNo = normalizeText(shipmentMeta?.tracking_no || invoice?.tracking_no);
-    const deliveryStatus = normalizeLowerText(
-      shipmentMeta?.delivery_status
-      || shipmentMeta?.ship_status
-      || invoice?.delivery_status
-      || invoice?.ship_status
-    );
-    const isCompleted = NEXT_STEP_PENDING_COMPLETED_STATUSES.has(deliveryStatus);
-
-    return (trackingNo.length === 0 && !isCompleted) ? count + 1 : count;
-  }, 0);
+  const pendingShippingCount = Array.from(uniqueInvoicesById.values())
+    .filter(invoice => isPendingShippingInvoice(invoice)).length;
 
   const soldQtyByItemId = new Map();
   let hasSoldData = false;
@@ -225,6 +209,7 @@ const getUrgency = (type, count) => {
     return { variant: 'warning', label: 'Boleh clearance' };
   }
 
+  if (type === 'pending_shipping') return { variant: 'success', label: 'Selesai' };
   if (type === 'risk_stock') return { variant: 'neutral', label: 'Sihat' };
   return { variant: 'neutral', label: 'Tiada' };
 };
@@ -427,6 +412,7 @@ const KpiCard = ({
 );
 
 const getActionBadgeClasses = (tone) => {
+  if (tone === 'success') return 'border-emerald-200 bg-emerald-100 text-emerald-800';
   if (tone === 'critical') {
     return 'border-rose-200 bg-rose-100 text-rose-800';
   }
@@ -579,7 +565,7 @@ const EmptyStateMini = ({ message }) => (
   </div>
 );
 
-const DashboardHero = ({ userDisplayName, summaryText, priorityLine }) => (
+const DashboardHero = ({ userDisplayName, summaryText, priorityLine, shippingComplete }) => (
   <GlassCard className="relative overflow-hidden">
     <span className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-gradient-to-br from-violet-300/45 to-indigo-400/30 blur-2xl" />
     <span className="pointer-events-none absolute right-24 top-16 h-24 w-24 rounded-full bg-emerald-200/30 blur-xl" />
@@ -608,6 +594,9 @@ const DashboardHero = ({ userDisplayName, summaryText, priorityLine }) => (
           <Link to="/invoices?status=paid&shipping_state=pending" className="inline-flex items-center gap-1.5">
             <Truck className="h-3.5 w-3.5" />
             Semak Penghantaran
+            {shippingComplete && (
+              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">Selesai</span>
+            )}
           </Link>
         </Button>
       </div>
@@ -1746,7 +1735,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   };
 
   // Fetch invoice items (all sales records) instead of items table
-  const { data: invoiceItems = [], isLoading: isLoadingSales } = useQuery({
+  const { data: invoiceItems = [], isLoading: isLoadingSales, isSuccess: salesLoaded } = useQuery({
     queryKey: ['dashboard-sales', userId],
     queryFn: async () => {
       if (!userId) return [];
@@ -1772,10 +1761,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         `)
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error('[Dashboard] Error fetching invoice items:', error);
-        return [];
-      }
+      if (error) throw error;
 
       // Filter to only current user's invoices with paid status
       const paidRows = (data || []).filter(invItem => 
@@ -2160,14 +2146,18 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
       return 'Tiada jualan dalam tempoh ini - cuba longgarkan tarikh atau semak stok aktif.';
     }
 
-    if (pendingShippingCount > 0 || riskStockCount > 0) {
-      return `Anda ada ${pendingShippingCount} pesanan perlu dihantar dan ${riskStockCount} stok berisiko.`;
-    }
+    const actions = [];
+    if (pendingShippingCount > 0) actions.push(`${pendingShippingCount} pesanan perlu dihantar`);
+    if (riskStockCount > 0) actions.push(`${riskStockCount} stok berisiko`);
+    if (actions.length) return `Anda ada ${actions.join(' dan ')}.`;
 
     return `Revenue tempoh ini ${formatRM(filteredStats.totalRevenue)} dan profit ${formatRM(filteredStats.totalProfit)}.`;
   }, [filteredStats.totalProfit, filteredStats.totalRevenue, hasNoSalesInRange, pendingShippingCount, riskStockCount]);
 
-  const pendingShippingUrgency = getUrgency('pending_shipping', pendingShippingCount);
+  const pendingShippingUrgency = salesLoaded
+    ? getUrgency('pending_shipping', pendingShippingCount)
+    : { variant: 'neutral', label: isLoadingSales ? 'Menyemak…' : 'Status tidak tersedia' };
+  const shippingComplete = pendingShippingUrgency.variant === 'success';
   const riskStockUrgency = getUrgency('risk_stock', riskStockCount);
   const clearanceUrgency = getUrgency('clearance_candidate', clearanceCount);
   const reminderStepConfig = useMemo(() => {
@@ -2255,11 +2245,11 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     },
     {
       label: 'Semak Penghantaran',
-      description: 'Lihat order yang belum dipos.',
+      description: shippingComplete ? 'Tiada penghantaran tertunggak.' : 'Lihat pesanan yang belum dipos.',
       to: '/invoices?status=paid&shipping_state=pending',
-      valueCount: `${pendingShippingCount}`,
+      valueCount: salesLoaded && pendingShippingCount > 0 ? String(pendingShippingCount) : '',
       valueLabel: pendingShippingUrgency.label,
-      valueAriaLabel: `Semak Penghantaran, ${pendingShippingCount}, ${pendingShippingUrgency.label.toLowerCase()}`,
+      valueAriaLabel: `Semak Penghantaran, ${salesLoaded ? pendingShippingCount + ', ' : ''}${pendingShippingUrgency.label}`,
       valueTone: pendingShippingUrgency.variant,
     },
   ]), [
@@ -2275,6 +2265,8 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     reminderStepConfig.valueLabel,
     reminderStepConfig.valueTone,
     pendingShippingCount,
+    salesLoaded,
+    shippingComplete,
     pendingShippingUrgency.label,
     pendingShippingUrgency.variant,
     riskCountDisplay,
@@ -2295,6 +2287,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
           userDisplayName={userDisplayName}
           summaryText={heroSummaryText}
           priorityLine={reminderHeroLine}
+          shippingComplete={shippingComplete}
         />
 
         <DashboardKpiGrid

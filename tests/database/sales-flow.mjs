@@ -159,6 +159,38 @@ async function checkPaperang() {
   console.log('PASS mobile Paperang recovery and download without Web Share');
 }
 
+async function checkShippingQueue() {
+  const target = '/invoices?status=paid&shipping_state=pending';
+  const links = page.locator('a[href="' + target + '"]:visible');
+  const { invoices: [invoice] } = await snapshot();
+  assert.equal(invoice.shipping_required, false);
+  await links.filter({ hasText: 'Selesai' }).first().waitFor();
+  assert.doesNotMatch(await text(), /0 pesanan perlu dihantar/);
+  await navigate(target);
+  await visible('Tiada penghantaran tertunggak');
+  assert.doesNotMatch(await text(), /Penghantaran: Pending|Belum dipos|Menunjukkan 0 dari 1|Buat Invois Pertama Anda/);
+  await button('Lihat Semua Invois').click();
+  await visible(invoice.invoice_number);
+  assert.equal(new URL(page.url()).search, '');
+
+  // Temporarily switch the same local fixture to free courier delivery.
+  await db.exec('BEGIN');
+  try {
+    await db.query("UPDATE invoices SET shipping_method = 'courier', shipping_required = true WHERE id = $1", [invoice.id]);
+    await page.goto(origin + '/');
+    await links.filter({ hasText: 'Perlu tindakan' }).first().click();
+    await visible('Penapis aktif · Belum dipos', invoice.invoice_number);
+    await page.getByPlaceholder('Cari nombor invois atau pembeli...').fill('no-match');
+    await visible('Tiada invois sepadan dengan penapis ini.');
+    assert.doesNotMatch(await text(), /Tiada penghantaran tertunggak/);
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+  await page.goto(origin + '/');
+  await links.filter({ hasText: 'Selesai' }).first().waitFor();
+  console.log('PASS walk-in, all invoices, pending courier and empty search');
+}
+
 async function reports({ stock, balance, revenue, profit, adjusted = false }) {
   const sold = 2 - stock;
   const count = sold ? '1 jualan' : '0 jualan';
@@ -256,6 +288,7 @@ try {
   await state('paid', 0, 150, 'paid', 50, 1);
   await checkPaperang();
   await reports({ stock: 0, balance: 150, revenue: 50, profit: 30 });
+  await checkShippingQueue();
   await navigate('/inventory');
   await page.reload();
   await visible(itemName + ' Terjual', '0 unit • 0 tersedia');

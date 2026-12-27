@@ -1,3 +1,4 @@
+import { isPendingShippingInvoice } from '@/lib/shipping';
 ﻿import React, { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -6,20 +7,17 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ChevronRight, Plus, Search, ChevronDown, AlertCircle } from 'lucide-react';
+import { ChevronRight, Plus, Search, ChevronDown, AlertCircle, CheckCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { ms } from 'date-fns/locale';
 
 const ALLOWED_STATUS_FILTERS = new Set(['draft', 'finalized', 'paid', 'partially_returned', 'returned', 'cancelled']);
 const EMPTY_SHIPMENT_META_MAP = new Map();
-const COMPLETED_DELIVERY_STATUSES = new Set(['delivered', 'completed']);
 
 const normalizeStatusFilter = (value) => (ALLOWED_STATUS_FILTERS.has(value) ? value : '');
 const normalizeShippingStateFilter = (value) => (value === 'pending' ? 'pending' : '');
 const normalizeRangeFilter = (value) => (value === 'this_week' ? 'this_week' : '');
 const normalizeHasRefundFilter = (value) => (value === '1' ? '1' : '');
-const normalizeText = (value) => (typeof value === 'string' ? value.trim() : '');
-const normalizeDeliveryStatus = (value) => normalizeText(value).toLowerCase();
 const toTimestamp = (value) => {
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : 0;
@@ -52,16 +50,6 @@ const getDisplayInvoiceTotal = (invoice) => {
   return Math.max(totalAmount - adjustmentTotal - returnedTotal, 0);
 };
 
-const isPendingShippingInvoice = (invoice, shipmentMetaById) => {
-  if (!Boolean(invoice?.shipping_required)) return false;
-
-  const shipmentMeta = invoice?.shipment_id ? shipmentMetaById.get(invoice.shipment_id) : null;
-  const trackingNo = normalizeText(shipmentMeta?.trackingNo);
-  const deliveryStatus = normalizeDeliveryStatus(shipmentMeta?.deliveryStatus);
-
-  return trackingNo.length === 0 && !COMPLETED_DELIVERY_STATUSES.has(deliveryStatus);
-};
-
 const InvoiceListPage = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -77,7 +65,7 @@ const InvoiceListPage = () => {
   const thisWeekWindow = useMemo(() => getCurrentWeekDateWindow(), []);
 
   // Get current user
-  const { data: authData } = useQuery({
+  const { data: authData, isLoading: isLoadingAuth } = useQuery({
     queryKey: ['auth'],
     queryFn: async () => {
       const { data } = await supabase.auth.getSession();
@@ -97,7 +85,7 @@ const InvoiceListPage = () => {
     [invoices]
   );
 
-  const { data: shipmentMetaById = EMPTY_SHIPMENT_META_MAP, isLoading: isLoadingShipmentMeta } = useQuery({
+  const { data: shipmentMetaById = EMPTY_SHIPMENT_META_MAP, isLoading: isLoadingShipmentMeta, error: shipmentError } = useQuery({
     queryKey: ['invoice-list-shipment-statuses', userId, shipmentIds],
     queryFn: async () => {
       if (!userId || shipmentIds.length === 0) return new Map();
@@ -110,15 +98,7 @@ const InvoiceListPage = () => {
 
       if (shipmentError) throw shipmentError;
 
-      return new Map(
-        (data || []).map((shipment) => [
-          shipment.id,
-          {
-            trackingNo: shipment.tracking_no || '',
-            deliveryStatus: shipment.ship_status || '',
-          },
-        ])
-      );
+      return new Map((data || []).map(shipment => [shipment.id, shipment]));
     },
     enabled: !!userId && shippingStateFilter === 'pending' && shipmentIds.length > 0,
     staleTime: 30 * 1000,
@@ -145,9 +125,18 @@ const InvoiceListPage = () => {
     setSearchParams(nextParams, { replace: true });
   };
 
+  const pendingOnly = shippingStateFilter === 'pending';
+  const visibleQueue = useMemo(() => pendingOnly
+    ? invoices.filter(invoice => isPendingShippingInvoice(invoice, shipmentMetaById.get(invoice.shipment_id)))
+    : invoices, [pendingOnly, invoices, shipmentMetaById]);
+  // A narrower search can return zero even while other deliveries are outstanding.
+  const shippingComplete = pendingOnly && visibleQueue.length === 0;
+  const hasFilters = Boolean(statusFilter || pendingOnly || rangeFilter || hasRefundFilter ||
+    searchTerm || dateRange.start || dateRange.end);
+
   // Filter and sort invoices
   const filteredInvoices = useMemo(() => {
-    let filtered = invoices.filter((invoice) => {
+    const filtered = visibleQueue.filter((invoice) => {
       const matchesSearch =
         invoice.invoice_number?.toLowerCase().includes(searchTerm.toLowerCase()) ||
         invoice.client?.name?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -169,12 +158,7 @@ const InvoiceListPage = () => {
         ? true
         : (adjustmentTotal > 0 || returnedTotal > 0);
 
-      const matchesShippingState =
-        shippingStateFilter !== 'pending'
-          ? true
-          : isPendingShippingInvoice(invoice, shipmentMetaById);
-
-      return matchesSearch && matchesStatus && matchesDateRange && matchesShippingState && matchesRefundFilter;
+      return matchesSearch && matchesStatus && matchesDateRange && matchesRefundFilter;
     });
 
     // Sort
@@ -205,13 +189,11 @@ const InvoiceListPage = () => {
 
     return filtered;
   }, [
-    invoices,
+    visibleQueue,
     searchTerm,
     statusFilter,
     sortBy,
     dateRange,
-    shippingStateFilter,
-    shipmentMetaById,
     rangeFilter,
     hasRefundFilter,
     thisWeekWindow,
@@ -257,7 +239,7 @@ const InvoiceListPage = () => {
   };
 
   if (
-    isLoading ||
+    isLoadingAuth || isLoading ||
     (shippingStateFilter === 'pending' && shipmentIds.length > 0 && isLoadingShipmentMeta)
   ) {
     return (
@@ -265,6 +247,10 @@ const InvoiceListPage = () => {
         <div className="text-center">Sedang memuatkan invois...</div>
       </div>
     );
+  }
+
+  if (!userId || error || (pendingOnly && shipmentError)) {
+    return <p role="alert" className="p-6 text-destructive">Gagal memuatkan maklumat invois. Sila muat semula halaman.</p>;
   }
 
   return (
@@ -284,10 +270,10 @@ const InvoiceListPage = () => {
         </Button>
       </div>
 
-      {shippingStateFilter === 'pending' && (
+      {pendingOnly && !shippingComplete && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
-            Penghantaran: Pending
+            Penapis aktif · Belum dipos
           </span>
           <Button
             variant="ghost"
@@ -295,7 +281,7 @@ const InvoiceListPage = () => {
             className="h-7 px-2 text-xs text-amber-800 hover:bg-amber-100 hover:text-amber-900"
             onClick={clearShippingStateFilter}
           >
-            Clear
+            Buang penapis
           </Button>
         </div>
       )}
@@ -506,26 +492,26 @@ const InvoiceListPage = () => {
 
       </div>
 
-      {/* Results Info */}
-      <div className="text-sm text-gray-600">
-        Menunjukkan {filteredInvoices.length} dari {invoices.length} invois
-      </div>
+      {!shippingComplete && (
+        <div className="text-sm text-gray-600">
+          Menunjukkan {filteredInvoices.length} dari {invoices.length} invois
+        </div>
+      )}
 
-      {/* Invoices List */}
-      {filteredInvoices.length === 0 ? (
+      {shippingComplete ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 px-5 py-8 text-center">
+          <div role="status">
+            <CheckCircle aria-hidden="true" className="mx-auto mb-3 h-8 w-8 text-emerald-600" />
+            <h2 className="text-lg font-semibold text-emerald-900">Tiada penghantaran tertunggak</h2>
+            <p className="mt-1 text-sm text-emerald-800">Semua pesanan yang memerlukan penghantaran telah diuruskan.</p>
+          </div>
+          <Button className="mt-5" onClick={resetFilters}>Lihat Semua Invois</Button>
+        </div>
+      ) : filteredInvoices.length === 0 ? (
         <div className="rounded-lg border border-dashed bg-white p-8 text-center">
-          <p className="mb-4 text-gray-600">
-            {shippingStateFilter === 'pending'
-              ? 'Tiada invois yang perlu dipos untuk tempoh ini.'
-              : 'Tiada invois ditemui'}
-          </p>
-          <Button 
-            onClick={handleCreateInvoice} 
-            variant="default"
-            size="default"
-            className="h-10 px-6"
-          >
-            Buat Invois Pertama Anda
+          <p className="mb-4 text-gray-600">{hasFilters ? 'Tiada invois sepadan dengan penapis ini.' : 'Tiada invois ditemui'}</p>
+          <Button onClick={hasFilters ? resetFilters : handleCreateInvoice} className="h-10 px-6">
+            {hasFilters ? 'Lihat Semua Invois' : 'Buat Invois Pertama Anda'}
           </Button>
         </div>
       ) : (

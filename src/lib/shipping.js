@@ -51,6 +51,16 @@ export const resolveShippingMethodForInvoice = (invoice) => {
   return isDeliveryRequiredForInvoice(invoice) ? SHIPPING_METHODS.COURIER : SHIPPING_METHODS.WALK_IN;
 };
 
+// The Dashboard and the paid-invoice queue must agree on what still needs posting.
+export function isPendingShippingInvoice(invoice, shipment = invoice?.shipment) {
+  if (invoice?.status !== 'paid' || invoice.shipping_required !== true) return false;
+  if (NON_DELIVERY_METHODS.has(normalizeShippingMethod(invoice.shipping_method))) return false;
+
+  const tracking = shipment?.tracking_no || invoice.tracking_no;
+  const status = shipment?.delivery_status || shipment?.ship_status || invoice.delivery_status || invoice.ship_status;
+  return !tracking?.trim() && !['delivered', 'completed'].includes(status?.trim().toLowerCase());
+}
+
 export const getShippingMethodLabel = (method) => (
   normalizeShippingMethod(method) === SHIPPING_METHODS.COURIER ? 'Courier' : 'Walk-in'
 );

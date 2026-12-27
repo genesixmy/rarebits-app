@@ -7,6 +7,7 @@ import { canReversePayment, refreshInvoiceFinancials, suggestedReturnAmount } fr
 import { getInvoicePlatformFeeTotal } from '../src/lib/invoiceFees.js';
 import {
   isDeliveryRequiredForInvoice,
+  isPendingShippingInvoice,
   resolveCourierPaymentModeForInvoice,
   resolveShippingMethodForInvoice,
 } from '../src/lib/shipping.js';
@@ -31,6 +32,19 @@ test('negative overrides fall back to the original fee and invalid fees contribu
   assert.equal(getInvoicePlatformFeeTotal({
     invoice_fees: [{ amount: 3, amount_override: -1 }, { amount: -2 }, { amount: 'invalid' }],
   }), 3);
+});
+
+test('pending shipping excludes walk-ins and only counts paid deliveries still awaiting dispatch', () => {
+  const paid = { status: 'paid', shipping_required: true, shipping_method: 'courier', shipping_charged: 0 };
+  assert.equal(isPendingShippingInvoice(paid), true);
+  for (const method of ['walk_in', 'Walk-in', 'pickup', 'meetup']) {
+    assert.equal(isPendingShippingInvoice({ ...paid, shipping_method: method }), false);
+  }
+  assert.equal(isPendingShippingInvoice({ ...paid, shipping_required: false }), false);
+  assert.equal(isPendingShippingInvoice({ ...paid, status: 'draft' }), false);
+  assert.equal(isPendingShippingInvoice({ ...paid, shipment: { tracking_no: 'MY123' } }), false);
+  assert.equal(isPendingShippingInvoice(paid, { ship_status: 'delivered' }), false);
+  assert.equal(isPendingShippingInvoice({ ...paid, delivery_status: 'completed' }), false);
 });
 
 test('free courier delivery still requires shipping, free pickup does not', () => {
