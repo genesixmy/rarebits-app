@@ -57,6 +57,11 @@ const TournamentDetailPage = React.lazy(() => import('@/plugins/tournament/pages
 const TournamentPublicPage = React.lazy(() => import('@/plugins/tournament/pages/TournamentPublicPage'));
 
 function PageRoutes({ location, children }) {
+  // Reset when the incoming page mounts, after the previous page's exit animation.
+  React.useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname]);
+
   return (
     <PageBoundary key={location.pathname}>
       <Routes location={location}>{children}</Routes>

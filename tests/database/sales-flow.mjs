@@ -43,6 +43,42 @@ async function state(step, stock, balance, status, total, postings) {
   console.log('PASS', step, { stock, balance, status, total, postings });
 }
 
+async function checkPageScroll() {
+  const desktop = page.viewportSize();
+  // Keep both pages scrollable even with only one item in the fixture.
+  const style = await page.addStyleTag({ content: 'main { min-height: 200vh; }' });
+  await navigate('/');
+  const dashboard = page.getByRole('heading', { name: /Selamat Kembali/ });
+  const inventory = page.getByRole('heading', { name: itemName, exact: true });
+  for (const mobile of [false, true]) {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await dashboard.waitFor();
+    const halfway = await page.evaluate(() => {
+      window.scrollTo(0, (document.documentElement.scrollHeight - innerHeight) / 2);
+      return window.scrollY;
+    });
+    assert(halfway > 0);
+    if (mobile) {
+      await button('Buka menu').click();
+      await navigate('/inventory');
+    } else {
+      // A pointer click on an off-screen link would scroll it into view first.
+      await page.locator('aside a[href="/inventory"]').first().evaluate(link => link.click());
+    }
+    await inventory.waitFor();
+    assert.equal(await page.evaluate(() => window.scrollY), 0, 'Inventory should open at the top');
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await page.goBack();
+    await dashboard.waitFor();
+    assert.equal(await page.evaluate(() => window.scrollY), 0, 'Back should open Dashboard at the top');
+  }
+  await page.setViewportSize(desktop);
+  await style.evaluate(node => node.remove());
+  await navigate('/inventory');
+  await inventory.waitFor();
+  console.log('PASS desktop and mobile scroll reset on navigation and Back');
+}
+
 async function checkPaperang() {
   // Never invoke the operating system's real share sheet in automation.
   await page.evaluate(() => {
@@ -192,6 +228,7 @@ try {
   await button('Tambah').click();
   await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
   await state('create', 2, 100, undefined, undefined, 0);
+  await checkPageScroll();
   await button('Jual Item Ini').click();
   await page.getByText(itemName, { exact: true }).first().waitFor();
   const quantity = page.locator('input[type=number][min="1"][max="2"]');
