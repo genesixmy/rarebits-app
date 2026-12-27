@@ -31,7 +31,7 @@ test('A4 includes buyer fallback, seller and MYR but excludes cost and platform 
   const pages = await generate(invoice);
   assert.equal(pages.length, 1);
   assert.match(pages[0], /Kedai Contoh.*INVOIS KEPADA.*Pelanggan Walk-in/s);
-  assert.match(pages[0], /DIBAYAR.*RM 70\.00.*Baki.*RM 0\.00/s);
+  assert.match(pages[0], /INVOIS\nRB-DEMO-001\nDIBAYAR.*RM 70\.00.*Baki.*RM 0\.00/s);
   assert.doesNotMatch(pages[0], /49\.99|3\.50/);
 });
 
@@ -44,7 +44,7 @@ test('customer rows distinguish discount, delivery, tax, adjustments and refunds
 
 test('unpaid and returned invoices use the correct status, date and net total', async () => {
   const [unpaid] = await generate({ ...invoice, status: 'finalized', due_date: '2027-01-02', client: { name: 'Nama Ujian' } });
-  assert.match(unpaid, /BELUM DIBAYAR.*TARIKH AKHIR BAYARAN.*02 Jan 2027.*Nama Ujian/s);
+  assert.match(unpaid, /INVOIS\nRB-DEMO-001\nBELUM DIBAYAR.*TARIKH AKHIR BAYARAN.*02 Jan 2027.*Nama Ujian/s);
   assert.doesNotMatch(unpaid, /Bayaran bersih/);
   const [returned] = await generate({ ...invoice, status: 'returned' }, {
     summary: { ...summary, returnedTotal: 70, finalTotal: 0 },

@@ -163,11 +163,11 @@ export async function renderInvoicePdf({ invoice, settings, summary, shipping, q
     } else {
       text(company, left, 92, 22, darkTeal, true, 'left', 255);
     }
+    end('INVOIS', 69, 28, darkTeal, true);
+    end(id, 88, 11, ink, true, 242);
     const badgeWidth = measure(status, 8, true) + 19;
-    rect(right - badgeWidth, 62, badgeWidth, 19, badgeFill);
-    text(status, right - badgeWidth / 2, 75, 8, badgeInk, true, 'center');
-    text('INVOIS', right - badgeWidth - 12, 82, 28, darkTeal, true, 'right');
-    end(id, 105, 11, ink, true, 242);
+    rect(right - badgeWidth, 97, badgeWidth, 19, badgeFill);
+    text(status, right - badgeWidth / 2, 109.5, 8, badgeInk, true, 'center');
     line(132);
     y = 154;
   }
