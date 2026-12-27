@@ -1,4 +1,5 @@
 import React from 'react';
+import { version } from '../../../package.json';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -165,6 +166,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
           </nav>
           <div className="p-4 text-center text-xs text-muted-foreground">
             <p className="font-semibold text-sm text-foreground">RareBits Bisness</p>
+            <p className="mb-1 mt-0.5 text-[11px] tabular-nums">Versi {version}{import.meta.env.DEV && ' · Dev'}</p>
             <p>© 2025 Genesix MY</p>
             <p>Direka dengan ❤️ oleh Khalid Zainal</p>
           </div>

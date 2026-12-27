@@ -108,3 +108,23 @@ The browser uses Kuala Lumpur time at 01:30 to test the calendar date around mid
 | Return the remaining unit | 2 | RM100 | RM0 | 6 |
 
 After the last return, item revenue is RM5 before the RM5 adjustment. Net profit and final collection are both zero. Check these figures separately when comparing Sales, Dashboard and Wallet. The database generates invoice numbers and transaction dates using its own clock. Verify the business timezone and month boundaries on an isolated Supabase project before release.
+
+## Phase 3A backup recovery
+
+Use the same temporary folder, schema-only export and PGlite installation as the database checks. Run from the root of the application with Node 24 and the application dependencies installed.
+
+```powershell
+$restore = (Resolve-Path tests/database/backup-restore.mjs).Path
+$invoice = (Resolve-Path tests/database/invoice-smoke.mjs).Path
+Push-Location -LiteralPath $lab -ErrorAction Stop
+try {
+  node --test --test-concurrency=1 --test-reporter=spec $restore $invoice
+  if ($LASTEXITCODE) { throw 'Database or recovery checks failed' }
+} finally {
+  Pop-Location
+}
+```
+
+The test pays a RM50 invoice, exports a ZIP using the project handler and restores it into an empty synthetic account. It verifies a dry run, a single upload to simulated Storage, repeat request handling, linked client, invoice, item, wallet and transaction rows. It then reverses the restored payment as the target account and confirms the original account still has three units and RM150. The restored account ends with five units and RM100.
+
+PostgreSQL executes the schema, triggers, payment functions and restore locks. A local adapter implements the limited query methods used by the handlers. The restore runs with elevated local permissions. This cannot validate deployed grants, real credentials, stored media or the network. A data-only export lacks the media manifest required for recovery.

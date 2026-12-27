@@ -1359,7 +1359,11 @@ const remapRowForRestore = (
     if (value && typeof value === "object") {
       const next: Record<string, unknown> = {};
       Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {
-        next[k] = walk(v, k);
+        // Payment snapshots index quantities by inventory UUID. The ordinary
+        // value walk alone would leave those keys pointing to the source account.
+        const stockKey = exportKey === "wallet_transactions" && keyName === "stock_debits";
+        const targetKey = stockKey ? (idMappings.get(k) ?? k) : k;
+        next[targetKey] = walk(v, k);
       });
       return next;
     }

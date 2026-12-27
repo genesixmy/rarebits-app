@@ -7,7 +7,7 @@ import { Menu, Plus, LogOut } from 'lucide-react';
 const Header = ({ user, profile, onToggleSidebar, onAddItem, onSignOut }) => {
   return (
     <header className="flex items-center p-4 sticky top-0 bg-background/80 backdrop-blur-sm z-30">
-      <Button variant="ghost" size="icon" className="md:hidden mr-2" onClick={onToggleSidebar}>
+      <Button variant="ghost" size="icon" className="md:hidden mr-2" aria-label="Buka menu" onClick={onToggleSidebar}>
         <Menu />
       </Button>
       <div className="flex-grow" />

@@ -1,6 +1,14 @@
 # RareBits changelog
 
-## Unreleased - 2026-12-27
+## 0.1.0 - 2026-12-27
+
+### Phase 3A - Owner pilot preparation
+
+- Show the package version under RareBits Bisness on the sidebar. Local development also shows a Dev suffix.
+- Load page modules on demand and cache the React, Supabase and animation libraries separately. Initial HTML requests about 845 kB of JavaScript including preloads, down from 2,154 kB in the clean Phase 2D build. Navigating loads additional page modules.
+- Default to full backups with the media manifest. Identify data-only exports separately because the recovery workflow requires a manifest.
+- Translate the item IDs used as keys in payment stock snapshots when restoring to a new account. The PostgreSQL test verifies reversal after recovery. This fix requires a separate deployment of the restore Edge Function and does not rewrite previous restores.
+- See [pilot checks](PRODUCTION_GO_LIVE_SIGNOFF.md) for hosting, daily checks and recovery readiness.
 
 ### Phase 2D - Core sales workflow
 

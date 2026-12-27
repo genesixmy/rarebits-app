@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
+import { readFileSync } from 'node:fs';
 import { db, initializeDatabase } from './fixture.mjs';
 import { handle, seed, snapshot, user } from './sales-api.mjs';
 
@@ -90,6 +91,9 @@ try {
   await password.fill('test-password');
   await password.press('Enter');
   await button('Tambah Item').waitFor();
+  const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+  await visible('RareBits Bisness Versi ' + version);
+  assert.equal(await page.getByText('Versi ' + version, { exact: true }).count(), 1);
   await page.goto(origin + '/inventory');
   await button('Tambah Item').click();
   await input('Nama Item *').fill(itemName);
@@ -171,6 +175,23 @@ try {
   assert.equal(await quantity.inputValue(), '1');
   assert.deepEqual(errors, []);
   console.log('PASS Inventory, Sales, Wallet, Dashboard and repeat quick sale');
+
+  await navigate('/settings');
+  await page.getByRole('tab', { name: 'Data Safety' }).click();
+  const media = page.locator('#include-media-backup');
+  assert.equal(await media.getAttribute('aria-checked'), 'true');
+  await button('Muat turun backup penuh').waitFor();
+  await media.click();
+  await visible('Fail ini tidak boleh digunakan untuk pemulihan penuh akaun.');
+  await button('Eksport data sahaja').waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button('Buka menu').click();
+  const versionLabel = page.getByText('Versi ' + version, { exact: true });
+  await page.waitForFunction(() => document.querySelector('aside').getBoundingClientRect().left >= 0);
+  const rect = await versionLabel.boundingBox();
+  assert(rect && rect.x >= 0 && rect.y > 0 && rect.y + rect.height <= 844 && rect.x + rect.width <= 390);
+  assert.deepEqual(errors, []);
+  console.log('PASS backup choices and mobile footer');
 } catch (e) {
   console.error(e.message.slice(0, 500), errors);
   if (page) console.log((await text()).slice(-1050));

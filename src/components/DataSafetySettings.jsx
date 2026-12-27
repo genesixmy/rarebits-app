@@ -38,7 +38,7 @@ const DataSafetySettings = () => {
   const userId = user.id;
   const lastBackupKey = backupKey(userId);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [includeMedia, setIncludeMedia] = useState(false);
+  const [includeMedia, setIncludeMedia] = useState(true);
   const [lastBackupAt, setLastBackupAt] = useState(null);
   const [lastAutoBackupAt, setLastAutoBackupAt] = useState(null);
 
@@ -204,7 +204,7 @@ const DataSafetySettings = () => {
       if (includeMedia && usedLegacyMethodFallback) {
         toast({
           title: 'Gambar tidak disertakan',
-          description: 'Server backup masih guna mode lama (GET). Deploy function terbaru untuk includeMedia.',
+          description: 'Pelayan menghasilkan eksport data sahaja. Fail ini tidak sesuai untuk pemulihan penuh.',
           variant: 'destructive',
         });
       }
@@ -263,7 +263,9 @@ const DataSafetySettings = () => {
                 Sertakan gambar dalam backup (Storage)
               </label>
               <p className="text-xs text-muted-foreground">
-                OFF = lebih laju. ON = tambah folder `media/` + `media_manifest.json`.
+                {includeMedia
+                  ? 'Backup penuh menyertakan gambar dan fail senarai media untuk pemulihan akaun.'
+                  : 'Eksport data sahaja. Fail ini tidak boleh digunakan untuk pemulihan penuh akaun.'}
               </p>
             </div>
           </div>
@@ -283,7 +285,7 @@ const DataSafetySettings = () => {
           ) : (
             <>
               <Download className="mr-2 h-4 w-4" />
-              Download Full Backup
+              {includeMedia ? 'Muat turun backup penuh' : 'Eksport data sahaja'}
             </>
           )}
         </Button>

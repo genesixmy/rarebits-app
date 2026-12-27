@@ -19,4 +19,7 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 
 ## Phase 3 - Owner pilot
 
+- Phase 3A prepared version 0.1.0. Use `develop` for changes and publish tested releases via `main`. The [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md) distinguishes local evidence from hosted verification.
+- Before relying on recovery, deploy and verify the matching Edge Functions separately. Repeat the ZIP recovery on an isolated Supabase project with real file storage. Keep Tournament changes out of the pilot.
+
 Run a full sales cycle using representative data. Reconcile stock, invoices and wallet balances independently. Verify public catalog, shared links, reminders and receipts on mobile. Release through main after checking the deployment source, rollback plan and signoff. Track issues found during daily use before expanding plugin scope.

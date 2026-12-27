@@ -3,30 +3,10 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import Dashboard from '@/components/Dashboard';
 import { getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
-import SettingsPage from '@/components/SettingsPage';
-import SalesPage from '@/components/SalesPage';
-import RemindersPage from '@/components/reminders/RemindersPage';
-import ClientsPage from '@/components/clients/ClientsPage';
-import ClientDetailPage from '@/components/clients/ClientDetailPage';
-import WalletPage from '@/components/wallet/WalletPage';
-import WalletAccountPage from '@/components/wallet/WalletAccountPage';
-import WalletReceiptsPage from '@/components/wallet/WalletReceiptsPage';
-import InvoiceListPage from '@/components/invoices/InvoiceListPage';
-import InvoiceFormPage from '@/components/invoices/InvoiceFormPage';
-import InvoiceDetailsPage from '@/components/invoices/InvoiceDetailsPage';
-import InvoiceShareRedirectPage from '@/components/invoices/InvoiceShareRedirectPage';
-import CatalogCreatePage from '@/components/catalogs/CatalogCreatePage';
-import CatalogPublicPage from '@/components/catalogs/CatalogPublicPage';
-import KnowledgeBasePage from '@/components/KnowledgeBasePage';
-import PluginsPage from '@/components/plugins/PluginsPage';
-import TournamentPluginPage from '@/components/plugins/TournamentPluginPage';
-import TournamentDetailPage from '@/plugins/tournament/pages/TournamentDetailPage';
-import TournamentPublicPage from '@/plugins/tournament/pages/TournamentPublicPage';
 import PluginUnavailablePage from '@/plugins/runtime/PluginUnavailablePage';
 import Layout from '@/components/layout/Layout';
 import { Loader2, Search } from 'lucide-react';
@@ -53,8 +33,37 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toSnakeCase } from '@/lib/utils';
 import { createAutoInvoiceForSoldItem } from '@/hooks/useInvoices';
 import { canAccessPlugin } from '@/plugins/runtime/pluginRuntime';
+import PageBoundary from '@/components/layout/PageBoundary';
 
-// Functions to fetch data, now outside the component
+const Dashboard = React.lazy(() => import('@/components/Dashboard'));
+const SettingsPage = React.lazy(() => import('@/components/SettingsPage'));
+const SalesPage = React.lazy(() => import('@/components/SalesPage'));
+const RemindersPage = React.lazy(() => import('@/components/reminders/RemindersPage'));
+const ClientsPage = React.lazy(() => import('@/components/clients/ClientsPage'));
+const ClientDetailPage = React.lazy(() => import('@/components/clients/ClientDetailPage'));
+const WalletPage = React.lazy(() => import('@/components/wallet/WalletPage'));
+const WalletAccountPage = React.lazy(() => import('@/components/wallet/WalletAccountPage'));
+const WalletReceiptsPage = React.lazy(() => import('@/components/wallet/WalletReceiptsPage'));
+const InvoiceListPage = React.lazy(() => import('@/components/invoices/InvoiceListPage'));
+const InvoiceFormPage = React.lazy(() => import('@/components/invoices/InvoiceFormPage'));
+const InvoiceDetailsPage = React.lazy(() => import('@/components/invoices/InvoiceDetailsPage'));
+const InvoiceShareRedirectPage = React.lazy(() => import('@/components/invoices/InvoiceShareRedirectPage'));
+const CatalogCreatePage = React.lazy(() => import('@/components/catalogs/CatalogCreatePage'));
+const CatalogPublicPage = React.lazy(() => import('@/components/catalogs/CatalogPublicPage'));
+const KnowledgeBasePage = React.lazy(() => import('@/components/KnowledgeBasePage'));
+const PluginsPage = React.lazy(() => import('@/components/plugins/PluginsPage'));
+const TournamentPluginPage = React.lazy(() => import('@/components/plugins/TournamentPluginPage'));
+const TournamentDetailPage = React.lazy(() => import('@/plugins/tournament/pages/TournamentDetailPage'));
+const TournamentPublicPage = React.lazy(() => import('@/plugins/tournament/pages/TournamentPublicPage'));
+
+function PageRoutes({ location, children }) {
+  return (
+    <PageBoundary key={location.pathname}>
+      <Routes location={location}>{children}</Routes>
+    </PageBoundary>
+  );
+}
+
 const fetchProfile = async (userId) => {
   const { data, error } = await supabase.from('profiles').select('username, avatar_url').eq('id', userId).single();
   if (error && error.code !== 'PGRST116') throw error;
@@ -1227,12 +1236,12 @@ function App() {
     return (
       <>
         <Helmet><title>RareBits - Public Link</title></Helmet>
-        <Routes>
+        <PageRoutes location={location}>
           <Route path="/c/:publicCode" element={<CatalogPublicPage />} />
           <Route path="/cat/:publicCode" element={<CatalogPublicPage />} />
           <Route path="/i/:shareCode" element={<InvoiceShareRedirectPage />} />
           <Route path="/tournament/:publicCode" element={<TournamentPublicPage />} />
-        </Routes>
+        </PageRoutes>
       </>
     );
   }
@@ -1294,7 +1303,7 @@ function App() {
             exit={isKnowledgeBaseRoute ? { opacity: 0 } : { opacity: 0, y: -20 }}
             transition={{ duration: 0.2 }}
           >
-            <Routes location={location}>
+            <PageRoutes location={location}>
               <Route
                 path="/"
                 element={
@@ -1433,7 +1442,7 @@ function App() {
                 element={canAccessTournamentPlugin ? <TournamentDetailPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
               />
               <Route path="/settings" element={<SettingsPage user={user} categories={categories} onUpdateCategories={() => queryClient.invalidateQueries({ queryKey: ['categories', user.id] })} onUpdateProfile={() => queryClient.invalidateQueries({ queryKey: ['profile', user.id] })} />} />
-            </Routes>
+            </PageRoutes>
           </motion.div>
         </AnimatePresence>
       </Layout>
