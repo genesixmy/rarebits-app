@@ -3,6 +3,17 @@
 Date: __________  
 Owner: __________
 
+## Phase 3D recovery rehearsal
+
+Local evidence uses PostgreSQL in memory with simulated authentication, Storage and PostgREST. All hosted checks below remain open. The development app can connect to the shared backend. Use a separate project and synthetic data for this rehearsal.
+
+1. Record the frontend commit, active Edge Function versions, settings and rollback sources privately. Confirm the project reference and a separate empty test account. Keep the original export outside public web folders and Git.
+2. Deploy matching versions of `export-full-backup`, `restore-full-backup-to-account` and `restore-media-from-backup` with their shared module to the isolated project. Verify the expected and blocked CORS origins, login requirements, grants and private receipt bucket. No new SQL migration is needed for Phase 3D. Review Phase 3C migration 89 separately.
+3. Download a full ZIP from the test source. Confirm a receipt, photo, paid invoice, return, goodwill entry and reminder history. Open the ZIP preview and inspect every warning. An older ZIP cannot supply media it never contained. A data-only export is insufficient.
+4. Sign in as the empty target. Open Data Safety, upload the ZIP and choose Disaster Restore. Leave replacement off. Choose **Semak dahulu**. Check the target, records, media, conflicts and source account. A dry run still sends the ZIP to Supabase and may record a restore event and a temporary lock. Verify no business rows or Storage objects changed.
+5. Confirm **Pulihkan sekarang** only in the isolated target. Verify stock, cash, refunds, receipt download, reminders, invoice links and target ownership. Reconcile the source and target amounts independently. Cross-account recovery assigns new invoice numbers. Check replay, concurrent rejection, failed media and lock release.
+6. Retain the original ZIP until verification completes. Database and Storage requests run separately. A later network or database failure may leave partial rows or uploaded files. Stop and inspect the restore report before retrying. Reverting frontend files or Edge Functions cannot undo writes. Keep replacement off on the shared project.
+
 ## Phase 3B — 27 December 2026
 
 The owner confirmed the live 0.1.1 catalog and Paperang checks. Physical printing and device details were not recorded. See the [release manifest](PRODUCTION_RELEASE_MANIFEST.md) for independent static checks. The following steps apply to the pending 0.1.2 ZIP.

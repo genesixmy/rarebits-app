@@ -1,5 +1,12 @@
 # RareBits changelog
 
+## Unreleased — Phase 3D
+
+- Include private Wallet receipts, reminders and completed or skipped occurrences, media asset rows and legacy refund records in backup exports. Keep backups private. A ZIP containing no media is valid when the full export explicitly reports zero files and no media errors.
+- Map the destination IDs before restoring related records. Restore invoices before linked stock and transactions before refund records. Preserve the ability to reverse a restored payment.
+- Review the target account, record count and planned uploads before confirming a disaster restore. Changing the replacement option invalidates the plan. A failed media upload now stops database replacement.
+- The new review step requires the matching server functions. See [local recovery checks](tests/database/README.md#phase-3d-recovery) and the [hosted checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal).
+
 ## Unreleased — Phase 3C
 
 - Reset page scroll on navigation and browser Back, including mobile navigation.

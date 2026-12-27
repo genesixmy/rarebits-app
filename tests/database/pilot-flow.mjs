@@ -40,6 +40,9 @@ async function prepare() {
   `);
 }
 
+const restoreRequests = [];
+const checksum = 'a'.repeat(64);
+
 async function respond(route) {
   const req = route.request();
   const { origin: requestOrigin, pathname } = new URL(req.url());
@@ -51,7 +54,20 @@ async function respond(route) {
       return route.fulfill({ status: 200, headers, contentType: 'image/png', body: image });
     }
     let json;
-    if (pathname === '/rest/v1/rpc/resolve_invoice_share_link') {
+    if (pathname === '/functions/v1/restore-full-backup-to-account') {
+      const request = new Request(req.url(), { method: 'POST', headers: req.headers(), body: req.postDataBuffer() });
+      const fields = await request.formData();
+      restoreRequests.push([fields.get('dry_run'), fields.get('force_wipe')]);
+      assert.equal(fields.get('restore_mode'), 'disaster');
+      assert.equal(fields.get('backup_checksum'), checksum);
+      json = {
+        ok: true, recovery_version: 2, new_user_id: user.id, source_backup_checksum: checksum,
+        dry_run: fields.get('dry_run') === 'true', force_wipe: fields.get('force_wipe') === 'true',
+        media: { failed_count: 0, skipped_existing_count: 0, would_upload_count: 0 },
+        data: { failed_count: 0, skipped_missing_parent_count: 0, skipped_locked_count: 0, would_insert_count: 1 },
+        reconciliation: { db: { unaccounted_rows_total: 0 }, media: { unaccounted_files_total: 0 } },
+      };
+    } else if (pathname === '/rest/v1/rpc/resolve_invoice_share_link') {
       json = await sql('SELECT * FROM resolve_invoice_share_link($1)', [req.postDataJSON().p_short_code]);
     } else if (pathname === '/storage/v1' + signPath && req.method() === 'POST') {
       json = { signedURL: signPath + '?token=local' };
@@ -142,6 +158,31 @@ try {
   await page.locator('input[type=date]').first().fill('2026-02-01');
   await page.getByText('Net', { exact: true }).locator('..').getByText('RM 0.00').waitFor();
   console.log('PASS wallet month boundary, backdated posting and CSV');
+
+  await page.goto(origin + '/settings');
+  await page.getByRole('tab', { name: 'Data Safety' }).click();
+  const backup = new JSZip();
+  backup.file('metadata.json', JSON.stringify({ checksum, media_included: true, media_count: 0,
+    exported_tables: { inventory: { source_table: 'items', row_count: 1 } } }));
+  backup.file('json/inventory.json', JSON.stringify([{ name: 'Test' }]));
+  backup.file('media_manifest.json', JSON.stringify({ files: [], warnings: [] }));
+  await page.locator('#restore-preview-upload').setInputFiles({
+    name: 'local-test.zip', mimeType: 'application/zip', buffer: await backup.generateAsync({ type: 'nodebuffer' }),
+  });
+  await button('Disaster Restore (Cross-Account)').click();
+  await button('Semak dahulu').click();
+  await button('Pulihkan sekarang').waitFor();
+  assert.deepEqual(restoreRequests, [['true', 'false']]);
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('checkbox').check();
+  await button('Semak dahulu').waitFor();
+  assert.equal(await button('Pulihkan sekarang').count(), 0);
+  await confirm.getByRole('checkbox').uncheck();
+  await button('Semak dahulu').click();
+  await button('Pulihkan sekarang').click();
+  await confirm.waitFor({ state: 'hidden' });
+  assert.deepEqual(restoreRequests, [['true', 'false'], ['true', 'false'], ['false', 'false']]);
+  console.log('PASS restore review, invalidated plan and separate confirmation against a simulated handler');
 
   await page.locator('header button[aria-haspopup=menu]').click();
   await page.getByText('Log Keluar', { exact: true }).click();

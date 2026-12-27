@@ -145,3 +145,14 @@ Run `npm test`, the two PostgreSQL scripts and both browser flows above. The bro
 - The multi-wallet test starts with RM110.25 in two Business wallets and RM800 in a Personal wallet. Payment brings Business to RM160.25. Reversal restores RM110.25. Personal stays unchanged.
 - Wallet reports use the filtered transaction ledger. The older SQL reporting functions group by record creation time and remain unchanged. The application no longer substitutes those results when a filter matches zero rows.
 - Migration `20261227000089_malaysia_invoice_dates.sql` sets the timezone for six functions and the default invoice date. It neither backfills historical dates nor changes the global timezone. Before deployment, compare the target function definitions, grants and existing settings against a private backup. Test on a separate project and deploy only the reviewed migration. Do not include pending Tournament migrations. If rollback is required, restore those specific settings and the prior column default from the backup. Review new postings separately.
+
+## Phase 3D recovery
+
+Use the same Phase 3A command and trusted schema-only file. The recovery suite imports the actual export and restore handlers, simulates Storage and Auth and runs against disposable PostgreSQL. Each scenario resets its synthetic tables. Never point the adapter at a persistent database.
+
+- A paid invoice survives preview, restore and replay. Its stock row points to the new invoice. Reversing the new payment leaves the source unchanged.
+- A partial return and goodwill refund link to the target's ledger entries. Stock ends at four and the wallet at RM120. A PDF receipt follows the new transaction ID. The completed occurrence points to the target reminder.
+- A full export without media completes without an upload. An out-of-account receipt blocks recovery. A funded single wallet is treated as non-empty.
+- A simulated receipt upload failure leaves the target's RM35 and business records intact even when replacement was requested. Two overlapping requests yield one success and one HTTP 409. Check that no active lock remains.
+
+The mobile browser flow uses an intercepted function response to test the two-step dialog. It validates that changing the replacement option discards approval and requires a new review. The first request sets `dry_run=true`. The data-changing request is sent only after a separate confirmation. A matching server responds with `recovery_version=2` on review. Follow the [hosted rehearsal](../../PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) before relying on the release.

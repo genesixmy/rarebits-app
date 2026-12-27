@@ -60,7 +60,7 @@ const MAX_ERRORS = 10;
 const MAX_SAMPLE_PATHS = 10;
 const MAX_MEDIA_FILES = 5000;
 const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
-const ALLOWED_MEDIA_BUCKETS = new Set(["item_images", "avatars"]);
+const ALLOWED_MEDIA_BUCKETS = new Set(["item_images", "avatars", "wallet_receipts"]);
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -72,6 +72,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   tif: "image/tiff",
   tiff: "image/tiff",
   avif: "image/avif",
+  pdf: "application/pdf",
   heic: "image/heic",
   heif: "image/heif",
 };

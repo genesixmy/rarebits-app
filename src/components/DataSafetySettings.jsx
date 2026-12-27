@@ -1,3 +1,4 @@
+import { businessDate } from '@/lib/businessDates';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Archive, Download, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -172,7 +173,7 @@ const DataSafetySettings = () => {
         throw new Error(error.message || 'Muat turun backup gagal.');
       }
 
-      const filename = `rarebits-backup-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.zip`;
+      const filename = `rarebits-backup-${businessDate().replace(/-/g, '')}.zip`;
 
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -203,7 +204,7 @@ const DataSafetySettings = () => {
 
       if (includeMedia && usedLegacyMethodFallback) {
         toast({
-          title: 'Gambar tidak disertakan',
+          title: 'Media tidak disertakan',
           description: 'Pelayan menghasilkan eksport data sahaja. Fail ini tidak sesuai untuk pemulihan penuh.',
           variant: 'destructive',
         });
@@ -260,11 +261,11 @@ const DataSafetySettings = () => {
             />
             <div className="space-y-1">
               <label htmlFor="include-media-backup" className="text-sm font-medium text-foreground">
-                Sertakan gambar dalam backup (Storage)
+                Sertakan gambar dan resit Wallet
               </label>
               <p className="text-xs text-muted-foreground">
                 {includeMedia
-                  ? 'Backup penuh menyertakan gambar dan fail senarai media untuk pemulihan akaun.'
+                  ? 'Semak ZIP selepas muat turun. Pastikan senarai media lengkap dan tiada amaran resit yang hilang.'
                   : 'Eksport data sahaja. Fail ini tidak boleh digunakan untuk pemulihan penuh akaun.'}
               </p>
             </div>

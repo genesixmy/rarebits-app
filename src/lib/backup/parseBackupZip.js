@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { validBackupMetadata } from '../../../supabase/functions/_shared/backup.js';
+import { validBackupMetadata, mediaCoverageIssue } from '../../../supabase/functions/_shared/backup.js';
 
 const ZIP_EXTENSION_REGEX = /\.zip$/i;
 const CHECKSUM_FORMAT_REGEX = /^[a-f0-9]{16,128}$/i;
@@ -176,6 +176,7 @@ export async function parseBackupZip(file) {
     throw new BackupZipParseError('Maklumat jadual atau checksum backup tidak sah.', 'INVALID_METADATA');
   }
   const exportedTables = normalizeExportedTables(metadata.exported_tables);
+  let transactions = [];
   for (const table of exportedTables) {
     const name = 'json/' + table.key.toLowerCase() + '.json';
     const json = entries.find(entry => !entry.dir && entry.name.toLowerCase() === name);
@@ -183,6 +184,7 @@ export async function parseBackupZip(file) {
     try {
       const rows = JSON.parse(await json.async('string'));
       if (!Array.isArray(rows) || rows.length !== table.row_count) throw new Error();
+      if (table.key === 'wallet_transactions') transactions = rows;
     } catch {
       throw new BackupZipParseError('Data backup tidak sepadan dengan metadata untuk ' + table.key + '.', 'INVALID_TABLE');
     }
@@ -211,7 +213,10 @@ export async function parseBackupZip(file) {
   const mediaMissingOrFailed = normalizeMediaFailureList(mediaManifestWarnings);
   const mediaManifestExists = Boolean(mediaManifestFile);
   const mediaPaths = new Set(zipMediaFileNames.map(name => name.split('/').slice(2).join('/')));
-  const validMedia = mediaManifestFiles.length > 0 && mediaManifestFiles.length === mediaManifest?.files?.length
+  if (mediaManifestExists && !mediaManifestParseError) {
+    mediaManifestParseError = mediaCoverageIssue(metadata, mediaManifestFiles, transactions, mediaManifestWarnings);
+  }
+  const validMedia = mediaManifestFiles.length === mediaManifest?.files?.length
     && mediaManifestFiles.every(file => file.bucket && file.key && mediaPaths.has(file.bucket + '/' + file.key));
   if (mediaManifestExists && !validMedia && !mediaManifestParseError) {
     mediaManifestParseError = 'Fail media tiada atau tidak sepadan dengan manifest.';

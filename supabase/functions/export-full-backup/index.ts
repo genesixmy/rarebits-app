@@ -138,12 +138,14 @@ const TABLE_SPECS: Array<{
 }> = [
   { exportKey: "invoices", candidates: ["invoices"], filterType: "user_id" },
   { exportKey: "invoice_items", candidates: ["invoice_items"], filterType: "in", relationExportKey: "invoices", inColumn: "invoice_id" },
+  { exportKey: "legacy_refunds", candidates: ["refunds"], filterType: "in", relationExportKey: "invoices", inColumn: "invoice_id" },
   { exportKey: "invoice_adjustments", candidates: ["invoice_adjustments", "invoice_refunds"], filterType: "in", relationExportKey: "invoices", inColumn: "invoice_id" },
   { exportKey: "invoice_item_returns", candidates: ["invoice_item_returns"], filterType: "in", relationExportKey: "invoice_items", inColumn: "invoice_item_id" },
   { exportKey: "shipments", candidates: ["shipments"], filterType: "user_id" },
   { exportKey: "shipment_invoices", candidates: ["shipment_invoices"], filterType: "in", relationExportKey: "invoices", inColumn: "invoice_id" },
   { exportKey: "inventory", candidates: ["inventory", "items"], filterType: "user_id" },
   { exportKey: "item_media", candidates: ["item_media"], filterType: "in", relationExportKey: "inventory", inColumn: "item_id" },
+  { exportKey: "media_assets", candidates: ["media_assets"], filterType: "user_id" },
   { exportKey: "media_library", candidates: ["media_library"], filterType: "user_id" },
   { exportKey: "inventory_reservations", candidates: ["inventory_reservations"], filterType: "in", relationExportKey: "inventory", inColumn: "item_id" },
   { exportKey: "wallet_transactions", candidates: ["wallet_transactions", "transactions"], filterType: "user_id" },
@@ -158,6 +160,8 @@ const TABLE_SPECS: Array<{
   { exportKey: "catalogs", candidates: ["catalogs"], filterType: "user_id" },
   { exportKey: "catalog_cover_media", candidates: ["catalog_cover_media"], filterType: "user_id" },
   { exportKey: "profiles", candidates: ["profiles"], filterType: "user_id" },
+  { exportKey: "reminders", candidates: ["reminders"], filterType: "user_id" },
+  { exportKey: "reminder_occurrences", candidates: ["reminder_occurrences"], filterType: "user_id" },
   { exportKey: "categories", candidates: ["categories"], filterType: "user_id" },
 ];
 
@@ -1021,6 +1025,11 @@ const collectMediaReferences = (
     addReference(row.storage_path, "items", "item_media.storage_path", ITEM_IMAGE_BUCKET);
   });
 
+  (tables.media_assets?.rows || []).forEach((row) => {
+    addReference(row.storage_path, "assets", "media_assets.storage_path", ITEM_IMAGE_BUCKET);
+    addReference(row.public_url, "assets", "media_assets.public_url", ITEM_IMAGE_BUCKET);
+  });
+
   (tables.media_library?.rows || []).forEach((row) => {
     addReference(row.storage_path, "library", "media_library.storage_path", ITEM_IMAGE_BUCKET);
     addReference(row.url, "library", "media_library.url", ITEM_IMAGE_BUCKET);
@@ -1037,6 +1046,15 @@ const collectMediaReferences = (
   (tables.catalog_cover_media?.rows || []).forEach((row) => {
     addReference(row.file_path, "catalog", "catalog_cover_media.file_path", ITEM_IMAGE_BUCKET);
     addReference(row.public_url, "catalog", "catalog_cover_media.public_url", ITEM_IMAGE_BUCKET);
+  });
+
+  (tables.wallet_transactions?.rows || []).forEach((row) => {
+    if (typeof row.receipt_path !== "string" || !row.receipt_path) return;
+    // Receipt paths are private object keys, never public storage URLs.
+    const key = row.receipt_path;
+    references.set("wallet_receipts/" + key, {
+      bucket: "wallet_receipts", key, category: "receipts", source: "wallet_transactions.receipt_path",
+    });
   });
 
   (tables.profiles?.rows || []).forEach((row) => {

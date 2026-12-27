@@ -1,4 +1,4 @@
-import { ownsBackupMedia, validBackupMetadata } from "../_shared/backup.js";
+import { ownsBackupMedia, validBackupMetadata, mediaCoverageIssue } from "../_shared/backup.js";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import JSZip from "npm:jszip@3.10.1";
 
@@ -107,7 +107,7 @@ const MAX_DB_BATCH = 200;
 const RESTORE_LOCK_TTL_SECONDS = 20 * 60;
 const IDEMPOTENCY_KEY_MAX_LENGTH = 128;
 const IDEMPOTENCY_REPLAY_WINDOW_SECONDS = 15 * 60;
-const ALLOWED_MEDIA_BUCKETS = new Set(["item_images", "avatars"]);
+const ALLOWED_MEDIA_BUCKETS = new Set(["item_images", "avatars", "wallet_receipts"]);
 const TRUE_VALUES = new Set(["1", "true", "yes", "y", "on"]);
 const FALSE_VALUES = new Set(["0", "false", "no", "n", "off"]);
 const LOCKED_INVOICE_STATUSES = new Set(["paid", "partially_returned", "returned"]);
@@ -122,26 +122,32 @@ const RESTORE_TABLE_SPECS: RestoreTableSpec[] = [
   { exportKey: "customers", candidates: ["clients", "customers"], onConflict: "user_id,email" },
   { exportKey: "client_phones", candidates: ["client_phones"] },
   { exportKey: "client_addresses", candidates: ["client_addresses"] },
+  { exportKey: "reminders", candidates: ["reminders"] },
+  { exportKey: "reminder_occurrences", candidates: ["reminder_occurrences"] },
   { exportKey: "categories", candidates: ["categories"] },
-  { exportKey: "inventory", candidates: ["inventory", "items"] },
-  { exportKey: "item_media", candidates: ["item_media"] },
+  { exportKey: "media_assets", candidates: ["media_assets"] },
   { exportKey: "media_library", candidates: ["media_library"] },
   { exportKey: "platform_fee_rules", candidates: ["platform_fee_rules"] },
   { exportKey: "sales_channels", candidates: ["sales_channels"] },
   { exportKey: "shipments", candidates: ["shipments"] },
   { exportKey: "invoices", candidates: ["invoices"] },
   { exportKey: "shipment_invoices", candidates: ["shipment_invoices"] },
+  { exportKey: "inventory", candidates: ["inventory", "items"] },
+  { exportKey: "item_media", candidates: ["item_media"] },
   { exportKey: "invoice_items", candidates: ["invoice_items"] },
+  { exportKey: "wallet_transactions", candidates: ["wallet_transactions", "transactions"] },
+  { exportKey: "legacy_refunds", candidates: ["refunds"] },
   { exportKey: "invoice_adjustments", candidates: ["invoice_adjustments", "invoice_refunds"] },
   { exportKey: "invoice_item_returns", candidates: ["invoice_item_returns"] },
   { exportKey: "platform_fees", candidates: ["platform_fees", "invoice_fees"] },
-  { exportKey: "wallet_transactions", candidates: ["wallet_transactions", "transactions"] },
   { exportKey: "inventory_reservations", candidates: ["inventory_reservations"] },
   { exportKey: "catalogs", candidates: ["catalogs"] },
   { exportKey: "catalog_cover_media", candidates: ["catalog_cover_media"] },
 ];
 
 const DISASTER_ID_REMAP_TABLES = new Set([
+  "reminders",
+  "reminder_occurrences",
   "wallets",
   "customers",
   "client_phones",
@@ -149,6 +155,7 @@ const DISASTER_ID_REMAP_TABLES = new Set([
   "categories",
   "inventory",
   "item_media",
+  "media_assets",
   "media_library",
   "platform_fee_rules",
   "sales_channels",
@@ -156,6 +163,7 @@ const DISASTER_ID_REMAP_TABLES = new Set([
   "invoices",
   "shipment_invoices",
   "invoice_items",
+  "legacy_refunds",
   "invoice_adjustments",
   "invoice_item_returns",
   "platform_fees",
@@ -176,6 +184,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   tif: "image/tiff",
   tiff: "image/tiff",
   avif: "image/avif",
+  pdf: "application/pdf",
   heic: "image/heic",
   heif: "image/heif",
 };
@@ -1033,8 +1042,8 @@ const validateAndNormalizeMediaManifest = (mediaManifest: unknown): NormalizedMe
   }
 
   const mediaFiles = normalizeMediaFiles(filesRaw);
-  if (mediaFiles.length === 0) {
-    throw new RestoreValidationError("media_manifest.json tidak mengandungi sebarang fail media.");
+  if (mediaFiles.length !== filesRaw.length) {
+    throw new RestoreValidationError("Senarai fail media tidak sah.");
   }
 
   if (mediaFiles.length > MAX_MEDIA_FILES) {
@@ -1298,7 +1307,8 @@ const findRecentIdempotentRestoreEvent = async (
   const event = rows[0] as Record<string, unknown>;
   const summary = event.summary;
   const totalFailed = getSummaryCount(summary, "data_failed_count") + getSummaryCount(summary, "media_failed_count");
-  if (totalFailed > 0) return null;
+  if (totalFailed > 0 || getSummaryCount(summary, "data_skipped_missing_parent_count") > 0
+    || getSummaryCount(summary, "data_skipped_locked_count") > 0) return null;
 
   return event;
 };
@@ -1372,7 +1382,7 @@ const remapRowForRestore = (
       let remapped = remapMediaInString(value, mediaMappings);
       if (keyName === "user_id") remapped = newUserId;
       else if (keyName === "id" && exportKey === "profiles") remapped = newUserId;
-      else if ((keyName === "created_by" || keyName === "updated_by") && oldUserId && value === oldUserId) remapped = newUserId;
+      else if ((keyName === "created_by" || keyName === "updated_by" || keyName === "issued_by") && oldUserId && value === oldUserId) remapped = newUserId;
       if (isUuid(remapped) && idMappings.has(remapped)) remapped = idMappings.get(remapped) || remapped;
       return remapped;
     }
@@ -1958,6 +1968,7 @@ const logRestoreEvent = async (
 };
 
 const restoreMedia = async (params: {
+  idMappings: Map<string, string>;
   serviceSupabase: SupabaseClient;
   zip: JSZip;
   mediaFiles: NormalizedMediaFile[];
@@ -2016,9 +2027,15 @@ const restoreMedia = async (params: {
       continue;
     }
 
-    const targetKey = restoreMode === "disaster"
+    let targetKey = restoreMode === "disaster"
       ? rewriteStorageKeyForDisaster(sourceKey, oldUserId, newUserId)
       : sourceKey;
+
+    if (bucket === "wallet_receipts" && restoreMode === "disaster") {
+      const parts = targetKey.split("/");
+      if (parts.length >= 3) parts[1] = params.idMappings.get(parts[1]) ?? parts[1];
+      targetKey = parts.join("/");
+    }
 
     if (!ownsBackupMedia(bucket, targetKey, newUserId)) {
       failedCount += 1;
@@ -2149,6 +2166,7 @@ const restoreMedia = async (params: {
 };
 
 const restoreDataTables = async (params: {
+  idMappings: Map<string, string>;
   serviceSupabase: SupabaseClient;
   backupTables: Record<string, JsonObject[]>;
   metadata: JsonObject;
@@ -2181,7 +2199,7 @@ const restoreDataTables = async (params: {
 
   const issues: RestoreIssue[] = [];
   const tableSummaries: JsonObject[] = [];
-  const globalIdMappings = new Map<string, string>();
+  const globalIdMappings = params.idMappings;
   const invoiceNumberSeed = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(2, 14) || `${Date.now()}`;
   let invoiceNumberCounter = 1;
   const salesChannelIds = new Set<string>();
@@ -2442,8 +2460,6 @@ const restoreDataTables = async (params: {
       continue;
     }
 
-    registerDisasterIdMappings(spec.exportKey, rawRows, globalIdMappings);
-
     // A restore may update the owner's public profile, never account control flags.
     const sourceRows = spec.exportKey === "profiles"
       ? rawRows.map(({ username, avatar_url, whatsapp_number }) => ({
@@ -2458,6 +2474,13 @@ const restoreDataTables = async (params: {
       mediaMappings,
       globalIdMappings,
     ));
+
+    // Older ZIPs did not contain the optional media asset and legacy refund tables.
+    // Never retain an ID pointing back into a source account.
+    for (const row of remappedRows) {
+      if (spec.exportKey === "inventory" && row.image_asset_id && !backupTables.media_assets?.length) row.image_asset_id = null;
+      if (spec.exportKey === "invoice_adjustments" && row.legacy_refund_id && !backupTables.legacy_refunds?.length) row.legacy_refund_id = null;
+    }
 
     // Hard tenant ownership guard: any row carrying user_id must belong to
     // the target account in disaster restore.
@@ -2921,7 +2944,7 @@ const restoreDataTables = async (params: {
       rowsToWrite = filteredRows;
     }
 
-    if (["shipment_invoices", "invoice_items", "invoice_adjustments", "platform_fees", "invoice_item_returns"].includes(spec.exportKey)) {
+    if (["shipment_invoices", "invoice_items", "legacy_refunds", "invoice_adjustments", "platform_fees", "invoice_item_returns"].includes(spec.exportKey)) {
       const filteredRows: JsonObject[] = [];
 
       rowsToWrite.forEach((row) => {
@@ -2983,6 +3006,17 @@ const restoreDataTables = async (params: {
     }
 
     if (dryRun) {
+      // Dry runs must see parent rows planned in earlier tables.
+      for (const row of rowsToWrite) {
+        const id = toString(row.id);
+        if (!id) continue;
+        if (spec.exportKey === "invoices") invoiceIdsForUser.add(id);
+        if (spec.exportKey === "invoice_items") invoiceItemIdsForUser.add(id);
+        if (spec.exportKey === "shipments") shipmentIdsForUser.add(id);
+      }
+      skippedExistingCount += preSkippedExistingForTable;
+      skippedMissingParentCount += preSkippedMissingParentForTable;
+      skippedLockedCount += preSkippedLockedForTable;
       wouldInsertCount += rowsToWrite.length;
       if (spec.exportKey === "customers") {
         rowsToWrite.forEach((row) => {
@@ -3406,11 +3440,13 @@ Deno.serve(async (req) => {
         return jsonResponse({ error: "media_manifest.json tidak dijumpai. Backup ini tiada media restore plan." }, 400);
       }
 
+      let manifestWarnings: unknown[] = [];
       let mediaFiles: NormalizedMediaFile[] = [];
       try {
         trackPhase("manifest_validate");
         const mediaManifest = JSON.parse(await mediaManifestEntry.async("string"));
         mediaFiles = validateAndNormalizeMediaManifest(mediaManifest);
+        if (Array.isArray(mediaManifest.warnings)) manifestWarnings = mediaManifest.warnings;
       } catch (error) {
         if (error instanceof RestoreValidationError) {
           return jsonResponse({ error: error.message }, error.status);
@@ -3449,9 +3485,33 @@ Deno.serve(async (req) => {
         throw error;
       }
 
+      const coverageError = mediaCoverageIssue(metadata, mediaFiles, backupTables.wallet_transactions || [], manifestWarnings);
+      if (coverageError) return jsonResponse({ error: coverageError }, 400);
       const oldUserId = inferOldUserId(backupTables, mediaFiles);
+      if (!oldUserId || mediaFiles.some(file => !ownsBackupMedia(file.bucket, file.key, oldUserId))) {
+        return jsonResponse({ error: "Pemilik media backup tidak sepadan." }, 400);
+      }
       if (restoreMode === "disaster" && !totalBackupRows) {
         return jsonResponse({ error: "Backup tidak mengandungi data yang boleh dipulihkan." }, 400);
+      }
+      if (restoreMode === "disaster") {
+        // Do not carry foreign keys from the source into another account.
+        const links = [
+          ["inventory", "invoice_id", "invoices"],
+          ["invoice_items", "invoice_id", "invoices"],
+          ["invoice_items", "item_id", "inventory"],
+          ["invoice_adjustments", "wallet_transaction_id", "wallet_transactions"],
+          ["invoice_item_returns", "invoice_item_id", "invoice_items"],
+          ["wallet_transactions", "wallet_id", "wallets"],
+          ["wallet_transactions", "invoice_id", "invoices"],
+          ["reminder_occurrences", "reminder_id", "reminders"],
+        ];
+        for (const [child, field, parent] of links) {
+          const ids = new Set((backupTables[parent] || []).map(row => row.id));
+          if ((backupTables[child] || []).some(row => row[field] != null && !ids.has(row[field]))) {
+            return jsonResponse({ error: "Rujukan backup tidak lengkap untuk " + child + "." + field }, 400);
+          }
+        }
       }
       trackPhase("idempotency_replay_check");
       const replayEvent = await findRecentIdempotentRestoreEvent(
@@ -3467,7 +3527,7 @@ Deno.serve(async (req) => {
           forceWipe: payload.forceWipe,
         },
       );
-      if (replayEvent) {
+      if (replayEvent && !payload.dryRun) {
         trackPhase("response_build");
         const requestFinishedAtIso = new Date().toISOString();
         const durationTotalMs = Math.max(0, Date.now() - requestStartedAtMs);
@@ -3552,7 +3612,22 @@ Deno.serve(async (req) => {
       const itemsCount = await countRowsByUser(serviceSupabase, itemsTable, userId);
       const invoicesCount = await countRowsByUser(serviceSupabase, invoicesTable, userId);
       const walletsCount = await countRowsByUser(serviceSupabase, walletsTable, userId);
-      const isAccountEmptyForDisaster = itemsCount === 0 && invoicesCount === 0 && walletsCount <= 1;
+      let hasOtherRecords = false;
+      if (restoreMode === "disaster") {
+        if (walletsCount === 1 && walletsTable) {
+          const { data, error } = await serviceSupabase.from(walletsTable).select("balance").eq("user_id", userId);
+          if (error || data?.length !== 1) return jsonResponse({ error: "Gagal menyemak baki Wallet." }, 409);
+          hasOtherRecords = Number(data[0].balance) !== 0;
+        }
+        for (const candidates of [["transactions", "wallet_transactions"], ["clients", "customers"], ["reminders"], ["catalogs"], ["shipments"]]) {
+          const table = await findFirstExistingTable(serviceSupabase, candidates, tableExistsCache);
+          if (await countRowsByUser(serviceSupabase, table, userId)) {
+            hasOtherRecords = true;
+            break;
+          }
+        }
+      }
+      const isAccountEmptyForDisaster = !hasOtherRecords && itemsCount === 0 && invoicesCount === 0 && walletsCount <= 1;
 
       if (restoreMode === "disaster" && !isAccountEmptyForDisaster && !payload.forceWipe) {
         return jsonResponse({
@@ -3577,19 +3652,43 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: "Backup teras tidak lengkap. Data akaun dikekalkan." }, 400);
         }
       }
-      if (restoreMode === "disaster" && payload.forceWipe && !payload.dryRun) {
+      // Allocate all IDs before resolving forward references, including receipt paths,
+      // refund postings, transfer pairs and the original payment of a reversal.
+      const idMappings = new Map<string, string>();
+      if (restoreMode === "disaster") {
+        for (const [key, rows] of Object.entries(backupTables)) {
+          registerDisasterIdMappings(key, rows, idMappings);
+        }
+        for (const row of backupTables.wallet_transactions || []) {
+          const transfer = toString(row.transfer_id);
+          if (isUuid(transfer) && !idMappings.has(transfer)) idMappings.set(transfer, crypto.randomUUID());
+        }
+      }
+      if (restoreMode === "disaster" && payload.forceWipe &&
+          (Array.isArray(metadata.media_warnings) && metadata.media_warnings.length || manifestWarnings.length)) {
+        return jsonResponse({ error: "Backup mempunyai amaran media. Data akaun dikekalkan." }, 400);
+      }
+      if (restoreMode === "disaster" && !payload.dryRun) {
         const preflight = await restoreMedia({
+          idMappings,
           serviceSupabase, zip, mediaFiles, restoreMode, oldUserId, newUserId: userId, supabaseUrl, dryRun: true,
         });
         if (preflight.failedCount > 0) {
           return jsonResponse({ error: "Semakan media gagal. Data akaun dikekalkan." }, 400);
         }
-        trackPhase("force_wipe");
-        await wipeExistingBusinessData(serviceSupabase, userId, tableExistsCache);
+        const plan = await restoreDataTables({
+          serviceSupabase, backupTables, metadata, oldUserId, newUserId: userId,
+          mediaMappings: preflight.mediaMappings, idMappings: new Map(idMappings),
+          tableExistsCache, dryRun: true,
+        });
+        if (plan.failedCount || plan.skippedMissingParentCount || plan.skippedLockedCount) {
+          return jsonResponse({ error: "Semakan hubungan rekod gagal. Data akaun dikekalkan.", issues: plan.issues }, 400);
+        }
       }
 
       trackPhase("media_restore");
       const mediaResult = await restoreMedia({
+        idMappings,
         serviceSupabase,
         zip,
         mediaFiles,
@@ -3599,6 +3698,16 @@ Deno.serve(async (req) => {
         supabaseUrl,
         dryRun: payload.dryRun,
       });
+
+      if (restoreMode === "disaster" && !payload.dryRun) {
+        if (mediaResult.failedCount > 0) {
+          return jsonResponse({ error: "Muat naik media gagal. Rekod perniagaan dikekalkan." }, 400);
+        }
+        if (payload.forceWipe) {
+          trackPhase("force_wipe");
+          await wipeExistingBusinessData(serviceSupabase, userId, tableExistsCache);
+        }
+      }
 
       let dataRestoreResult = {
         insertedCount: 0,
@@ -3616,6 +3725,7 @@ Deno.serve(async (req) => {
       if (restoreMode === "disaster") {
         trackPhase("data_restore");
         dataRestoreResult = await restoreDataTables({
+          idMappings,
           serviceSupabase,
           backupTables,
           metadata,
@@ -3654,7 +3764,7 @@ Deno.serve(async (req) => {
         backupTables,
         tableSummaries: dataRestoreResult.tableSummaries,
         mediaSourceCount: mediaFiles.length,
-        mediaUploadedCount: mediaResult.uploadedCount,
+        mediaUploadedCount: payload.dryRun ? mediaResult.wouldUploadCount : mediaResult.uploadedCount,
         mediaSkippedExistingCount: mediaResult.skippedExistingCount,
         mediaFailedCount: mediaResult.failedCount,
       });
@@ -3719,6 +3829,7 @@ Deno.serve(async (req) => {
         ok: true,
         restore_mode: restoreMode,
         dry_run: payload.dryRun,
+        recovery_version: 2,
         force_wipe: payload.forceWipe,
         source_backup_checksum: checksum,
         old_user_id: oldUserId,

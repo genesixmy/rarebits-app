@@ -1,14 +1,31 @@
 // Run separately with a trusted schema-only dump as described in README.md.
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
-import { test, after } from 'node:test';
+import { test, after, before, beforeEach, afterEach } from 'node:test';
 import { db, initializeDatabase, owner, other } from './fixture.mjs';
 import { from, rpc } from './backup-postgres.mjs';
 import { parseBackupZip } from '../../src/lib/backup/parseBackupZip.js';
 
 const url = 'https://backup.invalid';
 const image = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+const pdf = new TextEncoder().encode('%PDF-1.4\n%%EOF');
+const uploaded = new Map();
 let uploads = 0;
+let failReceipt = false;
+let pauseStorage;
+before(initializeDatabase);
+beforeEach(async () => {
+  await db.exec(`SET ROLE authenticated; SET request.jwt.claim.sub = '${owner}';`);
+  activeUser = owner;
+  uploads = 0;
+  uploaded.clear();
+  failReceipt = false;
+});
+// The handlers probe optional tables. Each call needs its own transaction, like PostgREST.
+afterEach(async () => db.exec(`
+  RESET ROLE;
+  TRUNCATE items, invoices, wallets, clients, reminders, restore_events, business_snapshots CASCADE;
+`));
 let handler, activeUser = owner;
 globalThis.Deno = {
   env: { get: name => ({ SUPABASE_URL: url, SUPABASE_ANON_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'stub' })[name] },
@@ -19,12 +36,34 @@ globalThis.testBackupClient = {
   from, rpc,
   storage: { from: bucket => ({
     download: async key => {
+      if (bucket === 'wallet_receipts') {
+        assert(key.startsWith(owner + '/') && key.endsWith('/receipt.pdf'));
+        return { data: new Blob([pdf]) };
+      }
       assert.equal(bucket, 'avatars');
       assert.equal(key, owner + '-photo.png');
       return { data: new Blob([image]) };
     },
-    list: async () => ({ data: [] }),
-    upload: async (key, bytes) => {
+    list: async () => {
+      if (pauseStorage) {
+        const pause = pauseStorage;
+        pauseStorage = null;
+        pause.started.resolve();
+        await pause.resume.promise;
+      }
+      return { data: [] };
+    },
+    upload: async (key, bytes, options) => {
+      assert.equal(options.upsert, false);
+      if (bucket === 'wallet_receipts' && failReceipt) return { error: { message: 'Storage unavailable' } };
+      uploaded.set(bucket + '/' + key, bytes);
+      if (bucket === 'wallet_receipts') {
+        assert.equal(options.contentType, 'application/pdf');
+        assert(key.startsWith(other + '/'));
+        assert.deepEqual([...bytes], [...pdf]);
+        uploads++;
+        return { data: { path: key } };
+      }
       assert.equal(key, other + '-photo.png');
       assert.deepEqual([...bytes], [...image]);
       uploads++;
@@ -52,14 +91,21 @@ const exportBackup = handler;
 await import('../../supabase/functions/restore-full-backup-to-account/index.ts');
 const restore = handler;
 
-async function runRestore(file, dryRun) {
+async function requestRestore(file, dryRun, wipe = false) {
   const body = new FormData();
   body.set('file', file);
   body.set('restore_mode', 'disaster');
   body.set('dry_run', String(dryRun));
-  const response = await restore(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test' }, body }));
+  body.set('force_wipe', String(wipe));
+  return restore(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test' }, body }));
+}
+
+async function runRestore(file, dryRun, status = 200, wipe = false) {
+  const response = await requestRestore(file, dryRun, wipe);
   const result = await response.json();
-  assert.equal(response.status, 200, JSON.stringify(result).slice(0, 800));
+  assert.equal(response.status, status, JSON.stringify(result).slice(0, 800));
+  assert.equal((await db.query('SELECT * FROM restore_locks')).rows.length, 0);
+  if (status !== 200) return result;
   assert.equal(result.ok, true);
   return result;
 }
@@ -78,8 +124,7 @@ async function totals(user) {
   return rows[0];
 }
 
-test('export paid inventory, restore to an empty account and replay without duplicating ledger entries', async () => {
-  await initializeDatabase();
+async function seedPaid() {
   const item = '30000000-0000-4000-8000-000000000001';
   const invoice = '40000000-0000-4000-8000-000000000001';
   await db.exec(`
@@ -95,27 +140,43 @@ test('export paid inventory, restore to an empty account and replay without dupl
     UPDATE invoices SET status='finalized' WHERE id='${invoice}';
     SELECT * FROM mark_invoice_as_paid('${invoice}', auth.uid());
   `);
-  const expected = { items: 1, stock: 3, balance: 150, invoices: 1, total: 50, postings: 1, linked: 1 };
-  assert.deepEqual(await totals(owner), expected);
+}
+
+async function archive() {
   const response = await exportBackup(new Request(url, {
     method: 'POST', headers: { Authorization: 'Bearer local-test', 'Content-Type': 'application/json' },
     body: JSON.stringify({ includeMedia: true }),
   }));
   if (!response.ok) assert.fail((await response.text()).slice(0, 500));
-  const file = new File([await response.arrayBuffer()], 'backup.zip');
+  return new File([await response.arrayBuffer()], 'backup.zip');
+}
+
+async function switchToTarget() {
+  activeUser = other;
+  await db.exec(`RESET ROLE; SET request.jwt.claim.sub = '${other}';`);
+}
+
+test('export paid inventory, restore to an empty account and replay without duplicating ledger entries', async () => {
+  await seedPaid();
+  const expected = { items: 1, stock: 3, balance: 150, invoices: 1, total: 50, postings: 1, linked: 1 };
+  assert.deepEqual(await totals(owner), expected);
+  const file = await archive();
   const preview = await parseBackupZip(file);
   assert.equal(preview.metadata.exported_tables.inventory.row_count, 1);
 
-  // Only the restore handler runs with elevated database permissions in this
-  // disposable instance, simulating its server-side service client.
-  activeUser = other;
-  await db.exec(`RESET ROLE; SET request.jwt.claim.sub = '${other}';`);
+  await switchToTarget();
   const empty = await totals(other);
   assert.equal(empty.items, 0);
-  assert.equal((await runRestore(file, true)).dry_run, true);
+  const plan = await runRestore(file, true);
+  assert.equal(plan.dry_run, true);
+  assert.equal(plan.data.skipped_missing_parent_count, 0);
+  assert.equal(plan.data.table_summaries.find(row => row.export_key === 'invoice_items').would_insert, 1);
+  assert.equal(plan.reconciliation.media.unaccounted_files_total, 0);
+  assert.equal(uploads, 0);
   assert.deepEqual(await totals(other), empty);
   const result = await runRestore(file, false);
   assert.equal(result.new_user_id, other);
+  assert.equal(result.data.failed_count, 0, JSON.stringify(result.data.errors));
   assert.deepEqual(await totals(other), expected);
   assert.equal((await runRestore(file, false)).replayed, true);
   assert.deepEqual(await totals(other), expected);
@@ -123,6 +184,7 @@ test('export paid inventory, restore to an empty account and replay without dupl
   const links = await db.query(`
     SELECT i.id FROM invoices i
     JOIN clients c ON i.client_id=c.id AND c.user_id=i.user_id
+    JOIN items it ON it.invoice_id=i.id AND it.user_id=i.user_id
     JOIN transactions t ON t.invoice_id=i.id AND t.user_id=i.user_id
     JOIN wallets w ON t.wallet_id=w.id AND w.user_id=t.user_id
     WHERE i.user_id=$1 AND i.status='paid'
@@ -136,4 +198,126 @@ test('export paid inventory, restore to an empty account and replay without dupl
   assert.equal(reversed.balance, 100);
   await db.exec('RESET ROLE');
   assert.deepEqual(await totals(owner), expected);
+});
+
+test('recover a return, goodwill, reminder occurrence and private receipt into the target only', async () => {
+  await seedPaid();
+  await db.exec(`
+    SELECT * FROM process_invoice_return((SELECT id FROM invoices), auth.uid(),
+      (SELECT id FROM invoice_items), 1, 25, 'Test', 'Test');
+    SELECT * FROM process_refund((SELECT id FROM invoices), auth.uid(), 5, 'Test', 'Test', 'goodwill');
+    UPDATE transactions SET receipt_path=auth.uid()::text || '/' || id::text || '/receipt.pdf',
+      receipt_name='receipt.pdf', receipt_mime='application/pdf' WHERE type='sale';
+    INSERT INTO reminders (user_id,title,start_date,due_date,recurrence)
+      VALUES (auth.uid(),'Check wallet',current_date,current_date,'daily');
+    INSERT INTO reminder_occurrences(user_id, reminder_id, occurrence_date)
+      SELECT auth.uid(),id,current_date FROM reminders;
+  `);
+  const file = await archive();
+  const preview = await parseBackupZip(file);
+  assert.equal(preview.media.files_count, 2);
+  assert.equal(preview.media.manifest_parse_error, null);
+  const initial = await totals(owner);
+  assert.equal(initial.balance, 120);
+  assert.equal(initial.stock, 4);
+  await switchToTarget();
+  const plan = await runRestore(file, true);
+  assert.equal(plan.data.failed_count + plan.data.skipped_missing_parent_count, 0, JSON.stringify(plan.data.errors));
+  assert.equal(plan.media.would_upload_count, 2);
+  assert.equal(uploads, 0);
+  const actual = await runRestore(file, false);
+  assert.equal(actual.data.failed_count + actual.data.skipped_missing_parent_count, 0, JSON.stringify(actual.data.errors));
+  assert.equal(actual.media.failed_count, 0, JSON.stringify(actual.media.errors));
+  assert.deepEqual(await totals(other), initial);
+  const { rows } = await db.query(`SELECT f.type, t.user_id AS posting_owner,
+    l.issued_by AS refund_owner, r.user_id AS return_owner FROM invoice_refunds f
+    JOIN transactions t ON t.id=f.wallet_transaction_id
+    LEFT JOIN refunds l ON l.id=f.legacy_refund_id
+    LEFT JOIN invoice_item_returns r ON r.id=f.legacy_return_id
+    WHERE f.user_id=$1 ORDER BY f.type`, [other]);
+  assert.equal(rows.length, 2);
+  assert(rows.every(row => row.posting_owner === other));
+  assert.equal(rows[0].refund_owner, other);
+  assert.equal(rows[1].return_owner, other);
+  const receipt = (await db.query("SELECT id,receipt_path FROM transactions WHERE user_id=$1 AND type='sale'", [other])).rows[0];
+  assert.equal(receipt.receipt_path, other + '/' + receipt.id + '/receipt.pdf');
+  assert(uploaded.has('wallet_receipts/' + receipt.receipt_path));
+  const reminders = await db.query(`SELECT r.title FROM reminders r JOIN reminder_occurrences o
+    ON r.id=o.reminder_id AND o.user_id=r.user_id WHERE r.user_id=$1 AND o.status='completed'`, [other]);
+  assert.deepEqual(reminders.rows, [{ title: 'Check wallet' }]);
+  assert.deepEqual(await totals(owner), initial);
+});
+
+test('a full export with no media restores records without an upload', async () => {
+  await seedPaid();
+  await db.exec('UPDATE profiles SET avatar_url=NULL WHERE id=auth.uid()');
+  const file = await archive();
+  const preview = await parseBackupZip(file);
+  assert.equal(preview.media.files_count, 0);
+  assert.equal(preview.media.manifest_parse_error, null);
+  await switchToTarget();
+  const result = await runRestore(file, false);
+  assert.equal(result.data.failed_count, 0);
+  assert.deepEqual(await totals(other), await totals(owner));
+  assert.equal(uploads, 0);
+});
+
+test('a funded wallet alone prevents a restore without explicit replacement', async () => {
+  await seedPaid();
+  const file = await archive();
+  await switchToTarget();
+  await db.exec("INSERT INTO wallets(user_id, name, balance) VALUES (auth.uid(), 'Existing', 35)");
+  const original = await totals(other);
+  await runRestore(file, true, 409);
+  await runRestore(file, false, 409);
+  assert.deepEqual(await totals(other), original);
+  assert.equal(uploads, 0);
+});
+
+test('a failed receipt upload leaves existing business data in place even with replacement selected', async () => {
+  await seedPaid();
+  await db.exec("UPDATE transactions SET receipt_path=auth.uid()::text || '/' || id::text || '/receipt.pdf'");
+  const file = await archive();
+  await switchToTarget();
+  await db.exec("INSERT INTO wallets(user_id, name, balance) VALUES (auth.uid(), 'Existing', 35)");
+  const original = await totals(other);
+  failReceipt = true;
+  const result = await runRestore(file, false, 400, true);
+  assert.match(result.error, /Muat naik media gagal/);
+  assert.deepEqual(await totals(other), original);
+});
+
+test('an out-of-account receipt is excluded and the incomplete archive cannot be restored', async () => {
+  await seedPaid();
+  await db.query("UPDATE transactions SET receipt_path=$1", [other + '/foreign/receipt.pdf']);
+  const file = await archive();
+  const preview = await parseBackupZip(file);
+  assert.match(preview.media.manifest_parse_error, /resit Wallet/);
+  await switchToTarget();
+  const error = await runRestore(file, false, 400);
+  assert.match(error.error, /resit Wallet/);
+  assert.equal(uploads, 0);
+  assert.equal((await totals(other)).items, 0);
+});
+
+test('a concurrent restore is refused until the first request releases its account lock', async () => {
+  await seedPaid();
+  const file = await archive();
+  await switchToTarget();
+  const pause = { started: Promise.withResolvers(), resume: Promise.withResolvers() };
+  pauseStorage = pause;
+  const first = runRestore(file, false);
+  try {
+    await Promise.race([pause.started.promise, first.then(() => assert.fail('Expected a storage preflight'))]);
+    const second = await requestRestore(file, false);
+    assert.equal(second.status, 409);
+    assert.equal((await db.query('SELECT * FROM restore_locks')).rows.length, 1);
+    assert.equal(uploads, 0);
+  } finally {
+    pauseStorage = null;
+    pause.resume.resolve();
+    await first;
+  }
+  assert.equal(uploads, 1);
+  assert.deepEqual(await totals(other), await totals(owner));
 });

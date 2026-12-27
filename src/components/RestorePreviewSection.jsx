@@ -104,6 +104,7 @@ const RestorePreviewSection = () => {
   const [dummyMediaRestoreResult, setDummyMediaRestoreResult] = useState(null);
   const [dummyMediaRestoreError, setDummyMediaRestoreError] = useState('');
   const [forceWipeDisaster, setForceWipeDisaster] = useState(false);
+  const [restorePlan, setRestorePlan] = useState(null);
 
   const hasPreview = Boolean(preview);
   const exportedTables = preview?.exported_tables || [];
@@ -169,7 +170,7 @@ const RestorePreviewSection = () => {
     ];
   }, [preview]);
 
-  const restorePlan = useMemo(() => {
+  const tableCoverage = useMemo(() => {
     const included = exportedTables
       .filter((table) => table.source_table)
       .map((table) => table.key);
@@ -196,7 +197,7 @@ const RestorePreviewSection = () => {
       return {
         status: 'included',
         label: `Included (${filesCount} files)`,
-        subtext: 'Gambar boleh dipulihkan semula semasa restore.',
+        subtext: filesCount ? 'Fail media disertakan dalam backup.' : 'Backup penuh ini tiada fail media untuk dipulihkan.',
       };
     }
 
@@ -251,6 +252,7 @@ const RestorePreviewSection = () => {
   const showRestoreMediaButton = mediaCoverage.status !== 'not_included';
   const canRestoreMedia = Boolean(
     showRestoreMediaButton
+      && media?.files_count > 0
       && media?.manifest_exists
       && !media.manifest_parse_error
       && selectedFile
@@ -269,7 +271,9 @@ const RestorePreviewSection = () => {
       && !isRestoringDummyMedia,
   );
 
-  const restoreMediaDisabledReason = media?.manifest_parse_error || (!selectedFile
+  const restoreMediaDisabledReason = media?.manifest_parse_error || (media?.manifest_exists && !media.files_count
+    ? 'Tiada fail untuk diuji dalam sandbox.'
+    : !selectedFile
     ? 'Sila upload backup ZIP dahulu.'
     : !media?.manifest_exists
       ? 'media_manifest.json tiada. Restore media sandbox perlukan manifest.'
@@ -381,14 +385,13 @@ const RestorePreviewSection = () => {
     }
   };
 
-  const handleRestoreMediaDummyAccount = async () => {
+  const handleRestoreMediaDummyAccount = async (dryRun) => {
     if (!canRestoreDummyMedia) {
       setDummyMediaRestoreError('Sila pilih fail backup .zip dahulu.');
       return;
     }
 
     setIsRestoringDummyMedia(true);
-    setForceWipeDisaster(false);
     setDummyMediaRestoreError('');
     setDummyMediaRestoreResult(null);
 
@@ -403,10 +406,17 @@ const RestorePreviewSection = () => {
         throw new Error('Sesi pengguna tidak sah.');
       }
 
+      const accountId = sessionData.session.user.id;
+      if (!dryRun && (!restorePlan || restorePlan.file !== selectedFile ||
+          restorePlan.userId !== accountId || restorePlan.wipe !== forceWipeDisaster)) {
+        throw new Error('Fail, akaun atau pilihan pemulihan berubah. Sila semak semula.');
+      }
       const endpoint = resolveRestoreMediaRealPathFunctionUrl();
       const formData = new FormData();
       formData.append('file', selectedFile, selectedFile.name || 'backup.zip');
       formData.append('restore_mode', 'disaster');
+      formData.append('dry_run', String(dryRun));
+      if (dryRun) formData.append('idempotency_key', 'plan-' + crypto.randomUUID());
       formData.append('force_wipe', forceWipeDisaster ? 'true' : 'false');
       if (preview?.metadata?.checksum) {
         formData.append('backup_checksum', String(preview.metadata.checksum));
@@ -428,6 +438,29 @@ const RestorePreviewSection = () => {
       }
 
       const result = parsedBody && typeof parsedBody === 'object' ? parsedBody : {};
+      if (!result.ok || result.dry_run !== dryRun || result.new_user_id !== accountId ||
+          result.source_backup_checksum !== preview.metadata.checksum || result.force_wipe !== forceWipeDisaster) {
+        throw new Error('Respons pemulihan tidak sepadan dengan permintaan. Sila semak rekod akaun.');
+      }
+      if (dryRun) {
+        if (result.recovery_version !== 2) throw new Error('Fungsi Supabase perlu dikemas kini sebelum pemulihan penuh.');
+        if (result.data?.failed_count !== 0 || result.media?.failed_count !== 0 ||
+            result.data?.skipped_missing_parent_count !== 0 || result.data?.skipped_locked_count !== 0 ||
+            result.reconciliation?.db?.unaccounted_rows_total !== 0 ||
+            result.reconciliation?.media?.unaccounted_files_total !== 0 ||
+            !Number.isSafeInteger(result.data.would_insert_count) || result.data.would_insert_count < 1) {
+          throw new Error('Semakan gagal. Terdapat rekod atau fail yang tidak dapat dipulihkan.');
+        }
+        setRestorePlan({
+          file: selectedFile, userId: accountId, account: sessionData.session.user.email || accountId,
+          wipe: forceWipeDisaster, records: result.data.would_insert_count, media: result.media.would_upload_count,
+          existing: result.media.skipped_existing_count,
+        });
+        return;
+      }
+      setIsDummyRestoreConfirmOpen(false);
+      setForceWipeDisaster(false);
+      setRestorePlan(null);
       setDummyMediaRestoreResult(result);
 
       const mediaFailedCount = Number(result?.media?.failed_count) || 0;
@@ -438,16 +471,18 @@ const RestorePreviewSection = () => {
       const skippedMissingParentCount = Number(result?.data?.skipped_missing_parent_count) || 0;
       const skippedLockedCount = Number(result?.data?.skipped_locked_count) || 0;
       const insertedCount = Number(result?.data?.inserted_count) || 0;
+      const hasWarnings = failedCount + skippedMissingParentCount + skippedLockedCount > 0;
       toast({
-        title: failedCount > 0 ? 'Disaster restore selesai dengan amaran' : 'Disaster restore berjaya',
-        description: `Media uploaded: ${uploadedCount}, Skipped existing: ${skippedExistingCount}, Data inserted: ${insertedCount}, Skip missing parent: ${skippedMissingParentCount}, Skip locked: ${skippedLockedCount}, Failed: ${failedCount}`,
-        variant: failedCount > 0 ? 'destructive' : 'default',
+        title: hasWarnings ? 'Pemulihan selesai dengan amaran' : result.replayed ? 'Permintaan ini telah diproses' : 'Pemulihan selesai',
+        description: `${insertedCount} rekod dimasukkan, ${uploadedCount} fail dimuat naik dan ${skippedExistingCount} fail dikekalkan. ${skippedMissingParentCount + skippedLockedCount} rekod dilangkau dan ${failedCount} operasi gagal.`,
+        variant: hasWarnings ? 'destructive' : 'default',
       });
     } catch (error) {
+      setRestorePlan(null);
       const message = error?.message || 'Disaster restore gagal.';
       setDummyMediaRestoreError(message);
       toast({
-        title: 'Disaster restore gagal',
+        title: dryRun ? 'Semakan backup gagal' : 'Pemulihan gagal',
         description: message,
         variant: 'destructive',
       });
@@ -457,6 +492,7 @@ const RestorePreviewSection = () => {
   };
 
   const handleClear = () => {
+    setRestorePlan(null);
     setPreview(null);
     setErrorMessage('');
     setSelectedFileName('');
@@ -479,6 +515,7 @@ const RestorePreviewSection = () => {
     if (!file) return;
 
     setForceWipeDisaster(false);
+    setRestorePlan(null);
     setIsParsing(true);
     setSelectedFile(file);
     setSelectedFileName(file.name);
@@ -640,7 +677,7 @@ const RestorePreviewSection = () => {
                     type="button"
                     variant="outline"
                     className="h-8 rounded-lg px-3 text-xs"
-                    onClick={() => setIsDummyRestoreConfirmOpen(true)}
+                    onClick={() => { setRestorePlan(null); setDummyMediaRestoreError(''); setIsDummyRestoreConfirmOpen(true); }}
                     disabled={!canRestoreDummyMedia}
                   >
                     {isRestoringDummyMedia ? (
@@ -660,7 +697,7 @@ const RestorePreviewSection = () => {
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Disaster mode: media di-remap ke user semasa, no-overwrite (`upsert=false`), dan data restore hanya dibenarkan jika akaun kosong atau `force_wipe=true`.
+                  Gunakan akaun kosong untuk pemulihan. Fail sedia ada tidak diganti. Simpan ZIP asal sehingga semua rekod disahkan.
                 </p>
               </div>
             )}
@@ -1006,13 +1043,13 @@ const RestorePreviewSection = () => {
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Table terlibat</p>
                 <p className="mt-1 text-sm text-foreground">
-                  {restorePlan.included.length > 0 ? restorePlan.included.join(', ') : '-'}
+                  {tableCoverage.included.length > 0 ? tableCoverage.included.join(', ') : '-'}
                 </p>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Table tiada dalam backup</p>
                 <p className="mt-1 text-sm text-foreground">
-                  {restorePlan.missing.length > 0 ? restorePlan.missing.join(', ') : '-'}
+                  {tableCoverage.missing.length > 0 ? tableCoverage.missing.join(', ') : '-'}
                 </p>
               </div>
             </div>
@@ -1044,12 +1081,12 @@ const RestorePreviewSection = () => {
         </AlertDialogContent>
       </AlertDialog>
 
-      <AlertDialog open={isDummyRestoreConfirmOpen} onOpenChange={(open) => { setIsDummyRestoreConfirmOpen(open); if (!open) setForceWipeDisaster(false); }}>
+      <AlertDialog open={isDummyRestoreConfirmOpen} onOpenChange={(open) => { if (isRestoringDummyMedia) return; setIsDummyRestoreConfirmOpen(open); if (!open) { setForceWipeDisaster(false); setRestorePlan(null); } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Disaster Restore (Cross-Account)</AlertDialogTitle>
             <AlertDialogDescription>
-              Mode ini akan restore media + data backup ke akaun semasa. Jika akaun tidak kosong, set `force_wipe=true` untuk teruskan.
+              Fail ZIP akan dihantar ke Supabase untuk semakan. Rekod perniagaan dan fail dalam Storage kekal tanpa perubahan semasa semakan.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -1058,23 +1095,31 @@ const RestorePreviewSection = () => {
                 type="checkbox"
                 className="h-4 w-4 rounded border-slate-300"
                 checked={forceWipeDisaster}
-                onChange={(event) => setForceWipeDisaster(event.target.checked)}
+                onChange={(event) => { setForceWipeDisaster(event.target.checked); setRestorePlan(null); }}
                 disabled={isRestoringDummyMedia}
               />
               Saya bersetuju memadam data perniagaan akaun semasa sebelum memulihkan backup ini.
             </label>
           </div>
+          {dummyMediaRestoreError && <p role="alert" className="text-sm text-destructive">{dummyMediaRestoreError}</p>}
+          {restorePlan && (
+            <div role="status" className="space-y-1 text-sm">
+              <p className="break-all font-semibold">Akaun sasaran {restorePlan.account}</p>
+              <p>{restorePlan.records} rekod akan dimasukkan dan {restorePlan.media} fail akan dimuat naik.</p>
+              {restorePlan.existing > 0 && <p>{restorePlan.existing} fail sedia ada akan dikekalkan.</p>}
+              {restorePlan.wipe && <p className="font-bold text-destructive">Data perniagaan sedia ada akan dipadam. Simpan backup berasingan dahulu.</p>}
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isRestoringDummyMedia}>Batal</AlertDialogCancel>
             <AlertDialogAction
               disabled={!canRestoreDummyMedia || isRestoringDummyMedia}
               onClick={(event) => {
                 event.preventDefault();
-                setIsDummyRestoreConfirmOpen(false);
-                handleRestoreMediaDummyAccount();
+                handleRestoreMediaDummyAccount(!restorePlan);
               }}
             >
-              {isRestoringDummyMedia ? 'Memproses...' : 'Teruskan'}
+              {isRestoringDummyMedia ? 'Memproses...' : !restorePlan ? 'Semak dahulu' : forceWipeDisaster ? 'Padam dan pulihkan' : 'Pulihkan sekarang'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
