@@ -1735,7 +1735,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   };
 
   // Fetch invoice items (all sales records) instead of items table
-  const { data: invoiceItems = [], isLoading: isLoadingSales, isSuccess: salesLoaded } = useQuery({
+  const salesQuery = useQuery({
     queryKey: ['dashboard-sales', userId],
     queryFn: async () => {
       if (!userId) return [];
@@ -1784,13 +1784,10 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
           .eq('user_id', userId)
           .in('id', shipmentIds);
 
-        if (shipmentError) {
-          console.error('[Dashboard] Error fetching shipments:', shipmentError);
-        } else {
-          (shipmentRows || []).forEach((shipment) => {
-            shipmentById.set(shipment.id, shipment);
-          });
-        }
+        if (shipmentError) throw shipmentError;
+        (shipmentRows || []).forEach((shipment) => {
+          shipmentById.set(shipment.id, shipment);
+        });
       }
 
       return paidRows.map((row) => ({
@@ -1805,6 +1802,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     },
     enabled: !!userId
   });
+  const { data: invoiceItems = [], isLoading: isLoadingSales, isSuccess: salesLoaded } = salesQuery;
 
   const { data: dashboardCategories = [] } = useQuery({
     queryKey: ['dashboard-categories', userId],
@@ -1827,23 +1825,23 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     staleTime: 5 * 60 * 1000,
   });
 
-  const { data: wallets = [] } = useQuery({
+  const walletQuery = useQuery({
     queryKey: ['wallets', userId],
     queryFn: () => fetchWallets(supabase, userId),
     enabled: !!userId,
     refetchOnWindowFocus: true,
     refetchOnMount: 'always',
   });
+  const { data: wallets = [] } = walletQuery;
   const businessWallets = wallets.filter(wallet => wallet.account_type === 'Business');
   const businessWalletIds = businessWallets.map(wallet => wallet.id);
   const businessWalletBalance = walletBalance(businessWallets);
 
   // Fetch Business expenses only
-  const { data: businessExpenses = { total: 0, nonShipping: 0, shipping: 0 } } = useQuery({
+  const expenseQuery = useQuery({
     queryKey: ['dashboard-expenses', userId, businessWalletIds, dateRange.startDate, dateRange.endDate],
     refetchOnMount: 'always',
     queryFn: async () => {
-      console.log('[Dashboard] Expenses query executing:', { userId, walletCount: businessWalletIds.length, startDate: dateRange.startDate, endDate: dateRange.endDate });
       
       if (!userId || businessWalletIds.length === 0) return 0;
       
@@ -1855,10 +1853,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         .gte('transaction_date', dateRange.startDate)
         .lte('transaction_date', dateRange.endDate);
       
-      if (error) {
-        console.error('[Dashboard] Error fetching expenses:', error);
-        return { total: 0, nonShipping: 0, shipping: 0 };
-      }
+      if (error) throw error;
       
       const totals = (data || []).reduce((acc, tx) => {
         const classification = resolveTransactionClassification(tx);
@@ -1874,18 +1869,17 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         }
         return acc;
       }, { total: 0, nonShipping: 0, shipping: 0 });
-      console.log('[Dashboard] Expenses fetched:', { count: data?.length || 0, totals, data });
       return totals;
     },
     enabled: !!userId && businessWalletIds.length > 0 && !!dateRange.startDate && !!dateRange.endDate
   });
+  const { data: businessExpenses = { total: 0, nonShipping: 0, shipping: 0 } } = expenseQuery;
 
   // Fetch all invoice refund adjustments (goodwill + return)
-  const { data: totalRefunds = 0 } = useQuery({
+  const refundQuery = useQuery({
     queryKey: ['dashboard-refunds', userId, dateRange.startDate, dateRange.endDate],
     refetchOnMount: 'always',
     queryFn: async () => {
-      console.log('[Dashboard] Refunds query executing:', { userId, startDate: dateRange.startDate, endDate: dateRange.endDate });
       
       if (!userId) return 0;
       
@@ -1897,20 +1891,17 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         .gte('created_at', from)
         .lt('created_at', until);
       
-      if (error) {
-        console.error('[Dashboard] Error fetching refunds:', error);
-        return 0;
-      }
+      if (error) throw error;
       
       const total = (data || []).reduce((sum, ref) => sum + (parseFloat(ref.amount) || 0), 0);
-      console.log('[Dashboard] Refunds fetched:', { count: data?.length || 0, total, data });
       return total;
     },
     enabled: !!userId && !!dateRange.startDate && !!dateRange.endDate
   });
+  const { data: totalRefunds = 0 } = refundQuery;
 
   const { startDate: firstDay, endDate: lastDay } = businessRange();
-  const { data: expensesTotal30d = 0 } = useQuery({
+  const monthExpenseQuery = useQuery({
     queryKey: ['dashboard-expenses-30d', userId, businessWalletIds, firstDay, lastDay],
     refetchOnMount: 'always',
     queryFn: async () => {
@@ -1924,10 +1915,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         .gte('transaction_date', firstDay)
         .lte('transaction_date', lastDay);
 
-      if (error) {
-        console.error('[Dashboard] Error fetching 30-day expenses:', error);
-        return 0;
-      }
+      if (error) throw error;
 
       return (data || []).reduce((sum, tx) => {
         const classification = resolveTransactionClassification(tx);
@@ -1938,6 +1926,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     enabled: !!userId && businessWalletIds.length > 0,
     staleTime: 30 * 1000,
   });
+  const { data: expensesTotal30d = 0 } = monthExpenseQuery;
 
   const sales30dStats = useMemo(() => {
     const rows = invoiceItems.filter(sale => inDateRange(sale.invoices?.invoice_date, {
@@ -2278,6 +2267,21 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   const isDark = theme === 'dark';
   const tooltipBg = isDark ? '#1f2937' : '#ffffff';
   const tooltipBorder = isDark ? '#374151' : '#e5e7eb';
+  const reports = [salesQuery, walletQuery, expenseQuery, refundQuery, monthExpenseQuery];
+  const failedReports = reports.filter(query => query.isError);
+  if (failedReports.length) {
+    return (
+      <div className="rounded-xl border bg-white p-6 text-center">
+        <p role="alert">Gagal memuatkan ringkasan kewangan.</p>
+        <Button className="mt-3" variant="outline" onClick={() => failedReports.forEach(query => query.refetch())}>
+          Cuba lagi
+        </Button>
+      </div>
+    );
+  }
+  if (reports.some(query => query.isLoading)) {
+    return <p role="status" className="p-6 text-center">Memuatkan ringkasan kewangan…</p>;
+  }
   const tooltipTextColor = isDark ? '#f3f4f6' : '#111827';
 
   return (

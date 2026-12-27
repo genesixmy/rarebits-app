@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter } from '@/componen
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
-import { Calendar, ChevronLeft, ChevronRight, CheckCircle, XCircle, Download, FileText, Loader2, Wallet, Truck, TrendingUp } from 'lucide-react';
+import { Calendar, ChevronLeft, ChevronRight, CheckCircle, XCircle, Download, FileText, Wallet, Truck, TrendingUp } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +44,7 @@ const SalesPage = ({ items }) => {
   const userId = authData?.session?.user?.id;
 
   // Fetch all invoice items (sales records)
-  const { data: invoiceItems = [], isLoading } = useQuery({
+  const { data: invoiceItems = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['invoice-items', userId],
     queryFn: async () => {
       if (!userId) return [];
@@ -80,10 +80,7 @@ const SalesPage = ({ items }) => {
         `)
         .order('created_at', { ascending: false });
 
-      if (error) {
-        console.error('[SalesPage] Error fetching invoice items:', error);
-        return [];
-      }
+      if (error) throw error;
 
       // Filter by user_id after fetching (client-side filtering)
       const filteredData = (data || []).filter(invItem => invItem.invoice?.user_id === userId);
@@ -102,13 +99,10 @@ const SalesPage = ({ items }) => {
           .eq('user_id', userId)
           .in('id', shipmentIds);
 
-        if (shipmentError) {
-          console.error('[SalesPage] Error fetching shipments:', shipmentError);
-        } else {
-          (shipmentRows || []).forEach((shipment) => {
-            shipmentById.set(shipment.id, shipment);
-          });
-        }
+        if (shipmentError) throw shipmentError;
+        (shipmentRows || []).forEach((shipment) => {
+          shipmentById.set(shipment.id, shipment);
+        });
       }
 
       return filteredData.map((row) => ({
@@ -185,6 +179,18 @@ const SalesPage = ({ items }) => {
     document.body.removeChild(link);
     toast({ title: "Senarai jualan berjaya dieksport." });
   };
+
+  if (isLoading) {
+    return <p role="status" className="p-6 text-center">Memuatkan laporan jualan…</p>;
+  }
+  if (isError) {
+    return (
+      <Card className="p-6 text-center">
+        <p role="alert">Gagal memuatkan laporan jualan.</p>
+        <Button className="mt-3" variant="outline" onClick={() => refetch()}>Cuba lagi</Button>
+      </Card>
+    );
+  }
 
   return (
     <motion.div 
@@ -351,11 +357,6 @@ const SalesPage = ({ items }) => {
           </Button>
         </CardHeader>
         <CardContent className="p-0">
-          {isLoading ? (
-            <div className="flex justify-center py-12">
-              <Loader2 className="w-8 h-8 animate-spin" />
-            </div>
-          ) : (
             <div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -431,7 +432,6 @@ const SalesPage = ({ items }) => {
                 <p className="text-center text-muted-foreground p-8">Tiada jualan ditemui untuk julat tarikh ini.</p>
               )}
             </div>
-          )}
         </CardContent>
         {totalPages > 1 && (
           <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t">

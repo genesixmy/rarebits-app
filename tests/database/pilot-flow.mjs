@@ -22,6 +22,38 @@ let browser, page;
 const button = name => page.getByRole('button', { name, exact: true }).first();
 const sql = async (statement, params) => (await db.query(statement, params)).rows;
 
+// Exercise page two and a purchase after a partial return without customer data.
+const clients = Array.from({ length: 11 }, (_, i) => ({
+  id: String(i + 1), name: 'Pembeli ' + String(i + 1).padStart(2, '0'), email: 'demo' + i + '@example.test',
+}));
+let failedReportPath;
+let failStats = false;
+let failReminders = false;
+async function checkClientList() {
+  failStats = true;
+  await page.goto(origin + '/clients');
+  await page.getByText('Gagal memuatkan maklumat pelanggan.').waitFor();
+  assert.equal(await page.getByText('Tiada pelanggan ditemui.').count(), 0);
+  failStats = false;
+  await button('Cuba lagi').click();
+  const buyer = page.getByRole('row').filter({ hasText: 'Pembeli 01' });
+  await buyer.getByText('RM30.00').waitFor();
+  await button('Halaman seterusnya').click();
+  await page.getByText('Pembeli 11').waitFor();
+  const search = page.getByPlaceholder('Cari pelanggan...');
+  await search.fill('demo0@');
+  await buyer.getByText('RM30.00').waitFor();
+  await search.fill('missing');
+  await page.getByText('Tiada pelanggan ditemui.').waitFor();
+  await search.clear();
+  await page.getByText('Halaman 1 dari 2').waitFor();
+  await page.getByLabel('Pelanggan setiap halaman').selectOption('50');
+  await page.getByText('Pembeli 11').waitFor();
+  assert.equal(await page.locator('tbody tr').count(), 11);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  console.log('PASS mobile client totals, retry, page-two search, empty result and page size');
+}
+
 async function prepare() {
   await initializeDatabase();
   await seed();
@@ -54,7 +86,15 @@ async function respond(route) {
       return route.fulfill({ status: 200, headers, contentType: 'image/png', body: image });
     }
     let json;
-    if (pathname === '/functions/v1/restore-full-backup-to-account') {
+    const stats = pathname === '/rest/v1/invoices' && new URL(req.url()).searchParams.get('client_id') === 'not.is.null';
+    if (pathname === failedReportPath || (stats && failStats) || (pathname === '/rest/v1/reminders' && failReminders)) {
+      return route.fulfill({ status: 503, headers, json: { message: 'Temporary test failure' } });
+    }
+    if (pathname === '/rest/v1/clients') {
+      json = clients;
+    } else if (stats) {
+      json = [{ client_id: clients[0].id, status: 'partially_returned', total_amount: 50, returned_total: 20 }];
+    } else if (pathname === '/functions/v1/restore-full-backup-to-account') {
       const request = new Request(req.url(), { method: 'POST', headers: req.headers(), body: req.postDataBuffer() });
       const fields = await request.formData();
       restoreRequests.push([fields.get('dry_run'), fields.get('force_wipe')]);
@@ -110,7 +150,25 @@ try {
   await page.locator('input[type=password]').fill('local-test');
   await page.locator('input[type=password]').press('Enter');
   await button('Buka menu').waitFor();
+  for (const [path, endpoint, error, heading] of [
+    ['/sales', 'invoice_items', 'Gagal memuatkan laporan jualan.', /Senarai Jualan/],
+    ['/', 'transactions', 'Gagal memuatkan ringkasan kewangan.', /Selamat Kembali/],
+  ]) {
+    failedReportPath = '/rest/v1/' + endpoint;
+    await page.goto(origin + path);
+    await page.getByText(error, { exact: true }).waitFor();
+    assert.doesNotMatch(await page.locator('main').innerText(), /RM\s*0\.00|Tiada jualan/);
+    failedReportPath = undefined;
+    await button('Cuba lagi').click();
+    await page.getByRole('heading', { name: heading }).first().waitFor();
+  }
+  console.log('PASS failed reports do not show zero totals and recover on retry');
+  await checkClientList();
+  failReminders = true;
   await page.goto(origin + '/reminders');
+  await page.getByText('Gagal memuatkan peringatan.').waitFor();
+  failReminders = false;
+  await button('Cuba lagi').click();
   await page.getByText('Semak resit ujian', { exact: true }).first().waitFor();
   const completed = page.getByRole('checkbox').first();
   await Promise.all([

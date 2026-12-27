@@ -1,3 +1,4 @@
+import { useAuth } from '@/contexts/SupabaseAuthContext';
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -47,10 +48,6 @@ const fetchClientsWithStats = async (userId) => {
     .order('created_at', { ascending: false });
   if (invoicesError) throw invoicesError;
 
-  console.log('[ClientsPage] fetchClientsWithStats - paid invoices fetched:', {
-    count: paidInvoices?.length || 0,
-  });
-
   const stats = (paidInvoices || []).reduce((acc, invoice) => {
     const clientId = invoice?.client_id;
     if (!clientId) return acc;
@@ -80,20 +77,12 @@ const ClientsPage = () => {
   const [showClientModal, setShowClientModal] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
   const [deletingClientId, setDeletingClientId] = useState(null);
-  const [currentPage, setCurrentPage] = useState(1);
+  const [requestedPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
 
-  const { data: user } = useQuery({
-    queryKey: ['user'],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      return user;
-    },
-    staleTime: Infinity,
-  });
-
-  const { data: clients, isLoading } = useQuery({
-    queryKey: ['clients', user?.id],
+  const { user } = useAuth();
+  const { data: clients, isLoading, isError, refetch } = useQuery({
+    queryKey: ['clients', user?.id, 'with-stats'],
     queryFn: () => fetchClientsWithStats(user.id),
     enabled: !!user,
   });
@@ -124,6 +113,7 @@ const ClientsPage = () => {
   }, [clients, searchTerm]);
 
   const totalPages = Math.ceil(filteredClients.length / itemsPerPage);
+  const currentPage = Math.min(requestedPage, Math.max(1, totalPages));
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   const currentClients = filteredClients.slice(indexOfFirstItem, indexOfLastItem);
@@ -152,9 +142,9 @@ const ClientsPage = () => {
         <div className="flex gap-2">
           <div className="relative flex-grow">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-            <Input placeholder="Cari pelanggan..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10" />
+            <Input placeholder="Cari pelanggan..." value={searchTerm} onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }} className="pl-10" />
           </div>
-          <Button onClick={() => { setEditingClient(null); setShowClientModal(true); }} className="flex items-center gap-2 text-white brand-gradient brand-gradient-hover">
+          <Button aria-label="Tambah Pelanggan" onClick={() => { setEditingClient(null); setShowClientModal(true); }} className="flex items-center gap-2 text-white brand-gradient brand-gradient-hover">
             <Plus className="w-4 h-4" />
             <span className="hidden sm:inline">Tambah Pelanggan</span>
           </Button>
@@ -175,7 +165,14 @@ const ClientsPage = () => {
                 </tr>
               </thead>
               <tbody>
-                {isLoading ? (
+                {isError ? (
+                  <tr>
+                    <td colSpan="5" className="p-6 text-center">
+                      <p role="alert">Gagal memuatkan maklumat pelanggan.</p>
+                      <Button variant="outline" className="mt-3" onClick={() => refetch()}>Cuba lagi</Button>
+                    </td>
+                  </tr>
+                ) : isLoading ? (
                   <tr>
                     <td colSpan="5" className="text-center py-12">
                       <Loader2 className="w-8 h-8 animate-spin text-primary mx-auto" />
@@ -229,7 +226,7 @@ const ClientsPage = () => {
           <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t">
             <div className="flex items-center gap-2">
               <span className="text-sm text-muted-foreground">Item per halaman:</span>
-              <Select value={itemsPerPage} onChange={handleItemsPerPageChange} className="h-9">
+              <Select aria-label="Pelanggan setiap halaman" value={itemsPerPage} onChange={handleItemsPerPageChange} className="h-9">
                 <option value="10">10</option>
                 <option value="50">50</option>
                 <option value="100">100</option>
@@ -244,6 +241,7 @@ const ClientsPage = () => {
                   variant="outline"
                   size="icon"
                   className="h-9 w-9"
+                  aria-label="Halaman sebelumnya"
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1}
                 >
@@ -253,6 +251,7 @@ const ClientsPage = () => {
                   variant="outline"
                   size="icon"
                   className="h-9 w-9"
+                  aria-label="Halaman seterusnya"
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage === totalPages}
                 >

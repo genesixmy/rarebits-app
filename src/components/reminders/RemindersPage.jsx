@@ -207,13 +207,13 @@ const RemindersPage = ({ user }) => {
     queryClient.invalidateQueries({ queryKey: dashboardReminderOccurrenceQueryKey });
   };
 
-  const { data: reminders = [], isLoading } = useQuery({
+  const { data: reminders = [], isLoading, isError, refetch } = useQuery({
     queryKey: remindersQueryKey,
     queryFn: () => fetchReminders(user.id),
     enabled: Boolean(user?.id),
   });
 
-  const { data: reminderOccurrenceRows = [] } = useQuery({
+  const { data: reminderOccurrenceRows = [], isLoading: loadingOccurrences, isError: occurrenceError, refetch: retryOccurrences } = useQuery({
     queryKey: reminderOccurrencesQueryKey,
     queryFn: () => fetchReminderOccurrences(user.id),
     enabled: Boolean(user?.id),
@@ -659,7 +659,20 @@ const RemindersPage = ({ user }) => {
         </CardContent>
       </Card>
 
-      {viewMode === 'calendar' ? (
+      {isError || occurrenceError ? (
+        <Card className="p-6 text-center">
+          <p role="alert">Gagal memuatkan peringatan.</p>
+          <Button className="mt-3" variant="outline" onClick={() => {
+            if (isError) refetch();
+            if (occurrenceError) retryOccurrences();
+          }}>Cuba lagi</Button>
+        </Card>
+      ) : isLoading || loadingOccurrences ? (
+        <Card className="flex justify-center py-12" role="status">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          <span className="sr-only">Memuatkan peringatan…</span>
+        </Card>
+      ) : viewMode === 'calendar' ? (
         <ReminderCalendarView
           monthDate={calendarMonthDate}
           selectedDateKey={selectedDateKey}
@@ -672,16 +685,10 @@ const RemindersPage = ({ user }) => {
         />
       ) : (
         <div className="space-y-3">
-          {isLoading ? (
-            <Card>
-              <CardContent className="flex items-center justify-center py-12">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </CardContent>
-            </Card>
-          ) : filteredReminders.length === 0 ? (
+          {filteredReminders.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                Tiada reminder untuk filter ini.
+                Tiada peringatan yang sepadan dengan penapis ini.
               </CardContent>
             </Card>
           ) : (

@@ -156,3 +156,12 @@ Use the same Phase 3A command and trusted schema-only file. The recovery suite i
 - A simulated receipt upload failure leaves the target's RM35 and business records intact even when replacement was requested. Two overlapping requests yield one success and one HTTP 409. Check that no active lock remains.
 
 The mobile browser flow uses an intercepted function response to test the two-step dialog. It validates that changing the replacement option discards approval and requires a new review. The first request sets `dry_run=true`. The data-changing request is sent only after a separate confirmation. A matching server responds with `recovery_version=2` on review. Follow the [hosted rehearsal](../../PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) before relying on the release.
+
+## Phase 3E owner workflows
+
+Run the sales and pilot browser scripts above against the same clean build with the loopback API. The pilot uses Edge at 390 × 844 with touch emulation. It intercepts API requests and uses synthetic data. It does not test a physical phone, deployed Supabase policies, real customer records or a physical printer.
+
+- In the mobile pilot, fail the sales lines and Dashboard expense requests in turn. Confirm the error replaces zero totals, restore the endpoint and retry. Repeat for customer statistics and reminders.
+- Use 11 customers with a RM50 purchase and RM20 partial return. Confirm RM30 remains, search by email from page two, check a missing result, clear the search and switch to 50 rows. The page should fit the viewport.
+- In the sales flow, verify Dashboard shipping after a walk-in sale, reset the filter and check the same invoice as a courier order in a rolled-back local transaction. A search with no matches must not mark pending orders complete. Reconcile stock, wallet, sales and profit through payment reversal, repayment, goodwill and stock returns.
+- For release, repeat with real authentication, two isolated accounts and an actual mobile device. Verify customer edits, reminder history, receipt files and public links. Record genuine operating days separately in the [pilot log](../../SMOKE_TEST_10DAY_LOG.md).
