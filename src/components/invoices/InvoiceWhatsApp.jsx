@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { getPrimaryClientPhone, normalizeWhatsAppPhone } from '@/lib/invoices/invoiceDetailUtils';
 
-export default function InvoiceWhatsApp({ invoice, prepare }) {
+export default function InvoiceWhatsApp({ invoice, prepare, disabled }) {
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState('');
   const [share, setShare] = useState(null);
@@ -27,7 +27,7 @@ export default function InvoiceWhatsApp({ invoice, prepare }) {
       const result = await prepare(() => current === request.current);
       if (current === request.current) setShare(result);
     } catch {
-      if (current === request.current) setError('Gagal menyediakan invois. Semak sesi dan sambungan internet anda.');
+      if (current === request.current) setError('PDF A4 gagal dijana. Semak sesi, tetapan invois dan sambungan internet anda.');
     }
   };
 
@@ -44,7 +44,7 @@ export default function InvoiceWhatsApp({ invoice, prepare }) {
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={start} className="gap-2 flex-1 sm:flex-initial h-10">
+      <Button type="button" variant="outline" disabled={disabled} onClick={start} className="gap-2 flex-1 sm:flex-initial h-10">
         <Send className="h-5 w-5" /> Send WhatsApp
       </Button>
       <AlertDialog open={open} onOpenChange={next => {
@@ -76,16 +76,16 @@ export default function InvoiceWhatsApp({ invoice, prepare }) {
               <Button type="button" variant="outline" onClick={start}>Cuba lagi</Button>
             </div>
           ) : !share ? (
-            <p role="status" className="text-sm">Menyediakan invois…</p>
+            <p role="status" className="text-sm">Menyediakan PDF A4…</p>
           ) : (
             <>
               <textarea aria-label="Mesej WhatsApp" className="min-w-0 w-full rounded-lg border p-3 text-sm" readOnly rows={6} value={share.message} />
               {share.download ? (
                 <div className="space-y-2">
-                  <p role="alert" className="text-sm text-amber-800">Pautan gagal dijana. Muat turun PNG dan lampirkan sendiri dalam WhatsApp.</p>
-                  <Button type="button" variant="outline" onClick={share.download}>Muat turun PNG</Button>
+                  <p role="alert" className="text-sm text-amber-800">Pautan gagal dijana. Muat turun PDF dan lampirkan sendiri dalam WhatsApp.</p>
+                  <Button type="button" variant="outline" onClick={share.download}>Muat turun PDF</Button>
                 </div>
-              ) : <p className="text-sm text-muted-foreground">Sesiapa yang menerima pautan boleh membuka invois selama 7 hari.</p>}
+              ) : <p className="text-sm text-muted-foreground">Sesiapa yang menerima pautan boleh membuka PDF A4 selama 7 hari.</p>}
               {notice && <p role="status" className="text-sm">{notice}</p>}
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" onClick={copy}>Salin mesej</Button>

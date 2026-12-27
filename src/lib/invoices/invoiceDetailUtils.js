@@ -94,5 +94,5 @@ export const buildInvoiceWhatsAppMessage = ({ invoice, printSettings }) => {
   ].join('\n');
 };
 
-export const getInvoiceExportFileName = (invoiceData) => `invoice-${invoiceData?.invoice_number || invoiceData?.id || 'rarebits'}.png`;
+export const getInvoiceExportFileName = (invoiceData, extension = 'png') => `invoice-${invoiceData?.invoice_number || invoiceData?.id || 'rarebits'}.${extension}`;
 

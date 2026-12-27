@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { preview } from 'vite';
+import { PDFDocument, PageSizes } from 'pdf-lib';
 import { readFileSync } from 'node:fs';
 import { db, initializeDatabase } from './fixture.mjs';
 import { handle, seed, snapshot, user } from './sales-api.mjs';
@@ -82,7 +83,30 @@ async function checkPageScroll() {
 }
 
 let failInvoiceSigning = false;
+async function checkPdf(download) {
+  assert.match(download.suggestedFilename(), /^invoice-.*\.pdf$/);
+  const pdf = await PDFDocument.load(readFileSync(await download.path()));
+  assert.equal(pdf.getPageCount(), 1);
+  assert.deepEqual(pdf.getPage(0).getSize(), { width: PageSizes.A4[0], height: PageSizes.A4[1] });
+  assert.match(pdf.getTitle(), /^Invois RB-INV-/);
+  assert.equal(pdf.getAuthor(), 'Test & Co');
+}
+
 async function checkWhatsApp() {
+  await button('Cetak').click();
+  const direct = page.waitForEvent('download');
+  await button('Muat turun PDF').click();
+  await checkPdf(await direct);
+  await button('Tutup').click();
+  await button('Cetak').click();
+  await button('Cetak A4').click();
+  await page.locator('iframe[title="Pratonton invois A4"]').waitFor();
+  const fromPreview = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Muat turun PDF' }).click();
+  await checkPdf(await fromPreview);
+  await button('Tutup').click();
+  console.log('PASS direct A4 PDF and print preview');
+
   const desktop = page.viewportSize();
   const dialog = page.getByRole('alertdialog');
   const recipient = dialog.getByLabel('Nombor WhatsApp (pilihan)');
@@ -114,14 +138,12 @@ async function checkWhatsApp() {
   const box = await link.boundingBox();
   assert(box && box.x >= 0 && box.x + box.width <= 390);
   const download = page.waitForEvent('download');
-  await button('Muat turun PNG').click();
-  const png = readFileSync(await (await download).path());
-  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(png.readUInt32BE(16), 1240 * 2); // A4 canvas renders at 2x.
+  await button('Muat turun PDF').click();
+  await checkPdf(await download);
   await button('Tutup').click();
   failInvoiceSigning = false;
   await page.setViewportSize(desktop);
-  console.log('PASS WhatsApp recipient, private link, invalid number and mobile PNG fallback');
+  console.log('PASS WhatsApp recipient, private link, invalid number and mobile PDF fallback');
 }
 
 async function checkPaperang() {
@@ -278,6 +300,11 @@ try {
         const signed = url.pathname.startsWith(storage + 'sign/');
         const key = url.pathname.slice(storage.length + (signed ? 5 : 0));
         assert(key.startsWith('wallet_receipts/' + user.id + '/invoice-shares/'));
+        assert(key.endsWith('.pdf'));
+        if (!signed && req.method() === 'POST') {
+          assert(req.postDataBuffer().includes(Buffer.from('%PDF-')));
+          assert(req.postDataBuffer().includes(Buffer.from('application/pdf')));
+        }
         const headers = { 'access-control-allow-origin': origin };
         if (signed && failInvoiceSigning) return route.fulfill({ status: 400, headers, json: { message: 'Test rejection' } });
         return route.fulfill({ status: 200, headers, json: signed ? { signedURL: '/object/sign/' + key + '?token=test' } : { Key: key } });

@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "vite",
-    "test": "node --test tests/core.test.js tests/account.test.js tests/backup.test.js tests/reconciliation.test.js",
+    "test": "node --test tests/core.test.js tests/account.test.js tests/backup.test.js tests/reconciliation.test.js tests/invoicePdf.test.js",
     "check:env": "node tools/check-env.js",
     "build": "node tools/generate-llms.js && vite build",
     "guardrail:build": "npm run build",
@@ -46,6 +46,7 @@
     "framer-motion": "^10.16.4",
     "jszip": "^3.10.1",
     "lucide-react": "^0.285.0",
+    "pdf-lib": "1.17.1",
     "qrcode": "^1.5.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
