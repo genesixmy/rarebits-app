@@ -32,7 +32,7 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toSnakeCase } from '@/lib/utils';
 import { createAutoInvoiceForSoldItem } from '@/hooks/useInvoices';
-import { canAccessPlugin } from '@/plugins/runtime/pluginRuntime';
+import { usePluginPreferences } from '@/plugins/runtime/usePluginPreferences';
 import PageBoundary from '@/components/layout/PageBoundary';
 
 const Dashboard = React.lazy(() => import('@/components/Dashboard'));
@@ -248,6 +248,7 @@ function App() {
   const isPublicInvoiceShareRoute = location.pathname.startsWith('/i/');
   const isPublicTournamentRoute = location.pathname.startsWith('/tournament/');
   const isPublicRoute = isPublicCatalogRoute || isPublicInvoiceShareRoute || isPublicTournamentRoute;
+  const { canManage } = usePluginPreferences(!isPublicRoute);
   const isKnowledgeBaseRoute = location.pathname === '/knowledge-base';
 
   // State for UI control
@@ -1268,7 +1269,7 @@ function App() {
     );
   }
 
-  const canAccessTournamentPlugin = canAccessPlugin('tournament');
+  const canAccessTournamentPlugin = canManage('tournament');
 
   const pageTitle = (() => {
     if (location.pathname.startsWith('/plugins/tournament')) return 'Tournament Plugin';

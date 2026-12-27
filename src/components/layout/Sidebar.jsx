@@ -1,3 +1,4 @@
+import { usePluginPreferences } from '@/plugins/runtime/usePluginPreferences';
 import React from 'react';
 import { version } from '../../../package.json';
 import { Link, useLocation } from 'react-router-dom';
@@ -38,7 +39,8 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
     { path: '/settings', label: 'Tetapan', icon: <Settings className="w-5 h-5" /> },
   ];
 
-  const pluginSidebarSections = getEnabledPluginSidebarSections();
+  const { canManage } = usePluginPreferences();
+  const pluginSidebarSections = getEnabledPluginSidebarSections().filter(section => canManage(section.pluginSlug));
   const showPluginSections = pluginSidebarSections.length > 0;
 
   const pluginIconMap = {

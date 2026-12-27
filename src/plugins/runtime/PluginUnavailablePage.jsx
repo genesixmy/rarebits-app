@@ -1,3 +1,4 @@
+import { usePluginPreferences } from './usePluginPreferences';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -6,6 +7,7 @@ import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { getPluginAccessState } from '@/plugins/runtime/pluginRuntime';
 
 const accessMessageMap = {
+  inactive: 'Plugin ini dinyahaktifkan untuk akaun anda. Aktifkan semula di Plugin Center.',
   not_found: 'Plugin tidak dijumpai dalam registry.',
   disabled: 'Plugin ini dimatikan (kill switch aktif).',
   coming_soon: 'Plugin ini belum dibuka untuk penggunaan.',
@@ -16,7 +18,15 @@ const accessMessageMap = {
 const PluginUnavailablePage = ({ pluginSlug }) => {
   const accessState = getPluginAccessState(pluginSlug);
   const pluginName = accessState.plugin?.name || 'Plugin';
-  const reason = accessState.reason || 'denied';
+  const { ready, isError, refetch } = usePluginPreferences();
+  if (isError) return (
+    <div role="alert">
+      <p>Gagal memuatkan tetapan plugin.</p>
+      <Button className="mt-3" onClick={() => refetch()}>Cuba lagi</Button>
+    </div>
+  );
+  if (!ready) return <p role="status">Memuatkan tetapan plugin…</p>;
+  const reason = accessState.canAccess ? 'inactive' : accessState.reason;
   const message = accessMessageMap[reason] || accessMessageMap.denied;
 
   return (
@@ -37,7 +47,7 @@ const PluginUnavailablePage = ({ pluginSlug }) => {
           <CardDescription>{message}</CardDescription>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          Akses plugin dikawal melalui manifest status di plugin runtime layer supaya core RareBits kekal stabil.
+          Data sedia ada dikekalkan.
         </CardContent>
       </Card>
     </div>

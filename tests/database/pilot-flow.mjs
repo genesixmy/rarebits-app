@@ -29,6 +29,50 @@ const clients = Array.from({ length: 11 }, (_, i) => ({
 let failedReportPath;
 let failStats = false;
 let failReminders = false;
+let rejectPreference = false;
+const preferenceWrites = [];
+async function checkPlugins() {
+  const toggle = page.getByRole('switch', { name: 'Tournament Manager' });
+  const menu = page.locator('aside a[href="/plugins/tournament"]');
+  await page.goto(origin + '/plugins');
+  await menu.first().waitFor({ state: 'attached' });
+  await toggle.click();
+  await button('Batal').click();
+  assert.equal(preferenceWrites.length, 0);
+  await toggle.click();
+  await button('Nyahaktifkan').click();
+  await page.getByRole('switch', { checked: false }).waitFor();
+  assert.equal(await menu.count(), 0);
+  assert.equal(await page.getByText('Buka Plugin').count(), 0);
+  assert.equal(await page.locator('aside a[href="/plugins"]').count(), 1);
+  await page.reload();
+  await page.getByRole('switch', { checked: false }).waitFor();
+  for (const suffix of ['', '/create', '/example']) {
+    await page.goto(origin + '/plugins/tournament' + suffix);
+    await page.getByText(/Plugin ini dinyahaktifkan untuk akaun anda/).waitFor();
+  }
+  await page.goto(origin + '/tournament/public-demo');
+  await page.getByRole('heading', { name: 'Demo Spectator' }).waitFor();
+  const guest = await browser.newPage({ serviceWorkers: 'block' });
+  await guest.route('**/*', respond);
+  await guest.goto(origin + '/tournament/public-demo');
+  await guest.getByRole('heading', { name: 'Demo Spectator' }).waitFor({ timeout: 8000 });
+  await guest.close();
+  await page.goto(origin + '/plugins');
+  rejectPreference = true;
+  await toggle.click();
+  await page.getByText(/Tetapan gagal disimpan/).waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  rejectPreference = false;
+  await toggle.click();
+  await page.getByText('Buka Plugin').waitFor();
+  await menu.first().waitFor({ state: 'attached' });
+  await page.reload();
+  await page.getByRole('switch', { checked: true }).waitFor();
+  assert.deepEqual(preferenceWrites, [false, true]);
+  console.log('PASS plugin cancel, disable, refresh, internal routes, public spectators, failed save and re-enable');
+}
+
 async function checkClientList() {
   failStats = true;
   await page.goto(origin + '/clients');
@@ -86,6 +130,18 @@ async function respond(route) {
       return route.fulfill({ status: 200, headers, contentType: 'image/png', body: image });
     }
     let json;
+    if (pathname === '/auth/v1/user' && req.method() === 'PUT') {
+      const { data } = req.postDataJSON();
+      assert.deepEqual(Object.keys(data), ['rarebit_plugin_tournament']);
+      if (rejectPreference) return route.fulfill({ status: 400, headers, json: { message: 'Test rejection' } });
+      preferenceWrites.push(data.rarebit_plugin_tournament);
+      Object.assign(user.user_metadata, data);
+      return route.fulfill({ status: 200, headers, json: user });
+    }
+    if (pathname === '/rest/v1/rpc/get_tournament_public_view') {
+      assert.equal(req.postDataJSON().p_public_code, 'public-demo');
+      return route.fulfill({ status: 200, headers, json: { tournament: { name: 'Demo Spectator' } } });
+    }
     const stats = pathname === '/rest/v1/invoices' && new URL(req.url()).searchParams.get('client_id') === 'not.is.null';
     if (pathname === failedReportPath || (stats && failStats) || (pathname === '/rest/v1/reminders' && failReminders)) {
       return route.fulfill({ status: 503, headers, json: { message: 'Temporary test failure' } });
@@ -163,6 +219,7 @@ try {
     await page.getByRole('heading', { name: heading }).first().waitFor();
   }
   console.log('PASS failed reports do not show zero totals and recover on retry');
+  await checkPlugins();
   await checkClientList();
   failReminders = true;
   await page.goto(origin + '/reminders');
