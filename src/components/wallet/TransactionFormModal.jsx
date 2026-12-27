@@ -1,3 +1,4 @@
+import { businessDate } from '@/lib/businessDates';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,7 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
   const [formData, setFormData] = useState({
     wallet_id: '',
     amount: '',
-    transaction_date: new Date().toISOString().split('T')[0],
+    transaction_date: businessDate(),
     description: '',
     category: '',
   });
@@ -96,7 +97,7 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
       setFormData({
         wallet_id: transaction.wallet_id || wallets[0]?.id || '',
         amount: parsedAmount ? parsedAmount.toString() : '',
-        transaction_date: transaction.transaction_date || new Date().toISOString().split('T')[0],
+        transaction_date: transaction.transaction_date || businessDate(),
         description: transaction.description || '',
         category: transaction.category || (nextType === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT ? 'Pelarasan' : ''),
       });
@@ -108,7 +109,7 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
       setFormData({
         wallet_id: wallets[0]?.id || '',
         amount: '',
-        transaction_date: new Date().toISOString().split('T')[0],
+        transaction_date: businessDate(),
         description: '',
         category: '',
       });
@@ -133,9 +134,13 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
     }
   }, [type, isEditing]);
 
+  // A new balance adjustment posts immediately. The RPC has no date parameter.
+  const postsNow = !isEditing && type === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT;
+  const postingDate = postsNow ? businessDate() : formData.transaction_date;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.wallet_id || !formData.amount || !formData.transaction_date) {
+    if (!formData.wallet_id || !formData.amount || !postingDate) {
       toast({ title: "Ralat Pengesahan", description: "Sila isi semua medan yang diperlukan.", variant: "destructive" });
       return;
     }
@@ -154,6 +159,7 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
     const dataToSave = {
       ...formData,
       id: transaction?.id,
+      transaction_date: postingDate,
       type,
       amount: Math.abs(parsedAmount),
       category: type === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT ? 'Pelarasan' : formData.category,
@@ -326,9 +332,11 @@ const TransactionFormModal = ({ transaction, wallets, onSave, onCancel, isSaving
 
             <div>
               <label className="mb-2 block text-sm font-medium text-muted-foreground">Tarikh Transaksi *</label>
+              {postsNow && <p className="mb-2 text-xs text-muted-foreground">Pelarasan direkodkan pada tarikh semasa di Malaysia.</p>}
               <Input
                 type="date"
-                value={formData.transaction_date}
+                value={postingDate}
+                disabled={postsNow}
                 onChange={(e) => setFormData((prev) => ({ ...prev, transaction_date: e.target.value }))}
                 required
               />

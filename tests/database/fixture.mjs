@@ -33,6 +33,8 @@ export async function initializeDatabase() {
   await db.exec(readFileSync(migration, 'utf8'));
   const refundMigration = new URL('../../supabase/migrations/20261226000088_preserve_invoice_refund_type.sql', import.meta.url);
   await db.exec(readFileSync(refundMigration, 'utf8'));
+  const malaysia = new URL('../../supabase/migrations/20261227000089_malaysia_invoice_dates.sql', import.meta.url);
+  await db.exec(readFileSync(malaysia, 'utf8'));
   await db.exec(`
     RESET search_path;
     SET row_security = on;

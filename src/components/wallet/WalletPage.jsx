@@ -1,3 +1,4 @@
+import { fetchWalletLedger, fetchWallets, walletBalance } from './walletReport';
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -53,17 +54,7 @@ import {
 } from "@/components/ui/tooltip";
 
 
-const fetchWallets = async (userId) => {
-  const { data, error } = await supabase.from('wallets').select('*').eq('user_id', userId).order('created_at', { ascending: true });
-  if (error) throw error;
-  return data;
-};
-
-const fetchTransactions = async (userId) => {
-  const { data, error } = await supabase.from('transactions').select('*, wallets(name, account_type)').eq('user_id', userId).order('transaction_date', { ascending: false }).order('created_at', { ascending: false });
-  if (error) throw error;
-  return data;
-};
+const fetchTransactions = (userId) => fetchWalletLedger(supabase, userId);
 
 const ACCOUNT_TYPE_FILTER_OPTIONS = [
   {
@@ -191,7 +182,7 @@ const WalletPage = () => {
 
   const { data: allWallets = [], isLoading: isLoadingWallets, isError: isWalletsError, refetch: refetchWallets, isRefetching: isRefetchingWallets } = useQuery({
     queryKey: ['wallets', user?.id],
-    queryFn: () => fetchWallets(user.id),
+    queryFn: () => fetchWallets(supabase, user.id),
     enabled: !!user,
     staleTime: 0, // Consider data always stale so refetch updates display
     gcTime: 1000 * 60 * 5, // Cache for 5 minutes
@@ -666,7 +657,7 @@ const WalletPage = () => {
     return allWallets.filter(w => w.account_type === accountTypeFilter);
   }, [allWallets, accountTypeFilter]);
 
-  const totalBalance = filteredWallets.reduce((sum, wallet) => sum + parseFloat(wallet.balance), 0);
+  const totalBalance = walletBalance(filteredWallets);
 
   if (isLoadingWallets || isLoadingTransactions) {
     return (

@@ -1,5 +1,12 @@
 # RareBits changelog
 
+## Unreleased — Phase 3C
+
+- Reset page scroll on navigation and browser Back, including mobile navigation.
+- Use the Malaysian business day for new item, invoice, transaction and transfer dates. A new manual balance adjustment posts immediately. Use the posting date for Wallet charts, statements and exports. Keep the recording timestamp in a separate CSV column.
+- Sum all Business wallets on the Dashboard and use the same 30 calendar days for sales and expenses. Keep empty receipt filters empty and exclude out-of-scope transfer legs from Wallet charts. Fetch the ledger in ordered pages.
+- Migration 89 has been tested in a disposable PostgreSQL instance only. It needs a separate deployment for server-generated dates. Existing rows retain their stored dates. See the [test notes](tests/database/README.md#phase-3c-reconciliation).
+
 ## 0.1.2 - 2026-12-27
 
 - Download individual Wallet receipts directly from the wallet, account and receipt views. Check for empty files and HTML errors before saving a receipt or adding it to a ZIP.

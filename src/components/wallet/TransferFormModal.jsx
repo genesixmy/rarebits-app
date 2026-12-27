@@ -1,3 +1,4 @@
+import { businessDate } from '@/lib/businessDates';
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ const TransferFormModal = ({ wallets, onSave, onCancel, isSaving, initialSourceW
     source_wallet_id: '',
     destination_wallet_id: '',
     amount: '',
-    transaction_date: new Date().toISOString().split('T')[0],
+    transaction_date: businessDate(),
     description: 'Pemindahan Dana',
   });
 

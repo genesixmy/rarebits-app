@@ -1,3 +1,4 @@
+import { fetchWalletLedger } from './walletReport';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -47,23 +48,7 @@ const fetchWalletDetails = async (walletId, userId) => {
   return data;
 };
 
-const fetchWalletTransactions = async (walletId, userId) => {
-  const { data, error } = await supabase
-    .from('transactions')
-    .select('*, wallets(name, account_type)')
-    .eq('user_id', userId)
-    .eq('wallet_id', walletId)
-    .order('transaction_date', { ascending: false })
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    console.error("Supabase fetch error:", error);
-    throw error;
-  }
-  
-  return data;
-};
-
+const fetchWalletTransactions = (walletId, userId) => fetchWalletLedger(supabase, userId, walletId);
 
 const fetchAllWallets = async (userId) => {
   const { data, error } = await supabase.from('wallets').select('*').eq('user_id', userId).order('created_at');

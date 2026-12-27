@@ -1,6 +1,7 @@
 // Run separately in a disposable directory. See tests/database/README.md.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { walletBalance, walletReport } from '../../src/components/wallet/walletReport.js';
 import { db, initializeDatabase, owner, other } from './fixture.mjs';
 import { calculateRealityCheck } from '../../src/lib/dashboardRealityCheck.js';
 import { buildFinancialMetricsFromSalesLines } from '../../src/lib/financialDefinitions.js';
@@ -216,6 +217,15 @@ async function checkDashboard(revenue, profit, units) {
   const ledger = await one(`SELECT sum(CASE WHEN type = 'sale' THEN amount ELSE -amount END)::float8 AS net
     FROM transactions WHERE invoice_id = '${invoice}' OR (reference_type = 'invoice' AND reference_id = '${invoice}')`);
   assert.equal(ledger.net, revenue);
+  const { rows: postings } = await db.query('SELECT to_jsonb(t) AS tx FROM transactions t');
+  const transactions = postings.map(row => row.tx);
+  const { wallet_id: id, transaction_date: today } = transactions[0];
+  const report = walletReport(transactions, [{ id }], {
+    summaryWalletId: id, chartWalletId: 'all', days: 1, today, monthValue: today.slice(0, 7),
+  });
+  assert.equal(report.summary.net, revenue);
+  assert.equal(report.trend[0].Masuk - report.trend[0].Keluar, revenue);
+  assert.equal(report.monthlyRows.length, transactions.length);
 }
 
 withPaidInvoice('Dashboard, wallet and sales agree after reversal and repayment', async () => {
@@ -337,4 +347,44 @@ withPaidInvoice('inventory and backup records must be created under the signed-i
   }
   await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
   assert.deepEqual(await state(), paid);
+});
+
+// Set a session date that disagrees with Malaysia regardless of the real test time.
+withInvoice('invoice numbering, payment, reversal and refunds use Malaysia dates without changing the session', async () => {
+  const { zone, day } = await one(`SELECT
+    CASE WHEN (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date =
+      (now() AT TIME ZONE 'Etc/GMT+12')::date THEN 'Pacific/Kiritimati' ELSE 'Etc/GMT+12' END AS zone,
+    (now() AT TIME ZONE 'Asia/Kuala_Lumpur')::date::text AS day`);
+  await db.query("SELECT set_config('TimeZone', $1, true)", [zone]);
+  assert.notEqual((await one('SELECT current_date::text AS day')).day, day);
+  const generated = await one("SELECT generate_invoice_number(auth.uid()) AS number");
+  assert.equal(generated.number, 'RB-INV-' + day.replaceAll('-', '') + '-001');
+  await db.exec("UPDATE invoices SET invoice_date = DEFAULT");
+  assert.equal((await one('SELECT invoice_date::text AS day FROM invoices')).day, day);
+  await rpc(pay);
+  await rpc(reverse);
+  await rpc(pay);
+  await rpc(refund);
+  await rpc(returnOne);
+  const { rows } = await db.query("SELECT transaction_date::text AS day FROM transactions");
+  assert.deepEqual(rows.map(row => row.day), Array(5).fill(day));
+  assert.equal((await one("SELECT current_setting('TimeZone') AS zone")).zone, zone);
+  assert.deepEqual(await state(), { stock: 4, balance: 115, status: 'partially_returned', total: 15, sales: 2 });
+  await rpc("adjust_wallet_balance_manually(auth.uid(), (SELECT id FROM wallets), 110)");
+  assert.equal((await one("SELECT transaction_date::text AS day FROM transactions WHERE type = 'pelarasan_manual_kurang'")).day, day);
+});
+
+withInvoice('separate business wallets and personal cash reconcile across payment and reversal', async () => {
+  await db.exec(`INSERT INTO wallets (user_id, name, balance, account_type, created_at)
+    VALUES (auth.uid(), 'Second', 10.25, 'Business', now() + interval '1 day'),
+           (auth.uid(), 'Personal', 800, 'Personal', now() - interval '1 day')`);
+  const balances = async () => {
+    const { rows } = await db.query('SELECT balance::float8, account_type FROM wallets');
+    return ['Business', 'Personal'].map(type => walletBalance(rows.filter(row => row.account_type === type)));
+  };
+  assert.deepEqual(await balances(), [110.25, 800]);
+  await rpc(pay);
+  assert.deepEqual(await balances(), [160.25, 800]);
+  await rpc(reverse);
+  assert.deepEqual(await balances(), [110.25, 800]);
 });

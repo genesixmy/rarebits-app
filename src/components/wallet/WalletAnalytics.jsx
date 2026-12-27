@@ -1,17 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { BUSINESS_ZONE, businessDate } from '@/lib/businessDates';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { Download, Loader2 } from 'lucide-react';
-import { supabase } from '@/lib/customSupabaseClient';
-import { useAuth } from '@/contexts/SupabaseAuthContext';
+import { Download } from 'lucide-react';
+import { walletReport } from './walletReport';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/components/ui/use-toast';
 import {
-  TRANSACTION_CLASSIFICATIONS,
   classificationLabel,
   getTransactionDirection,
   resolveTransactionClassification,
@@ -43,195 +41,6 @@ const WALLET_GRAPH_THEME = {
   tooltipShadow: '0 10px 30px -16px rgba(15, 23, 42, 0.45)',
 };
 
-const getCurrentMonthValue = () => {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  return `${now.getFullYear()}-${month}`;
-};
-
-const getMonthBounds = (monthValue) => {
-  const [year, month] = monthValue.split('-').map(Number);
-  const start = new Date(year, month - 1, 1);
-  const end = new Date(year, month, 1);
-  return { start, end };
-};
-
-const buildLocalTrend = (transactions, selectedWalletId, days) => {
-  const endDate = new Date();
-  endDate.setHours(23, 59, 59, 999);
-
-  const startDate = new Date();
-  startDate.setDate(endDate.getDate() - (days - 1));
-  startDate.setHours(0, 0, 0, 0);
-
-  const map = new Map();
-  for (let cursor = new Date(startDate); cursor <= endDate; cursor.setDate(cursor.getDate() + 1)) {
-    const key = cursor.toISOString().split('T')[0];
-    map.set(key, { tx_date: key, inflow: 0, outflow: 0 });
-  }
-
-  (transactions || []).forEach((tx) => {
-    if (selectedWalletId !== 'all' && tx.wallet_id !== selectedWalletId) return;
-    const dateKey = new Date(tx.created_at || tx.transaction_date || tx.updated_at).toISOString().split('T')[0];
-    if (!map.has(dateKey)) return;
-
-    const classification = resolveTransactionClassification(tx);
-    const direction = getTransactionDirection(tx);
-    const amount = Math.abs(parseFloat(tx.amount) || 0);
-    const row = map.get(dateKey);
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.SALE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TOPUP ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_IN
-    ) {
-      row.inflow += amount;
-      return;
-    }
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.EXPENSE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_OUT
-    ) {
-      row.outflow += amount;
-      return;
-    }
-
-    if (classification === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT) {
-      if (direction < 0) {
-        row.outflow += amount;
-      } else {
-        row.inflow += amount;
-      }
-    }
-  });
-
-  return Array.from(map.values());
-};
-
-const buildLocalBreakdown = (transactions, selectedWalletId, days) => {
-  const endDate = new Date();
-  endDate.setHours(23, 59, 59, 999);
-
-  const startDate = new Date();
-  startDate.setDate(endDate.getDate() - (days - 1));
-  startDate.setHours(0, 0, 0, 0);
-
-  const inflowMap = new Map();
-  const outflowMap = new Map();
-
-  (transactions || []).forEach((tx) => {
-    if (selectedWalletId !== 'all' && tx.wallet_id !== selectedWalletId) return;
-    const createdAt = new Date(tx.created_at || tx.transaction_date || tx.updated_at);
-    if (createdAt < startDate || createdAt >= endDate) return;
-
-    const classification = resolveTransactionClassification(tx);
-    const direction = getTransactionDirection(tx);
-    const amount = Math.abs(parseFloat(tx.amount) || 0);
-    if (!amount) return;
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.SALE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TOPUP ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_IN
-    ) {
-      inflowMap.set(classification, (inflowMap.get(classification) || 0) + amount);
-      return;
-    }
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.EXPENSE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_OUT
-    ) {
-      outflowMap.set(classification, (outflowMap.get(classification) || 0) + amount);
-      return;
-    }
-
-    if (classification === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT) {
-      if (direction < 0) {
-        outflowMap.set(classification, (outflowMap.get(classification) || 0) + amount);
-      } else {
-        inflowMap.set(classification, (inflowMap.get(classification) || 0) + amount);
-      }
-    }
-  });
-
-  return {
-    inflow: Array.from(inflowMap.entries()).map(([flow_type, total]) => ({ flow_type, total })),
-    outflow: Array.from(outflowMap.entries()).map(([flow_type, total]) => ({ flow_type, total })),
-  };
-};
-
-const buildLocalMonthlySummary = (transactions, walletId, monthValue) => {
-  const { start, end } = getMonthBounds(monthValue);
-  let inflow = 0;
-  let outflow = 0;
-
-  (transactions || []).forEach((tx) => {
-    if (tx.wallet_id !== walletId) return;
-    const createdAt = new Date(tx.created_at || tx.transaction_date || tx.updated_at);
-    if (createdAt < start || createdAt >= end) return;
-
-    const classification = resolveTransactionClassification(tx);
-    const direction = getTransactionDirection(tx);
-    const amount = Math.abs(parseFloat(tx.amount) || 0);
-    if (!amount) return;
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.SALE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TOPUP ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_IN
-    ) {
-      inflow += amount;
-      return;
-    }
-
-    if (
-      classification === TRANSACTION_CLASSIFICATIONS.EXPENSE ||
-      classification === TRANSACTION_CLASSIFICATIONS.TRANSFER_OUT
-    ) {
-      outflow += amount;
-      return;
-    }
-
-    if (classification === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT) {
-      if (direction < 0) {
-        outflow += amount;
-      } else {
-        inflow += amount;
-      }
-    }
-  });
-
-  return {
-    inflow,
-    outflow,
-    net: inflow - outflow,
-  };
-};
-
-const buildLocalMonthlyTransactions = (transactions, walletId, monthValue) => {
-  const { start, end } = getMonthBounds(monthValue);
-  return (transactions || [])
-    .filter((tx) => {
-      if (tx.wallet_id !== walletId) return false;
-      const createdAt = new Date(tx.created_at || tx.transaction_date || tx.updated_at);
-      return createdAt >= start && createdAt < end;
-    })
-    .map((tx) => ({
-      created_at: tx.created_at || tx.transaction_date || tx.updated_at,
-      transaction_type: tx.transaction_type || '',
-      legacy_type: tx.type || '',
-      description: tx.description || '',
-      category: tx.category || '',
-      amount: parseFloat(tx.amount) || 0,
-      wallet_id: tx.wallet_id,
-      invoice_id: tx.invoice_id || null,
-      transfer_id: tx.transfer_id || null,
-    }))
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-};
-
 const csvCell = (value) => {
   if (value === null || value === undefined) return '';
   const stringValue = String(value);
@@ -239,20 +48,15 @@ const csvCell = (value) => {
 };
 
 const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
-  const { user } = useAuth();
   const { toast } = useToast();
 
   const [days, setDays] = useState(30);
   const [chartWalletId, setChartWalletId] = useState('all');
-  const [monthValue, setMonthValue] = useState(getCurrentMonthValue());
+  const [monthValue, setMonthValue] = useState(() => businessDate().slice(0, 7));
   const [summaryWalletId, setSummaryWalletId] = useState(wallets[0]?.id || '');
 
-  const hasScopedWallets = wallets.length > 0;
-  const chartWalletParam = chartWalletId === 'all' ? null : chartWalletId;
   const hasWalletSelector = wallets.length > 1;
   const selectedSummaryWallet = wallets.find((wallet) => wallet.id === summaryWalletId) || null;
-  const canRunChartRpc = hasScopedWallets && chartWalletId !== 'all';
-  const isSummaryWalletInScope = wallets.some((wallet) => wallet.id === summaryWalletId);
 
   useEffect(() => {
     if (chartWalletId === 'all') return;
@@ -266,119 +70,15 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
     setSummaryWalletId(wallets[0]?.id || '');
   }, [wallets, summaryWalletId]);
 
-  const trendQuery = useQuery({
-    queryKey: ['wallet-cashflow-trend', user?.id, chartWalletParam, days],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_wallet_cashflow_trend', {
-        p_user_id: user.id,
-        p_wallet_id: chartWalletParam,
-        p_days: days,
-      });
-
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user?.id && canRunChartRpc,
-  });
-
-  const breakdownQuery = useQuery({
-    queryKey: ['wallet-cashflow-breakdown', user?.id, chartWalletParam, days],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_wallet_cashflow_breakdown', {
-        p_user_id: user.id,
-        p_wallet_id: chartWalletParam,
-        p_days: days,
-      });
-
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user?.id && canRunChartRpc,
-  });
-
-  const monthlySummaryQuery = useQuery({
-    queryKey: ['wallet-monthly-summary', user?.id, summaryWalletId, monthValue],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_wallet_monthly_summary', {
-        p_user_id: user.id,
-        p_wallet_id: summaryWalletId,
-        p_month_start: `${monthValue}-01`,
-      });
-
-      if (error) throw error;
-      return data?.[0] || { inflow: 0, outflow: 0, net: 0 };
-    },
-    enabled: !!user?.id && !!summaryWalletId && isSummaryWalletInScope,
-  });
-
-  const monthlyTransactionsQuery = useQuery({
-    queryKey: ['wallet-monthly-transactions-export', user?.id, summaryWalletId, monthValue],
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_wallet_monthly_transactions_export', {
-        p_user_id: user.id,
-        p_wallet_id: summaryWalletId,
-        p_month_start: `${monthValue}-01`,
-      });
-
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: !!user?.id && !!summaryWalletId && isSummaryWalletInScope,
-  });
-
-  const fallbackTrend = useMemo(
-    () => buildLocalTrend(transactions, chartWalletId, days),
-    [transactions, chartWalletId, days]
+  const today = businessDate();
+  const { trend, summary, monthlyRows, breakdownRows } = useMemo(
+    () => walletReport(transactions, wallets, { chartWalletId, summaryWalletId, monthValue, days, today }),
+    [transactions, wallets, chartWalletId, summaryWalletId, monthValue, days, today]
   );
-  const fallbackBreakdown = useMemo(
-    () => buildLocalBreakdown(transactions, chartWalletId, days),
-    [transactions, chartWalletId, days]
-  );
-  const fallbackSummary = useMemo(
-    () => buildLocalMonthlySummary(transactions, summaryWalletId, monthValue),
-    [transactions, summaryWalletId, monthValue]
-  );
-  const fallbackMonthlyTransactions = useMemo(
-    () => buildLocalMonthlyTransactions(transactions, summaryWalletId, monthValue),
-    [transactions, summaryWalletId, monthValue]
-  );
-
-  // Prefer local transaction dataset from WalletPage for immediate UI consistency after mutations.
-  // RPC remains as fallback when local dataset is empty.
-  const hasLocalTransactions = Array.isArray(transactions) && transactions.length > 0;
-  const useAnalyticsFallback =
-    !canRunChartRpc || hasLocalTransactions || trendQuery.isError || breakdownQuery.isError;
-  const useSummaryFallback =
-    !hasScopedWallets ||
-    !summaryWalletId ||
-    !isSummaryWalletInScope ||
-    hasLocalTransactions ||
-    monthlySummaryQuery.isError ||
-    monthlyTransactionsQuery.isError;
-
-  const trendRows = useMemo(() => {
-    const baseRows = useAnalyticsFallback ? fallbackTrend : (trendQuery.data || []);
-    return baseRows.map((row) => {
-      const dateValue = row.tx_date || row.date;
-      const normalizedDate = new Date(dateValue);
-      return {
-        date: normalizedDate.toISOString().split('T')[0],
-        label: normalizedDate.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' }),
-        Masuk: parseFloat(row.inflow || 0),
-        Keluar: parseFloat(row.outflow || 0),
-      };
-    });
-  }, [fallbackTrend, trendQuery.data, useAnalyticsFallback]);
-
-  const breakdownRows = useMemo(() => {
-    if (useAnalyticsFallback) {
-      return [
-        ...fallbackBreakdown.inflow.map((row) => ({ flow_group: 'inflow', ...row })),
-        ...fallbackBreakdown.outflow.map((row) => ({ flow_group: 'outflow', ...row })),
-      ];
-    }
-    return breakdownQuery.data || [];
-  }, [breakdownQuery.data, fallbackBreakdown, useAnalyticsFallback]);
+  const trendRows = useMemo(() => trend.map(row => ({
+    ...row,
+    label: new Date(row.date).toLocaleDateString('ms-MY', { timeZone: 'UTC', day: '2-digit', month: 'short' }),
+  })), [trend]);
 
   const inflowBreakdown = useMemo(
     () =>
@@ -404,24 +104,6 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
     [breakdownRows]
   );
 
-  const summary = useMemo(() => {
-    if (useSummaryFallback) {
-      return fallbackSummary;
-    }
-    return {
-      inflow: parseFloat(monthlySummaryQuery.data?.inflow || 0),
-      outflow: parseFloat(monthlySummaryQuery.data?.outflow || 0),
-      net: parseFloat(monthlySummaryQuery.data?.net || 0),
-    };
-  }, [fallbackSummary, monthlySummaryQuery.data, useSummaryFallback]);
-
-  const monthlyRows = useMemo(
-    () => (useSummaryFallback ? fallbackMonthlyTransactions : (monthlyTransactionsQuery.data || [])),
-    [fallbackMonthlyTransactions, monthlyTransactionsQuery.data, useSummaryFallback]
-  );
-
-  const isAnalyticsLoading = !useAnalyticsFallback && (trendQuery.isLoading || breakdownQuery.isLoading);
-  const isSummaryLoading = !useSummaryFallback && (monthlySummaryQuery.isLoading || monthlyTransactionsQuery.isLoading);
   const hasTrendData = trendRows.some((row) => row.Masuk > 0 || row.Keluar > 0);
 
   const handleExportMonthlyCsv = () => {
@@ -444,25 +126,16 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
       [],
     ];
 
-    const headers = ['Date', 'Time', 'Type', 'Description', 'Amount', 'Wallet Name', 'Reference'];
+    const headers = ['Transaction Date', 'Recorded At (MYT)', 'Type', 'Description', 'Amount', 'Wallet Name', 'Reference'];
 
     const rows = monthlyRows.map((tx) => {
-      const normalizedTx = {
-        transaction_type: tx.transaction_type,
-        type: tx.legacy_type || tx.type,
-        amount: tx.amount,
-        category: tx.category,
-        invoice_id: tx.invoice_id,
-      };
-      const classification = resolveTransactionClassification(normalizedTx);
-      const direction = getTransactionDirection(normalizedTx);
-      const amountValue = Math.abs(parseFloat(tx.amount) || 0) * (direction < 0 ? -1 : 1);
-      const datetime = new Date(tx.created_at);
+      const classification = resolveTransactionClassification(tx);
+      const amountValue = Math.abs(Number(tx.amount)) * getTransactionDirection(tx);
       const reference = tx.invoice_id || tx.transfer_id || '';
 
       return [
-        datetime.toLocaleDateString('ms-MY'),
-        datetime.toLocaleTimeString('ms-MY', { hour: '2-digit', minute: '2-digit' }),
+        tx.transaction_date,
+        new Date(tx.created_at).toLocaleString('ms-MY', { timeZone: BUSINESS_ZONE }),
         classificationLabel(classification),
         tx.description || tx.category || '-',
         amountValue.toFixed(2),
@@ -477,8 +150,8 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
       ...rows.map((line) => line.map(csvCell).join(',')),
     ];
 
-    const csvContent = `data:text/csv;charset=utf-8,${csvLines.join('\n')}`;
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = csvLines.join('\n');
+    const encodedUri = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
     link.setAttribute('download', `ringkasan_wallet_${walletName.replace(/\s+/g, '_')}_${monthValue}.csv`);
@@ -498,9 +171,9 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
             variant="outline"
             className="gap-2"
             onClick={handleExportMonthlyCsv}
-            disabled={!summaryWalletId || isSummaryLoading}
+            disabled={!summaryWalletId}
           >
-            {isSummaryLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+            <Download className="h-4 w-4" />
             Export CSV
           </Button>
         </CardHeader>
@@ -610,11 +283,7 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
           </div>
         </CardHeader>
         <CardContent>
-          {isAnalyticsLoading ? (
-            <div className="flex h-[300px] items-center justify-center">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-            </div>
-          ) : !hasTrendData ? (
+          {!hasTrendData ? (
             <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">
               Tiada transaksi untuk julat masa ini.
             </div>
@@ -688,11 +357,7 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
             <CardTitle>Pecahan Masuk</CardTitle>
           </CardHeader>
           <CardContent>
-            {isAnalyticsLoading ? (
-              <div className="flex h-[220px] items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              </div>
-            ) : inflowBreakdown.length === 0 ? (
+            {inflowBreakdown.length === 0 ? (
               <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">Tiada aliran masuk.</div>
             ) : (
               <ResponsiveContainer width="100%" height={220}>
@@ -740,11 +405,7 @@ const WalletAnalytics = ({ wallets = [], transactions = [] }) => {
             <CardTitle>Pecahan Keluar</CardTitle>
           </CardHeader>
           <CardContent>
-            {isAnalyticsLoading ? (
-              <div className="flex h-[220px] items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin text-primary" />
-              </div>
-            ) : outflowBreakdown.length === 0 ? (
+            {outflowBreakdown.length === 0 ? (
               <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">Tiada aliran keluar.</div>
             ) : (
               <ResponsiveContainer width="100%" height={220}>

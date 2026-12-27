@@ -128,6 +128,21 @@ try {
   assert.equal(await page.getByText('Popup disekat').count(), 0);
   console.log('PASS individual receipt download without popup');
 
+  // Record a January posting in February. The selected month and export must agree.
+  await db.exec(`UPDATE transactions SET transaction_date = '2026-01-31',
+    created_at = '2026-02-01 01:30:00+08', description = 'Receipt #25'`);
+  await page.goto(origin + '/wallet');
+  await button('Export CSV').waitFor();
+  await page.locator('input[type=date]').first().fill('2026-01-01');
+  await page.getByText('Net', { exact: true }).locator('..').getByText('RM 25.00').waitFor();
+  const statement = page.waitForEvent('download');
+  await button('Export CSV').click();
+  const csv = readFileSync(await (await statement).path(), 'utf8');
+  assert(csv.includes('"Net","25.00"') && csv.includes('"2026-01-31"') && csv.includes('Receipt #25'));
+  await page.locator('input[type=date]').first().fill('2026-02-01');
+  await page.getByText('Net', { exact: true }).locator('..').getByText('RM 0.00').waitFor();
+  console.log('PASS wallet month boundary, backdated posting and CSV');
+
   await page.locator('header button[aria-haspopup=menu]').click();
   await page.getByText('Log Keluar', { exact: true }).click();
   await page.locator('input[type=email]').waitFor();

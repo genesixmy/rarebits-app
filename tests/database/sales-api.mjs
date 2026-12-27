@@ -122,6 +122,13 @@ async function read(table, params) {
     invoice_item_returns: returns, invoice_refunds: refunds,
   }[table];
   return result.filter(row => [...params].every(([key, value]) => {
+    if ((key === 'transaction_date' || key === 'created_at') && /^(gte|lte|lt)\./.test(value)) {
+      const [operator, ...rest] = value.split('.');
+      const bound = rest.join('.');
+      const left = key === 'created_at' ? new Date(row[key]).getTime() : row[key];
+      const right = key === 'created_at' ? Date.parse(bound) : bound;
+      return operator === 'gte' ? left >= right : operator === 'lt' ? left < right : left <= right;
+    }
     if (value.startsWith('eq.')) return String(row[key]) === value.slice(3);
     if (value.startsWith('neq.')) return String(row[key]) !== value.slice(4);
     if (value.startsWith('in.(')) return value.slice(4, -1).split(',').includes(String(row[key]));

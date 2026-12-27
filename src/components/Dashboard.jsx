@@ -1,3 +1,5 @@
+import { businessRange, inDateRange, malaysiaBounds } from '@/lib/businessDates';
+import { fetchWallets, walletBalance } from './wallet/walletReport';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -66,29 +68,6 @@ import {
   getSaleLineItemSubtotal,
   getSaleLineNetQuantity,
 } from '@/lib/financialDefinitions';
-
-const getInitialDateRange = () => {
-  const today = new Date();
-  const rollingStartDate = new Date(today);
-  rollingStartDate.setDate(today.getDate() - 29);
-
-  const formatDate = (date) => {
-    const d = new Date(date);
-    let month = '' + (d.getMonth() + 1);
-    let day = '' + d.getDate();
-    const year = d.getFullYear();
-
-    if (month.length < 2) month = '0' + month;
-    if (day.length < 2) day = '0' + day;
-
-    return [year, month, day].join('-');
-  }
-
-  return {
-    startDate: formatDate(rollingStartDate),
-    endDate: formatDate(today)
-  };
-};
 
 const getLocalDateKey = (date = new Date()) => {
   const year = date.getFullYear();
@@ -789,8 +768,8 @@ const DashboardKpiGrid = ({
     {
       key: 'wallet',
       title: 'Baki Duit Semasa',
-      value: formatRM(parseFloat(businessWalletBalance?.balance || 0)),
-      subtext: businessWalletBalance?.name ? `${businessWalletBalance.name} (live)` : 'Wallet Business',
+      value: formatRM(businessWalletBalance),
+      subtext: 'Semua Wallet Business',
       icon: Wallet,
       tone: 'bg-indigo-100 text-indigo-700',
     },
@@ -879,7 +858,7 @@ const DashboardFiltersBar = ({
             <div className="flex items-end">
               <Button
                 variant="outline"
-                onClick={() => setDateRange(getInitialDateRange())}
+                onClick={() => setDateRange(businessRange())}
                 className="h-9 w-full rounded-xl border-white/80 bg-white/80 md:w-auto"
               >
                 Tetapkan Semula
@@ -1504,7 +1483,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   const { theme } = useTheme();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [dateRange, setDateRange] = useState(getInitialDateRange());
+  const [dateRange, setDateRange] = useState(() => businessRange());
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [isDeadCapitalTooltipOpen, setIsDeadCapitalTooltipOpen] = useState(false);
   const [isReminderPreviewOpen, setIsReminderPreviewOpen] = useState(false);
@@ -1862,68 +1841,25 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     staleTime: 5 * 60 * 1000,
   });
 
-  // Fetch Business wallet IDs
-  const { data: businessWallets = [] } = useQuery({
-    queryKey: ['business-wallets', userId],
-    queryFn: async () => {
-      if (!userId) return [];
-      
-      const { data, error } = await supabase
-        .from('wallets')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('account_type', 'Business');
-      
-      if (error) {
-        console.error('[Dashboard] Error fetching business wallets:', error);
-        return [];
-      }
-      return data || [];
-    },
-    enabled: !!userId
-  });
-
-  const businessWalletIds = businessWallets.map(w => w.id);
-
-  // Fetch primary business wallet balance (independent from date filters)
-  const { data: businessWalletBalance = null } = useQuery({
-    queryKey: ['dashboard-business-wallet-balance', userId],
-    queryFn: async () => {
-      if (!userId) return null;
-
-      const { data, error } = await supabase
-        .from('wallets')
-        .select('id, name, balance, account_type, created_at')
-        .eq('user_id', userId)
-        .eq('account_type', 'Business')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-
-      if (error) {
-        console.error('[Dashboard] Error fetching business wallet balance:', error);
-        return null;
-      }
-
-      return data || null;
-    },
+  const { data: wallets = [] } = useQuery({
+    queryKey: ['wallets', userId],
+    queryFn: () => fetchWallets(supabase, userId),
     enabled: !!userId,
     refetchOnWindowFocus: true,
-    staleTime: 30 * 1000,
+    refetchOnMount: 'always',
   });
+  const businessWallets = wallets.filter(wallet => wallet.account_type === 'Business');
+  const businessWalletIds = businessWallets.map(wallet => wallet.id);
+  const businessWalletBalance = walletBalance(businessWallets);
 
   // Fetch Business expenses only
   const { data: businessExpenses = { total: 0, nonShipping: 0, shipping: 0 } } = useQuery({
-    queryKey: ['dashboard-expenses', userId, businessWalletIds.length, dateRange.startDate, dateRange.endDate],
+    queryKey: ['dashboard-expenses', userId, businessWalletIds, dateRange.startDate, dateRange.endDate],
+    refetchOnMount: 'always',
     queryFn: async () => {
       console.log('[Dashboard] Expenses query executing:', { userId, walletCount: businessWalletIds.length, startDate: dateRange.startDate, endDate: dateRange.endDate });
       
       if (!userId || businessWalletIds.length === 0) return 0;
-      
-      // Adjust end date to include full day - use full ISO timestamp format
-      const endDate = new Date(dateRange.endDate);
-      endDate.setHours(23, 59, 59, 999);
-      const endDateISO = endDate.toISOString();
       
       const { data, error } = await supabase
         .from('transactions')
@@ -1931,7 +1867,7 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
         .eq('user_id', userId)
         .in('wallet_id', businessWalletIds)
         .gte('transaction_date', dateRange.startDate)
-        .lte('transaction_date', endDateISO);
+        .lte('transaction_date', dateRange.endDate);
       
       if (error) {
         console.error('[Dashboard] Error fetching expenses:', error);
@@ -1961,22 +1897,19 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   // Fetch all invoice refund adjustments (goodwill + return)
   const { data: totalRefunds = 0 } = useQuery({
     queryKey: ['dashboard-refunds', userId, dateRange.startDate, dateRange.endDate],
+    refetchOnMount: 'always',
     queryFn: async () => {
       console.log('[Dashboard] Refunds query executing:', { userId, startDate: dateRange.startDate, endDate: dateRange.endDate });
       
       if (!userId) return 0;
       
-      // Adjust end date to include full day - use full ISO timestamp format
-      const endDate = new Date(dateRange.endDate);
-      endDate.setHours(23, 59, 59, 999);
-      const endDateISO = endDate.toISOString();
-      
+      const { from, until } = malaysiaBounds(dateRange);
       const { data, error } = await supabase
         .from('invoice_refunds')
         .select('amount')
         .eq('user_id', userId)
-        .gte('created_at', dateRange.startDate)
-        .lte('created_at', endDateISO);
+        .gte('created_at', from)
+        .lt('created_at', until);
       
       if (error) {
         console.error('[Dashboard] Error fetching refunds:', error);
@@ -1990,26 +1923,20 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
     enabled: !!userId && !!dateRange.startDate && !!dateRange.endDate
   });
 
+  const { startDate: firstDay, endDate: lastDay } = businessRange();
   const { data: expensesTotal30d = 0 } = useQuery({
-    queryKey: ['dashboard-expenses-30d', userId, businessWalletIds.length],
+    queryKey: ['dashboard-expenses-30d', userId, businessWalletIds, firstDay, lastDay],
+    refetchOnMount: 'always',
     queryFn: async () => {
       if (!userId || businessWalletIds.length === 0) return 0;
-
-      const now = new Date();
-      const startDate = new Date();
-      startDate.setDate(now.getDate() - 29);
-      const endDate = new Date(now);
-      endDate.setHours(23, 59, 59, 999);
-      const startDateStr = startDate.toISOString().slice(0, 10);
-      const endDateStr = endDate.toISOString().slice(0, 10);
 
       const { data, error } = await supabase
         .from('transactions')
         .select('amount, type, transaction_type, category, invoice_id, reference_type')
         .eq('user_id', userId)
         .in('wallet_id', businessWalletIds)
-        .gte('transaction_date', startDateStr)
-        .lte('transaction_date', endDateStr);
+        .gte('transaction_date', firstDay)
+        .lte('transaction_date', lastDay);
 
       if (error) {
         console.error('[Dashboard] Error fetching 30-day expenses:', error);
@@ -2027,17 +1954,9 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   });
 
   const sales30dStats = useMemo(() => {
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 29);
-
-    const rows = invoiceItems.filter((sale) => {
-      const invoiceDate = sale?.invoices?.invoice_date;
-      if (!invoiceDate) return false;
-      const parsed = new Date(invoiceDate);
-      if (Number.isNaN(parsed.getTime())) return false;
-      return parsed >= cutoff;
-    });
-
+    const rows = invoiceItems.filter(sale => inDateRange(sale.invoices?.invoice_date, {
+      startDate: firstDay, endDate: lastDay,
+    }));
     const soldQty30d = rows.reduce((sum, sale) => sum + getSaleLineNetQuantity(sale), 0);
 
     const categorySales30d = rows.reduce((acc, sale) => {
@@ -2050,18 +1969,18 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
       soldQty30d,
       categorySales30d,
     };
-  }, [invoiceItems]);
+  }, [invoiceItems, firstDay, lastDay]);
 
   const healthData = useMemo(() => {
     return calculateBusinessHealth({
       items,
-      walletBalance: parseFloat(businessWalletBalance?.balance) || 0,
+      walletBalance: businessWalletBalance,
       expensesTotal30d,
       soldQty30d: sales30dStats.soldQty30d,
       categorySales30d: sales30dStats.categorySales30d,
       underperformThresholdValue: 200,
     });
-  }, [items, businessWalletBalance?.balance, expensesTotal30d, sales30dStats]);
+  }, [items, businessWalletBalance, expensesTotal30d, sales30dStats]);
 
   const healthReasons = useMemo(() => {
     return (healthData.reasons || []).slice(0, 2).map((reason) => {
@@ -2112,26 +2031,8 @@ const Dashboard = ({ items, user, profile, isInventoryLoading = false }) => {
   const realityInsights = (realityCheckData.insights || []).slice(0, 2);
   const realityOnboardingMessage = realityCheckData.onboardingMessage || null;
 
-  // Filter by date range
-  const getFilteredSales = () => {
-    if (!dateRange.startDate || !dateRange.endDate) {
-      return invoiceItems;
-    }
-
-    const start = new Date(dateRange.startDate);
-    const end = new Date(dateRange.endDate);
-    end.setHours(23, 59, 59, 999);
-
-    return invoiceItems.filter(sale => {
-      if (sale.invoices?.invoice_date) {
-        const saleDate = new Date(sale.invoices.invoice_date);
-        return saleDate >= start && saleDate <= end;
-      }
-      return false;
-    });
-  };
-
-  const filteredSales = getFilteredSales();
+  const filteredSales = useMemo(() => invoiceItems.filter(sale =>
+    inDateRange(sale.invoices?.invoice_date, dateRange)), [invoiceItems, dateRange]);
 
   // Source-of-truth financial aggregation shared with Sales page.
   const financialMetrics = useMemo(

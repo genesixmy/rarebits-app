@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 and 88 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87, 88 and 89 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -136,3 +136,12 @@ try {
 The test pays a RM50 invoice, exports a ZIP using the project handler and restores it into an empty synthetic account. It verifies a dry run, a single upload to simulated Storage, repeat request handling, linked client, invoice, item, wallet and transaction rows. It then reverses the restored payment as the target account and confirms the original account still has three units and RM150. The restored account ends with five units and RM100.
 
 PostgreSQL executes the schema, triggers, payment functions and restore locks. A local adapter implements the limited query methods used by the handlers. The restore runs with elevated local permissions. This cannot validate deployed grants, real credentials, stored media or the network. A data-only export lacks the media manifest required for recovery.
+
+## Phase 3C reconciliation
+
+Run `npm test`, the two PostgreSQL scripts and both browser flows above. The browser checks an individual statement as well as the balance. A posting dated 31 January and recorded on 1 February must appear only in the January CSV. The simulated API and local database cannot verify hosted Auth, PostgREST or live settings.
+
+- The database test changes only its transaction's session timezone to force a date different from Malaysia. Check invoice number, payment, reversal, repayment, goodwill, return and manual balance adjustment against the Kuala Lumpur date. Confirm the session timezone is unchanged after each function returns.
+- The multi-wallet test starts with RM110.25 in two Business wallets and RM800 in a Personal wallet. Payment brings Business to RM160.25. Reversal restores RM110.25. Personal stays unchanged.
+- Wallet reports use the filtered transaction ledger. The older SQL reporting functions group by record creation time and remain unchanged. The application no longer substitutes those results when a filter matches zero rows.
+- Migration `20261227000089_malaysia_invoice_dates.sql` sets the timezone for six functions and the default invoice date. It neither backfills historical dates nor changes the global timezone. Before deployment, compare the target function definitions, grants and existing settings against a private backup. Test on a separate project and deploy only the reviewed migration. Do not include pending Tournament migrations. If rollback is required, restore those specific settings and the prior column default from the backup. Review new postings separately.

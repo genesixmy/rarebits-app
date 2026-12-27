@@ -37,6 +37,8 @@ async function state(step, stock, balance, status, total, postings) {
   assert.equal(invoices.length, status ? 1 : 0);
   assert.equal(lines.length, invoices.length);
   if (status) assert.equal(invoices[0].invoice_date, today);
+  if (status) assert(invoices[0].invoice_number.startsWith('RB-INV-' + today.replaceAll('-', '') + '-'));
+  for (const tx of transactions) assert.equal(tx.transaction_date, today);
   assert.deepEqual([items[0].quantity, wallet.balance, invoices[0]?.status,
     invoices[0]?.final_total, transactions.length], [stock, balance, status, total, postings], step);
   assert.deepEqual(errors, []);
@@ -169,6 +171,11 @@ async function reports({ stock, balance, revenue, profit, adjusted = false }) {
     sold ? itemName : 'Tiada jualan', ...note);
   await navigate('/wallet');
   await visible('Jumlah Baki (Business) RM ' + balance.toFixed(2));
+  await page.getByText('Net', { exact: true }).locator('..').getByText('RM ' + (balance - 100).toFixed(2), { exact: true }).waitFor();
+  await button('Tambah Transaksi').click();
+  await button('Batal').waitFor();
+  assert.equal(await input('Tarikh Transaksi *').inputValue(), today);
+  await button('Batal').click();
   await navigate('/');
   await visible('Revenue Item RM ' + revenue.toFixed(2), count, 'Untung Bersih RM ' + profit.toFixed(2),
     'Baki Duit Semasa RM ' + balance.toFixed(2), 'Unit Terjual ' + sold, ...note);

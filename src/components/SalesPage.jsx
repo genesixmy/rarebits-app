@@ -1,3 +1,4 @@
+import { businessRange } from '@/lib/businessDates';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
@@ -23,34 +24,10 @@ import {
   getSaleLineFinancialBreakdown,
 } from '@/lib/financialDefinitions';
 
-const getInitialDateRange = () => {
-  const today = new Date();
-  const rollingStartDate = new Date(today);
-  rollingStartDate.setDate(today.getDate() - 29);
-
-  const formatDate = (date) => {
-    const d = new Date(date);
-    let month = '' + (d.getMonth() + 1);
-    let day = '' + d.getDate();
-    const year = d.getFullYear();
-
-    if (month.length < 2) month = `0${month}`;
-    if (day.length < 2) day = `0${day}`;
-
-    return [year, month, day].join('-');
-  };
-
-  return {
-    startDate: formatDate(rollingStartDate),
-    endDate: formatDate(today),
-  };
-};
-
-
 const SalesPage = ({ items }) => {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const [dateRange, setDateRange] = useState(getInitialDateRange());
+  const [dateRange, setDateRange] = useState(() => businessRange());
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [isNetProfitDetailOpen, setIsNetProfitDetailOpen] = useState(false);
