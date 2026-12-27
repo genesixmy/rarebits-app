@@ -77,7 +77,7 @@ const MIME_BY_EXTENSION: Record<string, string> = {
   heif: "image/heif",
 };
 
-const jsonResponse = (payload: JsonObject, status = 200, req?: Request) =>
+const responseFor = (req: Request) => (payload: JsonObject, status = 200) =>
   new Response(JSON.stringify(payload), {
     status,
     headers: {
@@ -317,16 +317,17 @@ const isLikelyAlreadyExists = (message: string): boolean => {
 
 // Sandbox restore only; DB remap / overwrite flow is intentionally not implemented here.
 Deno.serve(async (req) => {
+  const jsonResponse = responseFor(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: resolveCorsHeaders(req) });
   }
 
   if (!isOriginAllowed(req)) {
-    return jsonResponse({ error: "Origin tidak dibenarkan." }, 403, req);
+    return jsonResponse({ error: "Origin tidak dibenarkan." }, 403);
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method Not Allowed" }, 405, req);
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
   try {

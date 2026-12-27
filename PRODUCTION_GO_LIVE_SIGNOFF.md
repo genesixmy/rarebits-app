@@ -3,9 +3,20 @@
 Date: __________  
 Owner: __________
 
+## Phase 3F production hold
+
+Staging passed the [recorded rehearsal](PRODUCTION_RELEASE_MANIFEST.md#phase-3f-staging-evidence-27-december-2026). Keep production changes separate from this rehearsal.
+
+1. Confirm the live target and an approved maintenance window. Obtain a current private database and Storage backup, including receipts. The local rollback folder under `build/private/phase-3f-20261227-058cd850` contains the previous three function sources, SQL definitions and access settings only. Keep the verified 0.1.2 ZIP and a separate copy of live files and hidden rules. Never upload the rollback folder to the website.
+2. Compare migration history with the full development checkout. Some applied migrations through 85 exist outside Git. Avoid a blanket push or migration history repair. Verify 86 remains excluded. Use only reviewed migrations 89 (Malaysia dates), 90 (private profiles), 91 (owner checks) and 92 (invoice numbers). Review the exact 27 signatures and existing grants before applying 91. Stop on unexpected differences. Verify the resulting version records and repeat SQL lint.
+3. Confirm both profile owners and public catalog access with synthetic accounts. Verify anonymous grants, receipt ownership, the six time zones and per-owner invoice uniqueness. Check the existing public image bucket write policies independently, since staging uses narrower image permissions. Keep receipt storage private.
+4. Verify production origins, JWT verification and required secret names. Deploy the matching three functions including their shared module. Check preflight, rejected origins, login and a read-only export. Run destructive recovery exercises only in staging. Keep replacement disabled on the shared project.
+5. Promote the reviewed commit through `main` only when approved. Install the production-configured ZIP on Hostinger, preserving `.htaccess`. Compare the hosted assets using `tools/verify-hostinger.js`. Check login, footer, invoice, receipt, plugin switch, catalog and Paperang on a real phone. Start the [operating log](SMOKE_TEST_10DAY_LOG.md).
+6. If a check fails, stop writes and preserve the failure report. Roll back the static files and compatible function versions together. Preserve privacy controls. Review SQL rollback separately. The old global invoice constraint cannot be restored if different owners have since used the same number. Check for collisions before any rollback and never renumber historical invoices automatically. A code rollback cannot undo database or Storage writes.
+
 ## Phase 3D recovery rehearsal
 
-Local evidence uses PostgreSQL in memory with simulated authentication, Storage and PostgREST. All hosted checks below remain open. The development app can connect to the shared backend. Use a separate project and synthetic data for this rehearsal.
+Local evidence uses PostgreSQL in memory with simulated authentication, Storage and PostgREST. Phase 3F later exercised the hosted path on staging. Repeat this checklist after significant recovery changes. The development app can connect to the shared backend. Use a separate project and synthetic data for this rehearsal.
 
 1. Record the frontend commit, active Edge Function versions, settings and rollback sources privately. Confirm the project reference and a separate empty test account. Keep the original export outside public web folders and Git.
 2. Deploy matching versions of `export-full-backup`, `restore-full-backup-to-account` and `restore-media-from-backup` with their shared module to the isolated project. Verify the expected and blocked CORS origins, login requirements, grants and private receipt bucket. No new SQL migration is needed for Phase 3D. Review Phase 3C migration 89 separately.

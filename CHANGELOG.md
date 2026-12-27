@@ -1,18 +1,26 @@
 # RareBits changelog
 
-## Unreleased — Phase 3D
+## 0.1.3 candidate — Phase 3F
+
+- Limit direct profile reads to the owner and check the signed-in owner on core invoice, reservation and wallet operations. Keep shared catalog and spectator links available.
+- Keep invoice numbers unique within each account. Different owners can start the same day with the same number.
+- Return the correct allowed origin on restore responses. Reuse a matching empty signup wallet during recovery. Stop if its balance changes before the write.
+- Include the Phase 3C–3E changes below, clearer shipping status for walk-ins, report retries, customer search fixes and account-specific plugin switches. Disabling management leaves published spectator links available.
+- Pending production migrations and function deployment are documented in the [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3f-production-hold).
+
+## Phase 3D
 
 - Include private Wallet receipts, reminders and completed or skipped occurrences, media asset rows and legacy refund records in backup exports. Keep backups private. A ZIP containing no media is valid when the full export explicitly reports zero files and no media errors.
 - Map the destination IDs before restoring related records. Restore invoices before linked stock and transactions before refund records. Preserve the ability to reverse a restored payment.
 - Review the target account, record count and planned uploads before confirming a disaster restore. Changing the replacement option invalidates the plan. A failed media upload now stops database replacement.
 - The new review step requires the matching server functions. See [local recovery checks](tests/database/README.md#phase-3d-recovery) and the [hosted checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal).
 
-## Unreleased — Phase 3C
+## Phase 3C
 
 - Reset page scroll on navigation and browser Back, including mobile navigation.
 - Use the Malaysian business day for new item, invoice, transaction and transfer dates. A new manual balance adjustment posts immediately. Use the posting date for Wallet charts, statements and exports. Keep the recording timestamp in a separate CSV column.
 - Sum all Business wallets on the Dashboard and use the same 30 calendar days for sales and expenses. Keep empty receipt filters empty and exclude out-of-scope transfer legs from Wallet charts. Fetch the ledger in ordered pages.
-- Migration 89 has been tested in a disposable PostgreSQL instance only. It needs a separate deployment for server-generated dates. Existing rows retain their stored dates. See the [test notes](tests/database/README.md#phase-3c-reconciliation).
+- Migration 89 passed local and staging verification. It needs a separate deployment for server-generated dates. Existing rows retain their stored dates. See the [test notes](tests/database/README.md#phase-3c-reconciliation).
 
 ## 0.1.2 - 2026-12-27
 

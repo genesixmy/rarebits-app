@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87, 88 and 89 in memory. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 92 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 

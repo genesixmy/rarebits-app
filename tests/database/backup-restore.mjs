@@ -262,6 +262,42 @@ test('a full export with no media restores records without an upload', async () 
   assert.equal(uploads, 0);
 });
 
+test('a matching empty signup wallet is reused and receives the restored postings once', async () => {
+  await seedPaid();
+  await db.exec("UPDATE wallets SET name='Dompet Utama'");
+  const file = await archive();
+  await switchToTarget();
+  const { rows: [wallet] } = await db.query("INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Dompet Utama',0) RETURNING id");
+  await runRestore(file, true);
+  assert.equal((await totals(other)).balance, 0);
+  await runRestore(file, false);
+  await runRestore(file, false);
+  const { rows } = await db.query("SELECT id, balance::int AS balance FROM wallets WHERE user_id=auth.uid()");
+  assert.deepEqual(rows, [{ id: wallet.id, balance: 150 }]);
+  assert.equal((await db.query("SELECT wallet_id FROM transactions WHERE user_id=auth.uid()")).rows[0].wallet_id, wallet.id);
+});
+
+test('a deposit during media preflight stops signup wallet reuse', async () => {
+  await seedPaid();
+  await db.exec("UPDATE wallets SET name='Dompet Utama'");
+  const file = await archive();
+  await switchToTarget();
+  await db.exec("INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Dompet Utama',0)");
+  const pause = { started: Promise.withResolvers(), resume: Promise.withResolvers() };
+  pauseStorage = pause;
+  const request = requestRestore(file, false);
+  try {
+    await Promise.race([pause.started.promise, request.then(() => assert.fail('Expected storage preflight'))]);
+    await db.exec("UPDATE wallets SET balance=35 WHERE user_id=auth.uid()");
+  } finally {
+    pauseStorage = null;
+    pause.resume.resolve();
+  }
+  assert.equal((await request).status, 409);
+  assert.equal((await totals(other)).balance, 35);
+  assert.equal((await totals(other)).postings, 0);
+});
+
 test('a funded wallet alone prevents a restore without explicit replacement', async () => {
   await seedPaid();
   const file = await archive();

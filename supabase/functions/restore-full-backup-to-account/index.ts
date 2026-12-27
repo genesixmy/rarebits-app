@@ -199,7 +199,7 @@ class RestoreValidationError extends Error {
   }
 }
 
-const jsonResponse = (payload: JsonObject, status = 200, req?: Request) =>
+const responseFor = (req: Request) => (payload: JsonObject, status = 200) =>
   new Response(JSON.stringify(payload), {
     status,
     headers: {
@@ -2166,6 +2166,7 @@ const restoreMedia = async (params: {
 };
 
 const restoreDataTables = async (params: {
+  signupWalletId?: string;
   idMappings: Map<string, string>;
   serviceSupabase: SupabaseClient;
   backupTables: Record<string, JsonObject[]>;
@@ -3062,6 +3063,23 @@ const restoreDataTables = async (params: {
       continue;
     }
 
+    // Never upsert over a wallet that changed while media was uploading.
+    let reusedWallet = 0;
+    if (spec.exportKey === "wallets" && params.signupWalletId) {
+      const wallet = rowsToWrite.find(row => row.id === params.signupWalletId);
+      if (!wallet) throw new RestoreValidationError("Dompet asal tidak sepadan dengan pelan pemulihan.", 409);
+      const { data, error } = await serviceSupabase.from(targetTable)
+        .update({ balance: wallet.balance })
+        .eq("id", params.signupWalletId).eq("user_id", newUserId)
+        .eq("name", "Dompet Utama").eq("account_type", "Business").eq("balance", 0)
+        .select("id");
+      if (error || data?.length !== 1) {
+        throw new RestoreValidationError("Dompet Utama telah berubah atau gagal dikemas kini. Semak akaun sebelum mencuba lagi.", 409);
+      }
+      rowsToWrite = rowsToWrite.filter(row => row !== wallet);
+      reusedWallet = 1;
+    }
+
     let writeResult: WriteRowsResult = { insertedCount: 0, skippedExistingCount: 0, failedCount: 0 };
     try {
       writeResult = rowsToWrite.length > 0
@@ -3073,6 +3091,7 @@ const restoreDataTables = async (params: {
           issues,
         )
         : { insertedCount: 0, skippedExistingCount: 0, failedCount: 0 };
+      writeResult.insertedCount += reusedWallet;
     } finally {
       if (!dryRun && spec.exportKey === "platform_fees" && invoicesTable && platformFeeStatusRestoreMap.size > 0) {
         for (const [invoiceId, originalStatus] of platformFeeStatusRestoreMap.entries()) {
@@ -3264,16 +3283,17 @@ const buildReconciliationReport = (params: {
 // - disaster mode supports cross-account restore with user_id/media remap
 // - no storage overwrite (upsert=false), optional force_wipe for non-empty account
 Deno.serve(async (req) => {
+  const jsonResponse = responseFor(req);
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: resolveCorsHeaders(req) });
   }
 
   if (!isOriginAllowed(req)) {
-    return jsonResponse({ error: "Origin tidak dibenarkan." }, 403, req);
+    return jsonResponse({ error: "Origin tidak dibenarkan." }, 403);
   }
 
   if (req.method !== "POST") {
-    return jsonResponse({ error: "Method Not Allowed" }, 405, req);
+    return jsonResponse({ error: "Method Not Allowed" }, 405);
   }
 
   const requestStartedAtMs = Date.now();
@@ -3613,11 +3633,16 @@ Deno.serve(async (req) => {
       const invoicesCount = await countRowsByUser(serviceSupabase, invoicesTable, userId);
       const walletsCount = await countRowsByUser(serviceSupabase, walletsTable, userId);
       let hasOtherRecords = false;
+      let signupWalletId: string | undefined;
       if (restoreMode === "disaster") {
         if (walletsCount === 1 && walletsTable) {
-          const { data, error } = await serviceSupabase.from(walletsTable).select("balance").eq("user_id", userId);
+          const { data, error } = await serviceSupabase.from(walletsTable).select("id,name,account_type,balance").eq("user_id", userId);
           if (error || data?.length !== 1) return jsonResponse({ error: "Gagal menyemak baki Wallet." }, 409);
-          hasOtherRecords = Number(data[0].balance) !== 0;
+          const wallet = data[0];
+          hasOtherRecords = Number(wallet.balance) !== 0;
+          if (!payload.forceWipe && !hasOtherRecords && wallet.name === "Dompet Utama" && wallet.account_type === "Business") {
+            signupWalletId = wallet.id;
+          }
         }
         for (const candidates of [["transactions", "wallet_transactions"], ["clients", "customers"], ["reminders"], ["catalogs"], ["shipments"]]) {
           const table = await findFirstExistingTable(serviceSupabase, candidates, tableExistsCache);
@@ -3658,6 +3683,13 @@ Deno.serve(async (req) => {
       if (restoreMode === "disaster") {
         for (const [key, rows] of Object.entries(backupTables)) {
           registerDisasterIdMappings(key, rows, idMappings);
+        }
+        // Signup creates a zero-balance Business wallet before the first restore.
+        // Reuse its ID for the matching wallet so postings keep the same parent.
+        if (signupWalletId) {
+          const source = backupTables.wallets?.find(row => row.name === "Dompet Utama" && row.account_type === "Business");
+          if (source && isUuid(toString(source.id))) idMappings.set(toString(source.id), signupWalletId);
+          else signupWalletId = undefined;
         }
         for (const row of backupTables.wallet_transactions || []) {
           const transfer = toString(row.transfer_id);
@@ -3725,6 +3757,7 @@ Deno.serve(async (req) => {
       if (restoreMode === "disaster") {
         trackPhase("data_restore");
         dataRestoreResult = await restoreDataTables({
+          signupWalletId,
           idMappings,
           serviceSupabase,
           backupTables,

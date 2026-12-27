@@ -70,7 +70,7 @@ const client = {
 };
 
 globalThis.Deno = {
-  env: { get: name => ({ SUPABASE_URL: url, SUPABASE_ANON_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'stub' })[name] },
+  env: { get: name => ({ SUPABASE_URL: url, SUPABASE_ANON_KEY: 'test', SUPABASE_SERVICE_ROLE_KEY: 'stub', ALLOWED_ORIGINS: 'https://app.example.invalid,https://preview.example.invalid' })[name] },
   serve: fn => { handler = fn; },
 };
 globalThis.testBackupClient = client;
@@ -99,7 +99,8 @@ async function requestRestore(file, fields = {}) {
   const body = new FormData();
   body.set('file', file);
   for (const [key, value] of Object.entries({ restore_mode: 'self', ...fields })) body.set(key, value);
-  const response = await restore(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test' }, body }));
+  const response = await restore(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test', origin: secondaryOrigin }, body }));
+  assert.equal(response.headers.get('access-control-allow-origin'), secondaryOrigin);
   const result = await response.json();
   assert.equal(locked, false);
   return { status: response.status, result };
@@ -113,6 +114,25 @@ async function fixture() {
   }));
   assert.equal(response.status, 200);
   return new File([await response.arrayBuffer()], 'backup.zip');
+}
+
+const secondaryOrigin = 'https://preview.example.invalid';
+for (const [name, fn] of Object.entries({ exportBackup, restore, sandbox })) {
+  test(name + ' uses the requesting allowed origin on preflight and JSON errors', async () => {
+    for (const origin of [secondaryOrigin, 'https://app.example.invalid']) {
+      for (const [method, status] of [['OPTIONS', 200], ['POST', 401]]) {
+        const response = await fn(new Request(url, { method, headers: { origin } }));
+        assert.equal(response.status, status);
+        assert.equal(response.headers.get('access-control-allow-origin'), origin);
+        assert.equal(response.headers.get('vary'), 'Origin');
+      }
+    }
+    const origin = 'https://blocked.example.invalid';
+    const denied = await fn(new Request(url, { method: 'POST', headers: { origin } }));
+    assert.equal(denied.status, 403);
+    assert.notEqual(denied.headers.get('access-control-allow-origin'), origin);
+    assert.notEqual(denied.headers.get('access-control-allow-origin'), '*');
+  });
 }
 
 test('backup handlers require a signed-in caller', async () => {
@@ -235,7 +255,7 @@ test('media sandbox checks snapshot ownership and separates upload paths by acco
   const file = await fixture();
   const body = new FormData();
   body.set('file', file);
-  const send = () => sandbox(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test' }, body }));
+  const send = () => sandbox(new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test', origin: secondaryOrigin }, body }));
   writes.length = 0;
   activeUser = other;
   assert.equal((await send()).status, 403);

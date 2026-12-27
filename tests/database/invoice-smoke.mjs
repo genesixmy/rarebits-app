@@ -307,6 +307,53 @@ withPaidInvoice('both explicit refund fields and the legacy default are supporte
   }
 });
 
+withInvoice('two accounts may use the same daily number while each account rejects duplicates', async () => {
+  const { number } = await one('SELECT generate_invoice_number(auth.uid()) AS number');
+  await db.query('UPDATE invoices SET invoice_number = $1 WHERE id = $2', [number, invoice]);
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);
+  assert.equal((await one('SELECT generate_invoice_number(auth.uid()) AS number')).number, number);
+  const insert = "INSERT INTO invoices(user_id,invoice_number,status) VALUES(auth.uid(),$1,'draft')";
+  await db.query(insert, [number]);
+  assert.deepEqual((await db.query('SELECT user_id FROM invoices WHERE invoice_number=$1', [number])).rows, [{ user_id: other }]);
+  await db.exec('SAVEPOINT duplicate_number');
+  await assert.rejects(db.query(insert, [number]), { code: '23505' });
+  await db.exec('ROLLBACK TO duplicate_number');
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
+  assert.deepEqual((await db.query('SELECT id FROM invoices WHERE invoice_number=$1', [number])).rows, [{ id: invoice }]);
+});
+
+withPaidInvoice('account-scoped wallet and invoice calls require the signed-in owner', async () => {
+  const wallet = (await one('SELECT id FROM wallets')).id;
+  const { rows } = await db.query(`SELECT count(*)::int AS guarded,
+    bool_and(NOT has_function_privilege('anon', oid, 'execute')) AS anonymous_blocked
+    FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND prosrc LIKE '%RareBits core owner check%'`);
+  assert.deepEqual(rows, [{ guarded: 27, anonymous_blocked: true }]);
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);
+  for (const [sql, args] of [
+    ['SELECT * FROM adjust_wallet_balance_manually($1,$2,0)', [owner, wallet]],
+    ['SELECT generate_invoice_number($1)', [owner]],
+    ['SELECT * FROM create_or_update_invoice_for_sold_item($1,$2)', [item, owner]],
+  ]) {
+    await db.exec('SAVEPOINT rpc_owner');
+    await assert.rejects(db.query(sql, args), { code: '42501' });
+    await db.exec('ROLLBACK TO rpc_owner');
+  }
+  await db.exec(`SET LOCAL request.jwt.claim.sub = '${owner}'`);
+  assert.deepEqual(await state(), paid);
+});
+
+withPaidInvoice('profile reads stay private while published catalog contact details remain available', async () => {
+  assert.deepEqual((await db.query('SELECT id FROM profiles')).rows, [{ id: owner }]);
+  assert.equal((await one("SELECT has_table_privilege('anon', 'public.profiles', 'select') AS allowed")).allowed, false);
+  const { public_code: code } = await one(`INSERT INTO catalogs(user_id, title, selection_type)
+    VALUES (auth.uid(), 'Public sample', 'all') RETURNING public_code`);
+  await db.exec(`RESET search_path; SET LOCAL request.jwt.claim.sub = '${other}'`);
+  assert.deepEqual((await db.query('SELECT id FROM profiles')).rows, [{ id: other }]);
+  assert.deepEqual((await db.query('SELECT display_name FROM get_catalog_contact_public($1)', [code])).rows,
+    [{ display_name: 'SmokeOwner' }]);
+  assert.equal((await db.query('SELECT * FROM get_catalog_contact_public($1)', ['missing'])).rows.length, 0);
+});
+
 withPaidInvoice('two owners can use their own inventory without seeing or changing the other account', async () => {
   const otherItem = '30000000-0000-4000-8000-000000000002';
   await db.exec(`SET LOCAL request.jwt.claim.sub = '${other}'`);

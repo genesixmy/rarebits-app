@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 // Keep the optional test engine in the disposable working directory.
-const { PGlite } = createRequire(resolve('package.json'))('@electric-sql/pglite');
+const localRequire = createRequire(resolve('package.json'));
+const { PGlite } = localRequire('@electric-sql/pglite');
+const { pgcrypto } = localRequire('@electric-sql/pglite/contrib/pgcrypto');
 
-export const db = new PGlite();
+export const db = new PGlite({ extensions: { pgcrypto } });
 export const owner = '10000000-0000-4000-8000-000000000001';
 export const other = '10000000-0000-4000-8000-000000000002';
 
@@ -20,6 +22,9 @@ export async function initializeDatabase() {
     CREATE ROLE authenticated;
     CREATE ROLE anon;
     CREATE ROLE service_role;
+    CREATE SCHEMA extensions;
+    CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+    GRANT USAGE ON SCHEMA extensions TO authenticated;
     CREATE SCHEMA auth;
     CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, created_at timestamptz, raw_user_meta_data jsonb);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
@@ -35,6 +40,12 @@ export async function initializeDatabase() {
   await db.exec(readFileSync(refundMigration, 'utf8'));
   const malaysia = new URL('../../supabase/migrations/20261227000089_malaysia_invoice_dates.sql', import.meta.url);
   await db.exec(readFileSync(malaysia, 'utf8'));
+  const profiles = new URL('../../supabase/migrations/20261227000090_private_profile_reads.sql', import.meta.url);
+  await db.exec(readFileSync(profiles, 'utf8'));
+  const rpcOwners = new URL('../../supabase/migrations/20261227000091_core_rpc_owner_checks.sql', import.meta.url);
+  await db.exec(readFileSync(rpcOwners, 'utf8'));
+  const invoiceNumbers = new URL('../../supabase/migrations/20261227000092_invoice_number_per_owner.sql', import.meta.url);
+  await db.exec(readFileSync(invoiceNumbers, 'utf8'));
   await db.exec(`
     RESET search_path;
     SET row_security = on;
