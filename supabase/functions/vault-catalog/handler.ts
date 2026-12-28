@@ -8,18 +8,21 @@ type Params = {
   p_variant: string | null;
   p_after: string | null;
   p_limit: number;
+  p_image?: string;
 };
 type Read = (params: Params) => Promise<unknown>;
 
 function parse(url: URL): Params | null {
   const q = url.searchParams;
-  const allowed = ["store", "product", "variant", "after", "limit"];
+  const allowed = ["store", "product", "variant", "after", "limit", "image"];
   for (const key of q.keys()) {
     if (!allowed.includes(key) || q.getAll(key).length !== 1) return null;
   }
   const store = q.get("store");
   const product = q.get("product");
   const variant = q.get("variant");
+  const image = q.get("image");
+  if (image !== null && (!variant || !photoId.test(image))) return null;
   const after = q.get("after");
   const limit = q.get("limit") ?? "20";
   if (!store || !uuid.test(store) || !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)) {
@@ -30,6 +33,7 @@ function parse(url: URL): Params | null {
   }
   if (variant && (product || after || q.has("limit"))) return null;
   return {
+    ...(image ? { p_image: image } : {}),
     p_store: store,
     p_product: product,
     p_variant: variant,
@@ -43,6 +47,15 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 // Explicit projection at both boundaries. Do not forward a raw RPC payload.
+const photoId = /^[0-9a-f]{64}$/;
+function gallery(input: unknown): string[] {
+  if (
+    !Array.isArray(input) || input.length > 10 ||
+    input.some((v) => typeof v !== "string" || !photoId.test(v))
+  ) throw Error();
+  return input;
+}
+
 function project(value: unknown, stock: boolean) {
   if (!record(value)) throw Error();
   const {
@@ -82,10 +95,24 @@ function project(value: unknown, stock: boolean) {
     !record(attributes) ||
     Object.values(attributes).some((v) => typeof v !== "string")
   ) throw Error();
-  return { ...base, name, description, attributes };
+  const group = gallery(value.group_images);
+  const variant = gallery(value.variant_images);
+  return {
+    ...base,
+    name,
+    description,
+    attributes,
+    cover_id: group[0] ?? variant[0] ?? null,
+    group_images: group,
+    images: variant.length ? variant : group,
+  };
 }
 
-export async function handle(req: Request, read: Read): Promise<Response> {
+export async function handle(
+  req: Request,
+  read: Read,
+  download?: (path: string) => Promise<Response>,
+): Promise<Response> {
   const headers = new Headers({
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
@@ -126,6 +153,30 @@ export async function handle(req: Request, read: Read): Promise<Response> {
       return reply(429, "rate_limited");
     }
     if (data.error === "invalid_request") return reply(400, "invalid_request");
+    if (args.p_image) {
+      const { id, path, mime, etag } = data;
+      if (
+        !download || id !== args.p_image || typeof path !== "string" ||
+        !/^[a-f0-9-]{36}\/[a-zA-Z0-9_-]+\.[a-zA-Z0-9]+$/.test(path) ||
+        typeof mime !== "string" ||
+        !["image/jpeg", "image/png", "image/webp"].includes(mime) ||
+        typeof etag !== "string" || !/^[a-f0-9]{32}$/.test(etag)
+      ) throw Error();
+      const object = await download(path);
+      const size = Number(object.headers.get("content-length"));
+      if (
+        object.status !== 200 ||
+        object.headers.get("content-type")?.split(";")[0] !== mime ||
+        object.headers.get("etag")?.replace(/^"|"$/g, "") !== etag ||
+        !(size > 0 && size <= 5242880)
+      ) {
+        await object.body?.cancel();
+        return reply(404, "not_found");
+      }
+      headers.set("Content-Type", mime);
+      headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      return new Response(object.body, { headers });
+    }
     const { items, next_after } = data;
     if (
       data.error || !Array.isArray(items) || items.length > args.p_limit ||

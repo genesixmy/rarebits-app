@@ -13,6 +13,8 @@ const item = {
   attributes: { Type: "A" },
   description: null,
   cost_price: 22,
+  group_images: [],
+  variant_images: [],
 };
 function check(value: unknown) {
   if (!value) throw Error("Check failed");
@@ -123,4 +125,73 @@ Deno.test("Limit, missing product and internal errors are distinct and redacted"
       response.status === 503 && !(await response.text()).includes("PRIVATE"),
     );
   }
+});
+
+Deno.test("Photo IDs only, group cover, variant override and fallback", async () => {
+  const a = "a".repeat(64), b = "b".repeat(64);
+  for (const photos of [[], [b]]) {
+    const r = await handle(
+      new Request(url),
+      () =>
+        Promise.resolve({
+          items: [{ ...item, group_images: [a], variant_images: photos }],
+          next_after: null,
+        }),
+    );
+    const data = (await r.json()).items[0];
+    check(data.cover_id === a && data.images[0] === (photos.length ? b : a));
+  }
+  const bad = await handle(
+    new Request(url),
+    () =>
+      Promise.resolve({
+        items: [{ ...item, variant_images: ["https://invalid.invalid"] }],
+        next_after: null,
+      }),
+  );
+  check(bad.status === 503);
+});
+Deno.test("Image reads reject unsafe paths, redirects and changed media", async () => {
+  const photo = "d".repeat(64);
+  const req = new Request(url + "&variant=" + id + "&image=" + photo);
+  const meta = {
+    id: photo,
+    path: id + "/test.png",
+    mime: "image/png",
+    etag: "c".repeat(32),
+  };
+  const read = () => Promise.resolve(meta);
+  const ok = {
+    "content-type": "image/png",
+    "content-length": "3",
+    etag: '"' + meta.etag + '"',
+    "x-private": "test",
+  };
+  const bytes = () => Promise.resolve(new Response("123", { headers: ok }));
+  check(
+    (await handle(new Request(url + "&image=" + photo), read, bytes)).status ===
+      400,
+  );
+  check(
+    (await handle(
+      req,
+      () => Promise.resolve({ ...meta, path: "../test.png" }),
+      bytes,
+    )).status === 503,
+  );
+  for (
+    const obj of [
+      new Response(null, { status: 302 }),
+      new Response("123", { headers: { ...ok, etag: "changed" } }),
+      new Response("123", { headers: { ...ok, "content-type": "text/html" } }),
+    ]
+  ) {
+    check((await handle(req, read, () => Promise.resolve(obj))).status === 404);
+  }
+  const response = await handle(req, read, bytes);
+  check(
+    response.status === 200 && !response.headers.has("x-private") &&
+      response.headers.get("cache-control")?.includes("no-store"),
+  );
+  check(await response.text() === "123");
 });

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import Gallery from './Gallery';
 import { prepare, priceInput, sen, stockLabels } from './offers';
 
 const states = { new: 'Belum disediakan', draft: 'Draf', active: 'Aktif', paused: 'Dijeda' };
@@ -24,7 +25,16 @@ const input = 'h-10 rounded-xl border bg-background px-3 text-sm';
 function Confirmation({ dialog, busy, close, save }) {
   const { action, rows, version, state } = dialog;
   const [prices, setPrices] = useState(rows.map(row => priceInput(row.override_sen)));
-  const offers = rows.map((row, i) => action === 'publish' ? prepare(row, prices[i]) : { item_id: row.item_id });
+  const [include, setInclude] = useState(rows.map(r => !!r.content.include_media));
+  const [received, setReceived] = useState({});
+  const offers = rows.map((row, i) => {
+    if (action !== 'publish') return { item_id: row.item_id };
+    const offer = prepare(row, prices[i]);
+    if (!offer) return null;
+    const { gallery, media_hash } = row.content;
+    if (include[i] && (!media_hash || ![...gallery.group, ...gallery.variant].every(p => received[p.id]))) return null;
+    return { ...offer, media_approval: include[i] ? media_hash : null };
+  });
   return (
     <AlertDialog open onOpenChange={open => { if (!open && !busy) close(); }}>
       <AlertDialogContent className="max-h-[90dvh] w-[94vw] max-w-xl grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-2xl p-5">
@@ -43,6 +53,9 @@ function Confirmation({ dialog, busy, close, save }) {
               <h3 className="font-semibold">{row.content.name}</h3>
               {variant(row) && <p>{variant(row)}</p>}
               {action === 'publish' && <>
+                <Gallery row={row} checked={include[i]} busy={busy}
+                  report={(id, ok) => setReceived(prev => ({ ...prev, [id]: ok }))}
+                  change={value => setInclude(prev => prev.map((v, j) => j === i ? value : v))} />
                 <p className="whitespace-pre-wrap text-muted-foreground">{row.content.description}</p>
                 <div className="flex flex-wrap justify-between gap-2 font-semibold text-teal-700 dark:text-teal-300">
                   <span>{stockLabels[row.availability]} · {row.available} unit bebas</span>
@@ -54,7 +67,7 @@ function Confirmation({ dialog, busy, close, save }) {
                     onChange={e => setPrices(prices.map((p,j) => i === j ? e.target.value : p))} />
                 </label>
                 <p className="text-xs text-muted-foreground">Kosongkan untuk ikut harga inventori ({money(sen(row.base_price))}).</p>
-                {!offers[i] && <p role="alert" className="text-destructive">{!row.sku ? 'Jana SKU di Inventori dahulu.' : 'Semak nama dan harga. Masukkan harga positif dengan maksimum dua tempat perpuluhan.'}</p>}
+                {!prepare(row, prices[i]) && <p role="alert" className="text-destructive">{!row.sku ? 'Jana SKU di Inventori dahulu.' : 'Semak nama dan harga. Masukkan harga positif dengan maksimum dua tempat perpuluhan.'}</p>}
               </>}
             </article>
           ))}

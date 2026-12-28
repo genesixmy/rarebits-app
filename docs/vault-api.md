@@ -1,5 +1,7 @@
 # Vault 4C.5 — API katalog staging
 
+Kemas kini 4D.1 menambah [medan dan bacaan gambar](vault-gallery.md) melalui Edge Function versi 2. Kontrak di bawah merekodkan versi 1.
+
 Lihat [pengurusan penjual 4C.6](vault-management.md) untuk menyediakan kedai, meluluskan variasi dan menjeda katalog selepas pemasangan API ini.
 
 29 Disember 2026 · [Migration 100](../supabase/migrations/20261229000100_vault_read_api.sql) menyambung [asas katalog 99](vault-database-plan.md). [Edge Function](../supabase/functions/vault-catalog/index.ts) v1 dipasang pada rarebits-staging sahaja. Belum ada sambungan Hostinger, pemprosesan pesanan atau penerbitan produk melalui UI.
