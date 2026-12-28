@@ -82,8 +82,14 @@ Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berl
 - Carian nama kumpulan, nilai atribut atau SKU membuka kumpulan yang sepadan. Ringkasan stok, tempahan dan baki tersedia mengikut penapis aktif. Stok lama berstatus terjual tidak dikira. Susunan lalai dalam kumpulan mengikut turutan pendaftaran variasi.
 - Pilih, jual atau sunting pada kad item. Gambar khusus didahulukan. Gambar kumpulan dipaparkan jika gambar khusus tiada tanpa menyalinnya ke rekod item.
 
+### Fasa 3G.6D — Inventori → Gabung Item
+
+1. Cari dan pilih item tanpa kumpulan. Semak gambar, nama, SKU, rak dan hujung ID untuk membezakan item yang serupa. Item terjual dan bertempah boleh dipilih. SKU kosong kekal kosong.
+2. Buat kumpulan baharu dan namakan atribut, atau pilih kumpulan yang sudah mempunyai variasi. Pilihan kedua menggunakan atribut kumpulan tersebut. Masukkan kombinasi berbeza untuk setiap item. Susunan pilihan menentukan susunan variasi baharu.
+3. Klik **Pratonton**. Semak setiap padanan sebelum memilih **Sahkan gabungan**. Hanya kumpulan dan pautan variasi baharu ditulis. Stok, tempahan, sejarah invois dan akaun wallet terus menggunakan rekod asal.
+4. Jika item berubah, tutup borang dan pilih semula selepas muat semula. Jika sambungan terputus ketika menyimpan, semak kumpulan sebelum mencuba lagi. Fungsi ini tidak memindahkan item yang sudah berada dalam kumpulan lain.
+
 ### Seterusnya
-- **3G.6D** — Gabungkan item lama secara manual selepas pratonton. Kekalkan UUID, SKU, sejarah jualan dan baki.
 - **3G.6E** — Uji keseluruhan aliran sebelum pelancaran. Daftar produk di RareBits dahulu. Penerbitan ke Vault kekal untuk fasa integrasi berasingan.
 
 ## Langkah 3 — Buktikan kemampuan Vault sebelum automasi

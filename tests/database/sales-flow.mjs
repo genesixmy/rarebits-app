@@ -555,6 +555,30 @@ try {
   assert.equal(new Set(saved.map(i=>i.sku)).size,20);
   assert.deepEqual(errors, []);
   console.log('PASS mobile copy, duplicate check, spreadsheet paste, preview, 20 items with SKUs');
+
+  const beforeLink = await snapshot();
+  await button('Gabung Item').click();
+  const attachDialog = page.getByRole('alertdialog');
+  await attachDialog.getByRole('checkbox',{ name:/Stock 2D/ }).check();
+  assert.equal(await attachDialog.getByRole('checkbox').count(),1);
+  await button('Teruskan').click();
+  await attachDialog.locator('select').selectOption({index:1});
+  await attachDialog.getByLabel('Character',{exact:true}).fill('Rider');
+  await attachDialog.getByLabel('Condition',{exact:true}).fill('  loose ');
+  await visible('Kombinasi sudah digunakan');
+  assert.equal(await button('Pratonton').isDisabled(),true);
+  await attachDialog.getByLabel('Condition',{exact:true}).fill('Used');
+  await button('Pratonton').click();
+  await visible('Semak pengelompokan','Tambah kepada','Used');
+  assert.ok(await attachDialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(await snapshot(),beforeLink);
+  await button('Sahkan gabungan').click();
+  await page.getByRole('button',{name:/Core ID.*21 variasi/}).waitFor();
+  await searchGroup.fill('Used');
+  await visible('1 variasi sepadan','Condition · Used','Stock 2D');
+  assert.deepEqual(await snapshot(),beforeLink);
+  assert.deepEqual(errors, []);
+  console.log('PASS existing item preview, conflict, append, search and unchanged sales history');
 } catch (e) {
   console.error(e.message.slice(0, 500), errors);
   if (page) console.log((await text()).slice(-1050));

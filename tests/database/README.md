@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 96 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 97 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -212,3 +212,11 @@ Use the same private schema lab for `product-groups.mjs`, `inventory-sku.mjs`, `
 - Check owner isolation, anonymous denial and cross-owner references. Unlink one item, then delete the group. Compare inventory, holds, invoice lines, postings and wallets. Reverse the payment independently.
 - Restore a pre-group ZIP to an empty account. Reject replacement of a grouped account from an archive lacking group tables. Recover both galleries with the current handlers, verify remapped IDs, preserve arbitrary attribute labels and replay without duplication.
 - On 28 December 2026 the staging migration preserved the existing items, reservations, invoices, transactions and wallets. Two synthetic accounts exercised authenticated registration, duplicate rollback, isolation, a ZIP with media, dry run and restore without replacement. The restored 20 SKUs, prices, reserved quantity and group links matched. Both shared and individual image bytes matched after download. The tested staging functions were export v2 and account restore v4 with JWT verification enabled.
+
+## Phase 3G.6D existing items
+
+Apply migration 97 after 96. Run `product-groups.mjs` and `reservation-race.mjs` in the private schema lab and `sales-flow.mjs` against the isolated test build. Exercise both new group creation and appending under authenticated RLS.
+
+- Compare items, media, reservations, invoices, invoice lines, transactions and wallets before and after grouping. Reverse an earlier payment and check the same item and wallet IDs.
+- Reject stale previews, foreign or missing items, duplicate combinations and concurrent grouping of the same item. No empty group may survive rejection. Check anonymous denial.
+- Verify selection across searches, preview before submission and matching the original item by its new attribute. A lost response requires an inventory refresh before retry.

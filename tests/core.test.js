@@ -1,3 +1,4 @@
+import { planExistingGroup } from '../src/lib/existingGroup.js';
 import { inventoryRows, fetchVariantIndex, variantMatches } from '../src/lib/inventoryGroups.js';
 import { newVariant, pasteVariants, planGroup, registerGroup } from '../src/lib/productGroups.js';
 import assert from 'node:assert/strict';
@@ -292,4 +293,21 @@ test('variant lookup pages by owner and fails explicitly on unavailable group da
   assert.equal((await fetchVariantIndex(client,'owner')).size,501);
   client.range = () => ({error:Error('offline')});
   await assert.rejects(fetchVariantIndex(client,'owner'),/offline/);
+});
+
+test('link preview preserves blank SKUs and original item fields, rejects incomplete and existing combinations', () => {
+  const group = { id:'g', name:'Collectibles', attribute_names:['Type','Condition'] };
+  const item = { id:'a', name:'Existing', sku:null, quantity:2, quantity_reserved:1, status:'reserved' };
+  const links = new Map([['b',{ product_groups:group, attributes:{ Type:'DX',Condition:'Loose' } }]]);
+  const plan = values => planExistingGroup(group,[{ item, values }],links);
+  assert.ok(plan(['dx',' LOOSE ']).errors.length);
+  assert.ok(plan(['DX']).errors.length);
+  const preview = plan([' DX ','Boxed']);
+  assert.deepEqual(preview.errors,[]);
+  item.quantity = 3;
+  assert.deepEqual(preview.params.p_variants,[{ item_id:'a', attributes:{Type:'DX',Condition:'Boxed'},
+    expected:{name:'Existing',sku:null,quantity:2,reserved:1,status:'reserved'} }]);
+  const rows = [item,{...item,id:'c'}].map(i => ({item:i,values:['DX','Boxed']}));
+  assert.ok(planExistingGroup(group,rows,links).errors.length);
+  assert.ok(planExistingGroup({...group,attribute_names:['Type',' type']},rows.slice(0,1),links).errors.length);
 });

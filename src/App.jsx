@@ -6,6 +6,7 @@ import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import { fetchVariantIndex, variantMatches } from '@/lib/inventoryGroups';
 import ItemList from '@/components/ItemList';
+import ExistingGroupDialog from '@/components/ExistingGroupDialog';
 import ProductGroupDialog from '@/components/ProductGroupDialog';
 import InventorySkuDialog from '@/components/InventorySkuDialog';
 import AddItemForm from '@/components/AddItemForm';
@@ -1305,6 +1306,8 @@ function App() {
                     <h1 className="page-title">Inventori</h1>
                     <div className="flex flex-wrap gap-2">
                       {!isLoadingItems && !itemsError && <ProductGroupDialog key={'groups-' + user.id} owner={user.id} categories={categories} items={items} />}
+                      {!isLoadingItems && !itemsError && variantLinks && !groupError &&
+                        <ExistingGroupDialog key={'link-' + user.id} owner={user.id} items={items} links={variantLinks} />}
                       {!isLoadingItems && !itemsError && <InventorySkuDialog key={user.id} items={items} />}
                       <Button type="button" variant="outline" onClick={() => setIsSuggestFavoritesOpen(true)}>
                         Suggest Favorites

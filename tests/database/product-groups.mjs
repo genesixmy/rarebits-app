@@ -108,3 +108,66 @@ test('ungrouping and group removal preserve inventory, holds, invoices and walle
   assert.equal(await scalar('SELECT success FROM reverse_invoice_payment($1,auth.uid())',[inv]),true);
   assert.equal(await scalar('SELECT balance::int FROM wallets'),100);
 });
+
+const attach = (entries, parent=group) => scalar('SELECT group_existing_items($1,$2)',
+  [JSON.stringify(parent),JSON.stringify(entries)]);
+async function plan(id, n) {
+  const expected = await scalar(`SELECT jsonb_build_object('name',name,'sku',sku,'quantity',quantity,
+    'reserved',quantity_reserved,'status',status) FROM items WHERE id=$1`,[id]);
+  return { item_id:id, expected, attributes:make(n).attributes };
+}
+const standalone = name => scalar(`INSERT INTO items(user_id,name,quantity,status,cost_price,selling_price)
+  VALUES(auth.uid(),$1,2,'tersedia',10,25) RETURNING id`,[name]);
+
+test('linking a paid and a reserved item preserves every business row and allows reversal', async () => {
+  const a = await standalone('Paid');
+  const b = await standalone('Held');
+  await query('INSERT INTO inventory_reservations(item_id,quantity_reserved) VALUES($1,1)',[b]);
+  await query("INSERT INTO item_media(item_id,url,position,is_cover) VALUES($1,'original.png',0,true)",[b]);
+  await db.exec("INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Group test',100)");
+  const inv = await scalar("INSERT INTO invoices(user_id,invoice_number,status,shipping_method,shipping_required) VALUES(auth.uid(),'OLD-1','draft','walk_in',false) RETURNING id");
+  assert.equal(await scalar('SELECT success FROM add_item_to_invoice($1,$2,2,25,auth.uid())',[inv,a]),true);
+  assert.equal(await scalar('SELECT success FROM mark_invoice_as_paid($1,auth.uid())',[inv]),true);
+  const snapshot = () => scalar(`SELECT jsonb_build_array((SELECT jsonb_agg(i ORDER BY id) FROM items i),
+    (SELECT jsonb_agg(r) FROM inventory_reservations r),(SELECT jsonb_agg(w) FROM wallets w),
+    (SELECT jsonb_agg(t) FROM transactions t),(SELECT jsonb_agg(l) FROM invoice_items l),
+    (SELECT jsonb_agg(v) FROM invoices v),(SELECT jsonb_agg(m) FROM item_media m))`);
+  const before = await snapshot();
+  const result = await attach([await plan(b,1),await plan(a,2)]);
+  assert.equal(result.linked,2);
+  assert.deepEqual(await snapshot(),before);
+  const c = await standalone('Later');
+  await attach([await plan(c,3)],{...group,id:result.group_id});
+  assert.deepEqual(await scalar('SELECT jsonb_agg(item_id ORDER BY position) FROM product_variants'),[b,a,c]);
+  assert.equal(await scalar('SELECT success FROM reverse_invoice_payment($1,auth.uid())',[inv]),true);
+  assert.equal(await scalar('SELECT quantity FROM items WHERE id=$1',[a]),2);
+  assert.equal(await scalar('SELECT balance::int FROM wallets'),100);
+});
+
+test('reject stale, missing, duplicate, cross-account and conflicting links without partial groups', async () => {
+  const a = await plan(await standalone('A'),1);
+  const b = await plan(await standalone('B'),2);
+  await rejects(() => attach([]),/Pilih item/);
+  await rejects(() => attach([a,a]),/sekali/);
+  await rejects(() => attach([a,{...b,attributes:{}}]),/atribut/);
+  await rejects(() => attach([a,{...b,attributes:a.attributes}]),/product_variant_combination/);
+  for (const field of ['name','sku','quantity','reserved','status']) {
+    await rejects(() => attach([a,{...b,expected:{...b.expected,[field]:'stale'}}]),/berubah/);
+  }
+  await rejects(() => attach([a,{...b,item_id:other}]),/berubah/);
+  assert.equal(await scalar('SELECT count(*)::int FROM product_groups'),0);
+  const result = await attach([a]);
+  const parent = {...group,id:result.group_id};
+  await rejects(() => attach([b,a]),/berkumpulan/);
+  await rejects(() => attach([b],{...parent,name:'Renamed'}),/berubah/);
+  await rejects(() => attach([{...b,attributes:a.attributes}],parent),/product_variant_combination/);
+  await switchUser(other);
+  const own = await plan(await standalone('C'),3);
+  await rejects(() => attach([own,b]),/berubah/);
+  await rejects(() => attach([own],parent),/berubah/);
+  assert.equal(await scalar('SELECT count(*)::int FROM product_groups'),0);
+  assert.equal(await scalar("SELECT has_function_privilege('anon','public.group_existing_items(jsonb,jsonb)','execute')"),false);
+  await switchUser(owner);
+  assert.equal(await scalar('SELECT count(*)::int FROM product_variants'),1);
+  assert.equal(await scalar('SELECT count(*)::int FROM product_groups'),1);
+});

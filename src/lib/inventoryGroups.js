@@ -5,7 +5,7 @@ export async function fetchVariantIndex(client, owner) {
   const size = 500;
   for (let offset = 0; ; offset += size) {
     const { data, error } = await client.from('product_variants')
-      .select('item_id,position,attributes,product_groups(id,name,image_urls)')
+      .select('item_id,position,attributes,product_groups(id,name,image_urls,attribute_names)')
       .eq('user_id', owner).order('item_id').range(offset, offset + size - 1);
     if (error) throw error;
     for (const row of data) {

@@ -117,6 +117,14 @@ try {
   assert.equal(sql('SELECT attribute_names[1] FROM product_groups'), 'Type');
   assert.equal(sql('SELECT count(*) FROM product_variants'), '1');
   console.log('PASS overlapping combination inserts and group attribute edit');
+  const attach = `DO $$ BEGIN PERFORM group_existing_items('{"name":"Race","attribute_names":["Type"]}',jsonb_build_array(
+    jsonb_build_object('item_id',id,'attributes','{"Type":"New"}'::jsonb,
+    'expected',jsonb_build_object('name',name,'sku',sku,'quantity',quantity,'reserved',quantity_reserved,'status',status))))
+    FROM items WHERE sku='GEAR-1'; END $$;`;
+  await race(attach, attach, /berkumpulan/);
+  assert.equal(sql("SELECT count(*) FROM product_groups WHERE name='Race'"), '1');
+  assert.equal(sql("SELECT count(*) FROM product_variants v JOIN items i ON v.item_id=i.id WHERE i.sku='GEAR-1'"), '1');
+  console.log('PASS concurrent grouping of the same standalone item');
 } finally {
   if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
   await db.close();

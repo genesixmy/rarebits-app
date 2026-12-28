@@ -35,6 +35,11 @@ export async function seed() {
 
 async function procedure(name, body) {
   if (name === 'get_user_tags') return [];
+  if (name === 'group_existing_items') {
+    const [row] = await query('SELECT public.group_existing_items($1::jsonb,$2::jsonb) AS result',
+      [JSON.stringify(body.p_group), JSON.stringify(body.p_variants)]);
+    return row.result;
+  }
   if (name === 'create_product_group') {
     const [row] = await query('SELECT public.create_product_group($1::jsonb,$2::jsonb) AS result',
       [JSON.stringify(body.p_group), JSON.stringify(body.p_variants)]);

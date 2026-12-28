@@ -13,6 +13,7 @@ import { cn, formatCurrency } from '@/lib/utils';
 const ItemCard = ({
   item,
   groupCover,
+  variantLabel,
   onEdit,
   onDelete,
   onToggleFavorite,
@@ -224,6 +225,7 @@ const ItemCard = ({
             <Package className="h-3.5 w-3.5" />
             <span className="line-clamp-1">{rackLocationDisplay}</span>
           </div>
+          {variantLabel && <p className="mb-2 break-words text-xs font-medium text-cyan-700 dark:text-cyan-300">{variantLabel}</p>}
           {skuValue ? (
             <div className="mb-2">
               <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
@@ -448,8 +450,10 @@ const ItemList = ({
   }
 
   function renderItem(item, index) {
+    const link = links.get(item.id);
+    const variantLabel = link?.product_groups.attribute_names?.map(name => name + ' · ' + link.attributes[name]).join(' / ');
     return <ItemCard key={item.id} item={item} index={index}
-      groupCover={links.get(item.id)?.product_groups.image_urls?.[0]}
+      groupCover={link?.product_groups.image_urls?.[0]} variantLabel={variantLabel}
       onEdit={onEdit} onDelete={onDelete} onToggleFavorite={onToggleFavorite}
       isFavoriteUpdating={favoriteUpdatingIds.has(item.id)} isSelectMode={isSelectMode}
       isSelected={selectedItems.has(item.id)} onSelectToggle={handleSelectItem}
