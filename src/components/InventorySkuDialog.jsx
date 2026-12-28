@@ -9,7 +9,7 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { getInventoryDisplayStatus } from '@/lib/inventoryStatus';
+import { inventoryBadge, inventoryLabels } from '@/lib/inventoryStatus';
 
 const LIMIT = 100;
 
@@ -118,7 +118,7 @@ export default function InventorySkuDialog({ items }) {
               <span className="min-w-0 break-words">
                 <span className="block font-medium">{row.name}</span>
                 <span className="text-xs text-muted-foreground">
-                  {[row.rack_location, row.category, row.quantity + ' unit', getInventoryDisplayStatus(row)].filter(Boolean).join(' · ')}
+                  {[row.rack_location, row.category, row.quantity + ' unit', inventoryLabels[inventoryBadge(row)]].filter(Boolean).join(' · ')}
                 </span>
               </span>
             </label>

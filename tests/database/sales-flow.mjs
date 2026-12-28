@@ -359,7 +359,10 @@ try {
   const heldItem = (await snapshot()).items[0];
   assert.deepEqual([heldItem.selling_price,heldItem.quantity_reserved],[25,1]);
   await page.reload();
+  await visible('Sebahagian Reserved','1 reserved, 1 tempahan','1 tersedia');
+  assert.equal(await button('Jual Item Ini').isEnabled(),true);
   await editStock();
+  await visible('Status Sebahagian Reserved');
   assert.equal(Number(await input('Harga Jual *').inputValue()),25);
   await input('Harga Jual *').fill('25.75');
   await editorStatus.selectOption('tersedia');

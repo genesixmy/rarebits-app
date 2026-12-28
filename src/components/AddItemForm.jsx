@@ -11,7 +11,7 @@ import { SwitchToggle } from '@/components/ui/switch-toggle';
 import { X, Save, Loader2, Image as ImageIcon, Trash2, Plus, Edit, User, MessageSquare, Star, GripVertical, ArrowUp, ArrowDown, Package2, BadgeDollarSign, ClipboardList, Copy, Download, FileText, ExternalLink } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
-import { getAvailableStock, getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
+import { getAvailableStock, getInventoryDisplayStatus, getItemStock, inventoryBadge, inventoryLabels } from '@/lib/inventoryStatus';
 import { supabase } from '@/lib/customSupabaseClient';
 import ClientFormModal from '@/components/clients/ClientFormModal';
 import { useItemForm } from '@/contexts/ItemFormContext';
@@ -1615,13 +1615,7 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
   const quantityError = hasSubmitAttempted && totalQuantity < minQuantity;
   const soldDateError = hasSubmitAttempted && isSold && !formData.dateSold;
   const soldWalletError = hasSubmitAttempted && isSold && !formData.wallet_id;
-  const statusLabelMap = {
-    tersedia: 'Tersedia',
-    reserved: 'Reserved',
-    terjual: 'Terjual',
-    habis: 'Stok habis',
-  };
-  const summaryStatusLabel = statusLabelMap[displayStatus] || 'Tidak ditetapkan';
+  const summaryStatusLabel = inventoryLabels[inventoryBadge(item, summaryReserved, formData)];
 
   useEffect(() => {
     if (!isReserved && reservations.length > 0) {

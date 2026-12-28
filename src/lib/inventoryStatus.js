@@ -31,3 +31,33 @@ export function getAvailableStock(item, reserved = 0) {
   if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(reserved) || reserved < 0) return 0;
   return Math.max(quantity - reserved, 0);
 }
+
+export const getReservedQuantityForItem = (item) => {
+  const reservations = Array.isArray(item?.inventory_reservations) ? item.inventory_reservations : [];
+
+  if (reservations.length > 0) {
+    return reservations.reduce((sum, reservation) => {
+      const qty = parseInt(reservation?.quantity_reserved, 10);
+      return sum + (Number.isNaN(qty) ? 0 : Math.max(qty, 0));
+    }, 0);
+  }
+
+  const legacyReserved = parseInt(item?.quantity_reserved, 10);
+  return Number.isNaN(legacyReserved) ? 0 : Math.max(legacyReserved, 0);
+};
+
+// Presentation only. Keep the stored status and reservation editor unchanged.
+export function inventoryBadge(item, held = getReservedQuantityForItem(item), draft) {
+  const status = getInventoryDisplayStatus(item, draft);
+  if (status === 'terjual' || status === 'habis') return status;
+  if (held > 0) return getAvailableStock(draft ?? item, held) > 0 ? 'partial' : 'reserved';
+  return 'tersedia';
+}
+
+export const inventoryLabels = {
+  tersedia: 'Tersedia',
+  partial: 'Sebahagian Reserved',
+  reserved: 'Reserved',
+  terjual: 'Terjual',
+  habis: 'Stok habis',
+};

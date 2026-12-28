@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { inventoryRows } from '@/lib/inventoryGroups';
 import { ChevronDown, Layers, Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
-import { getAvailableStock, getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
+import { getAvailableStock, inventoryBadge, inventoryLabels, getItemStock } from '@/lib/inventoryStatus';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const ItemCard = ({
@@ -44,7 +44,6 @@ const ItemCard = ({
 
   const profit = item.status === 'terjual' && item.selling_price ? (parseFloat(item.selling_price) - parseFloat(item.cost_price)) : 0;
   const isLoss = profit < 0;
-  const displayStatus = getInventoryDisplayStatus(item);
   const totalQuantity = getItemStock(item);
   const rawReservedQuantity = parseInt(item.quantity_reserved, 10);
   const legacyReservedQuantity = Number.isNaN(rawReservedQuantity) ? 0 : rawReservedQuantity;
@@ -72,7 +71,7 @@ const ItemCard = ({
   const reservedQuantity = normalizedReservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
   const reservationCount = normalizedReservations.filter(reservation => reservation.quantity > 0).length;
   const availableQuantity = getAvailableStock(item, reservedQuantity);
-  const isReservedItem = item.status === 'reserved' || reservedQuantity > 0;
+  const displayStatus = inventoryBadge(item, reservedQuantity);
   const singleBuyerName = reservationCount === 1 ? normalizedReservations.find(reservation => reservation.quantity > 0)?.customerName : '';
   const reservationSummary = reservedQuantity > 0
     ? `Reserved: ${reservedQuantity} unit${reservationCount > 0 ? `, ${reservationCount} tempahan` : ''}`
@@ -100,7 +99,8 @@ const ItemCard = ({
 
   const statusClasses = {
     tersedia: 'status-available',
-    terjual: 'status-sold',
+    terjual: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
+    partial: 'status-reserved',
     reserved: 'status-reserved'
   };
   const agingDays = Number.isInteger(item.aging_days) ? item.aging_days : null;
@@ -124,6 +124,7 @@ const ItemCard = ({
   };
 
   const isOutOfStock = availableQuantity <= 0;
+  const unavailableReason = displayStatus === 'reserved' ? 'Semua unit ditempah' : 'Stok habis';
 
   const handleCardClick = () => {
     if (isSelectMode) {
@@ -171,7 +172,7 @@ const ItemCard = ({
         {/* Selection Checkbox */}
         {isSelectMode && (
           <div className="absolute top-2 left-2 z-10 rounded-md bg-white p-1 dark:bg-slate-950">
-            <span title={isOutOfStock ? 'Stok habis' : 'Pilih item'}>
+            <span title={isOutOfStock ? unavailableReason : 'Pilih item'}>
               <Checkbox
                 checked={isSelected}
                 onClick={handleCheckboxClick}
@@ -196,11 +197,11 @@ const ItemCard = ({
         )}
         
         <CardContent className="p-4 flex-1 flex flex-col">
-          <div className="flex items-start justify-between mb-2">
+          <div className={cn('flex items-start justify-between mb-2', displayStatus === 'partial' && 'flex-col gap-2')}>
             <h3 className="font-semibold text-md text-foreground line-clamp-2 flex-1">
               {item.name}
             </h3>
-            <div className="ml-2 flex items-center gap-1">
+            <div className={cn('flex items-center gap-1', displayStatus !== 'partial' && 'ml-2')}>
               <Button
                 type="button"
                 variant="ghost"
@@ -217,7 +218,7 @@ const ItemCard = ({
                 )}
               </Button>
               <span className={cn('status-badge', statusClasses[displayStatus] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200')}>
-                {displayStatus === 'habis' ? 'Stok habis' : displayStatus}
+                {inventoryLabels[displayStatus]}
               </span>
             </div>
           </div>
@@ -260,12 +261,11 @@ const ItemCard = ({
             <div className="text-xs text-muted-foreground">
               {totalQuantity} unit{reservedQuantity > 0 ? ` (${reservedQuantity} reserved, ${reservationCount} tempahan)` : ''} • {availableQuantity} tersedia
             </div>
-            {isReservedItem && reservedQuantity > 0 && (
+            {reservedQuantity > 0 && (
               <div
                 className="flex items-center gap-2 text-xs text-muted-foreground"
                 title={reservationTooltip || reservationSummary}
               >
-                <span className={cn('status-badge status-reserved text-[10px] px-2 py-0.5')}>Reserved</span>
                 <span>
                   {reservationSummary}{singleBuyerName ? ` untuk ${singleBuyerName}` : ''}
                 </span>
@@ -295,7 +295,7 @@ const ItemCard = ({
 
           <div className="flex gap-2 justify-end mt-4 pt-4 border-t border-border">
             <span
-              title={isOutOfStock ? 'Stok habis' : 'Tambah item ini ke invois baru'}
+              title={isOutOfStock ? unavailableReason : 'Tambah item ini ke invois baru'}
               onClick={(event) => event.stopPropagation()}
             >
               <Button

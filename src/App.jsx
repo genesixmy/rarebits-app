@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
+import { getAvailableStock, getReservedQuantityForItem, inventoryBadge } from '@/lib/inventoryStatus';
 import { fetchVariantIndex, variantMatches } from '@/lib/inventoryGroups';
 import ItemList from '@/components/ItemList';
 import ExistingGroupDialog from '@/components/ExistingGroupDialog';
@@ -108,20 +108,6 @@ const resolveCoverImageUrl = (legacyImageUrl, mediaList = []) => {
   const sortedMedia = sortItemMedia(mediaList);
   const coverMedia = sortedMedia.find((media) => media.is_cover) || sortedMedia[0] || null;
   return coverMedia?.url || legacyImageUrl || '';
-};
-
-const getReservedQuantityForItem = (item) => {
-  const reservations = Array.isArray(item?.inventory_reservations) ? item.inventory_reservations : [];
-
-  if (reservations.length > 0) {
-    return reservations.reduce((sum, reservation) => {
-      const qty = parseInt(reservation?.quantity_reserved, 10);
-      return sum + (Number.isNaN(qty) ? 0 : Math.max(qty, 0));
-    }, 0);
-  }
-
-  const legacyReserved = parseInt(item?.quantity_reserved, 10);
-  return Number.isNaN(legacyReserved) ? 0 : Math.max(legacyReserved, 0);
 };
 
 const getAvailableQuantityForItem = (item) => getAvailableStock(item, getReservedQuantityForItem(item));
@@ -1186,7 +1172,7 @@ function App() {
 
       return matchesKeyword
         && (filterCategory === 'all' || item.category === filterCategory)
-        && (filterStatus === 'all' || getInventoryDisplayStatus(item) === filterStatus)
+        && (filterStatus === 'all' || inventoryBadge(item) === filterStatus)
         && matchesAgingStatus
         && matchesQuickFilter;
     });
@@ -1344,7 +1330,8 @@ function App() {
                           <Select value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
                             <option value="all">Semua Status</option>
                             <option value="tersedia">Tersedia</option>
-                            <option value="reserved">Reserved</option>
+                            <option value="partial">Sebahagian Reserved</option>
+                            <option value="reserved">Reserved (semua)</option>
                             <option value="terjual">Terjual</option>
                             <option value="habis">Stok habis</option>
                           </Select>

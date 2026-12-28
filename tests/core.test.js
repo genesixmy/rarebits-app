@@ -4,7 +4,7 @@ import { inventoryRows, fetchVariantIndex, variantMatches } from '../src/lib/inv
 import { newVariant, pasteVariants, planGroup, registerGroup } from '../src/lib/productGroups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getAvailableStock, getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
+import { getAvailableStock, getEditableItemStatus, getInventoryDisplayStatus, getItemStock, inventoryBadge } from '../src/lib/inventoryStatus.js';
 import { QueryClient } from '@tanstack/react-query';
 import { buildFinancialMetricsFromSalesLines, buildSalesReport, getSaleLineItemSubtotal, getSaleLineFinancialBreakdown } from '../src/lib/financialDefinitions.js';
 import { canReversePayment, refreshInvoiceFinancials, suggestedReturnAmount } from '../src/lib/invoices/payment.js';
@@ -318,4 +318,16 @@ test('invoice item references distinguish inventory without renaming it', () => 
   assert.equal(itemReference({sku:null,id:'old-12345678'}),'ID: 12345678');
   assert.equal(itemReference(null,'line-87654321'),'ID: 87654321');
   assert.equal(itemReference(null),'');
+});
+
+test('inventory badge uses remaining stock and active holds without changing editor status', () => {
+  const item = { status:'reserved', quantity:2, quantity_reserved:1, invoice_quantity:1 };
+  assert.equal(inventoryBadge(item),'partial');
+  assert.equal(getInventoryDisplayStatus(item),'reserved');
+  assert.equal(inventoryBadge({...item,quantity:1}),'reserved');
+  assert.equal(inventoryBadge({...item,quantity:0}),'terjual');
+  assert.equal(inventoryBadge({...item,quantity_reserved:0}),'tersedia');
+  assert.equal(inventoryBadge({...item,invoice_quantity:0,quantity:0}),'habis');
+  assert.equal(inventoryBadge({...item,status:'tersedia',quantity_reserved:0,inventory_reservations:[{quantity_reserved:1}]}),'partial');
+  assert.equal(inventoryBadge(null,2,{status:'reserved',quantity:2}),'reserved');
 });
