@@ -510,6 +510,35 @@ try {
   assert(rect && rect.x >= 0 && rect.y > 0 && rect.y + rect.height <= 844 && rect.x + rect.width <= 390);
   assert.deepEqual(errors, []);
   console.log('PASS backup choices and mobile footer');
+
+  await page.goto(origin + '/inventory');
+  await button('Tambah Variasi').click();
+  await page.getByLabel('Nama produk', { exact:true }).fill('Core ID');
+  await page.getByLabel('Character', { exact:true }).fill('Rider');
+  await page.getByLabel('Condition', { exact:true }).fill('Loose');
+  await page.getByLabel('Kos (RM)', { exact:true }).fill('10');
+  await page.getByLabel('Harga jual (RM)', { exact:true }).fill('25');
+  await button('Salin baris').click();
+  await visible('Kombinasi berulang');
+  assert.equal(await button('Semak 2 variasi').isDisabled(),true);
+  await page.getByLabel('Condition', { exact:true }).last().fill('Boxed');
+  await button('Semak 2 variasi').click();
+  await visible('Core ID', 'Rider / Boxed');
+  await button('Sunting').click();
+  await page.getByText('Tampal daripada spreadsheet').click();
+  await page.getByLabel('Senarai atribut').fill(Array.from({length:18},(_,i)=>'Rider '+i+'\tLoose').join('\n'));
+  await button('Masukkan baris').click();
+  const dialog = page.getByRole('alertdialog');
+  assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await button('Semak 20 variasi').click();
+  await visible('20 unit');
+  await button('Simpan 20 variasi').click();
+  await visible('Core ID — Rider / Boxed');
+  const saved = (await snapshot()).items.filter(i => i.name.startsWith('Core ID'));
+  assert.equal(saved.length,20);
+  assert.equal(new Set(saved.map(i=>i.sku)).size,20);
+  assert.deepEqual(errors, []);
+  console.log('PASS mobile copy, duplicate check, spreadsheet paste, preview, 20 items with SKUs');
 } catch (e) {
   console.error(e.message.slice(0, 500), errors);
   if (page) console.log((await text()).slice(-1050));

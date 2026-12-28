@@ -69,7 +69,15 @@ Hanya kombinasi yang dihantar akan didaftarkan. Setiap baris mesti melengkapkan 
 
 Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berlaku berasingan. Borang perlu mengekalkan fail untuk percubaan semula atau membersihkan hanya fail baharu yang tidak dirujuk jika simpan gagal.
 
-- **3G.6B** — Borang variasi dengan salin baris, pratonton kombinasi dan pilihan gambar kumpulan serta gambar khusus. Utamakan gambar khusus jika ada.
+### Fasa 3G.6B — Inventori → Tambah Variasi
+
+1. Pilih kategori dan isi nama produk. Nama atribut boleh diubah, ditambah atau dibuang. Isi satu baris bagi setiap kombinasi sebenar.
+2. Salin baris untuk mengekalkan pilihan, kuantiti, kos dan harga. SKU serta gambar khusus tidak disalin. Untuk senarai panjang, tampal lajur atribut daripada spreadsheet tanpa tajuk mengikut susunan pada skrin. Setiap baris baharu mengambil kuantiti dan harga daripada baris pertama.
+3. Semak semua baris sebelum simpan. Pratonton mengutamakan gambar khusus, kemudian gambar kumpulan. Gambar bersama kekal pada kumpulan sahaja. Paparan kad berkumpulan menyusul dalam 3G.6C.
+4. Jika status simpan belum pasti, muat semula inventori dan semak item sebelum mendaftar semula. Aplikasi tidak memadam gambar atau mengulangi permintaan secara automatik dalam keadaan ini.
+
+### Seterusnya
+
 - **3G.6C** — Paparan inventori berkumpulan secara lalai, item tunggal, buka atau tutup kumpulan dan ingat paparan pilihan.
 - **3G.6D** — Gabungkan item lama secara manual selepas pratonton. Kekalkan UUID, SKU, sejarah jualan dan baki.
 - **3G.6E** — Uji keseluruhan aliran sebelum pelancaran. Daftar produk di RareBits dahulu. Penerbitan ke Vault kekal untuk fasa integrasi berasingan.

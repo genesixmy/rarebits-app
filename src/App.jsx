@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
+import ProductGroupDialog from '@/components/ProductGroupDialog';
 import InventorySkuDialog from '@/components/InventorySkuDialog';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
@@ -1293,6 +1294,7 @@ function App() {
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <h1 className="page-title">Inventori</h1>
                     <div className="flex flex-wrap gap-2">
+                      {!isLoadingItems && !itemsError && <ProductGroupDialog key={'groups-' + user.id} owner={user.id} categories={categories} items={items} />}
                       {!isLoadingItems && !itemsError && <InventorySkuDialog key={user.id} items={items} />}
                       <Button type="button" variant="outline" onClick={() => setIsSuggestFavoritesOpen(true)}>
                         Suggest Favorites

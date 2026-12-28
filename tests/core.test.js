@@ -1,3 +1,4 @@
+import { newVariant, pasteVariants, planGroup, registerGroup } from '../src/lib/productGroups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAvailableStock, getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
@@ -205,4 +206,49 @@ test('sale availability ignores legacy sold quantities without rewriting stock',
   assert.equal(getAvailableStock({ status: 'reserved', quantity: '5' }, 4), 1);
   assert.equal(getAvailableStock({ status: 'tersedia', quantity: null }), 0);
   assert.equal(getAvailableStock({ status: 'tersedia', quantity: 2 }, 3), 0);
+});
+
+test('product rows copy values without copying identities, validate combinations and existing SKUs', () => {
+  const group = { name:'Core', category:'Rider', attrs:['Character','Condition'], rack:'', date:'2026-12-28', description:'' };
+  const a = { ...newVariant(), values:['A','Loose'], cost:'5', price:'10', sku:'abc', files:['file'] };
+  const b = newVariant(a);
+  assert.notEqual(b.id,a.id);
+  assert.equal(b.sku,'');
+  assert.deepEqual(b.files,[]);
+  b.values[1] = ' LOOSE ';
+  const issues = planGroup(group,[a,b],[{sku:'ABC'}]).problems.join(' ');
+  assert.match(issues,/SKU/);
+  assert.match(issues,/Kombinasi/);
+  const pasted = pasteVariants('Rider A\tBoxed\r\nRider B\tLoose',2,a);
+  assert.throws(() => pasteVariants('Missing',2,a),/lajur/);
+  const plan = planGroup(group,pasted,[]);
+  assert.deepEqual(plan.problems,[]);
+  assert.equal(plan.variants[1].item.cost_price,5);
+  assert.equal(plan.variants[1].attributes.Condition,'Loose');
+  assert.equal(plan.variants[1].item.sku,null);
+  assert.ok(planGroup(group,[{...a,quantity:'0',price:'1.234'}],[]).problems.length);
+});
+
+test('group photo cleanup only removes new uploads on confirmed failure', async () => {
+  const paths = [], removed = [];
+  const storage = {
+    upload: async path => { paths.push(path); return {}; },
+    getPublicUrl: path => ({ data:{ publicUrl:path } }),
+    remove: async keys => { removed.push(...keys); return { data:keys }; },
+  };
+  const client = { storage:{ from:()=>storage }, rpc:async () => ({ error:{code:'23505'} }) };
+  const run = () => registerGroup(client,'owner',{parent:{},variants:[{}]},[[1],[2]],async()=>({type:'image/png'}));
+  await assert.rejects(run,/SKU/);
+  assert.equal(paths.length,2);
+  assert.deepEqual(removed,paths);
+  client.rpc = async () => { throw Error('offline'); };
+  await assert.rejects(run,err => err.uncertain);
+  assert.equal(removed.length,2);
+  client.rpc = async (_,args) => {
+    assert.deepEqual(args.p_group.image_urls,[paths[4]]);
+    assert.deepEqual(args.p_variants[0].image_urls,[paths[5]]);
+    return {data:{ group_id:'group', variants:[{}] }};
+  };
+  await run();
+  assert.equal(removed.length,2);
 });
