@@ -583,3 +583,33 @@ withInvoice('creating an item with holds and releasing only one preserves the su
   assert.deepEqual(await snapshot(), { quantity: 1, reserved: 1, status: 'reserved',
     holds: before.holds.filter(r => r.id === keep) });
 });
+
+withInvoice('a legacy sold item cannot be paid again through an existing invoice', async () => {
+  await db.exec("UPDATE items SET status='terjual' WHERE id='" + item + "'");
+  await db.exec('SAVEPOINT stale_payment');
+  await assert.rejects(rpc(pay), /Insufficient stock/);
+  await db.exec('ROLLBACK TO stale_payment');
+  assert.deepEqual(await state(), unpaid);
+  assert.equal((await snapshot()).status, 'terjual');
+  assert.equal((await one('SELECT count(*)::int AS count FROM transactions')).count, 0);
+});
+
+withInvoice('catalog and both draft APIs exclude sold stock even when the original quantity is positive', async () => {
+  const { id, public_code: publicCode } = await one(`INSERT INTO catalogs(user_id,title,selection_type,include_all_items,only_available,is_active)
+    VALUES (auth.uid(),'Stock check','all',true,true,true) RETURNING id,public_code`);
+  await db.exec("RESET search_path");
+  const catalog = async () => (await db.query(
+    'SELECT available_quantity FROM public.get_catalog_items_public($1::text,NULL::text) WHERE item_id=$2',
+    [publicCode, item],
+  )).rows;
+  assert.deepEqual(await catalog(), [{ available_quantity: 5 }]);
+  const draft = await one(`INSERT INTO invoices(user_id,invoice_number,status,shipping_method,shipping_required)
+    VALUES (auth.uid(),'RESALE-TEST','draft','walk_in',false) RETURNING id`);
+  await db.exec("UPDATE items SET status='terjual' WHERE id='" + item + "'");
+  await rpc(`add_item_to_invoice('${draft.id}','${item}',auth.uid())`, false);
+  await rpc(`add_item_to_invoice('${draft.id}','${item}',1,25,auth.uid())`, false);
+  assert.equal((await db.query("SELECT id FROM invoice_items WHERE invoice_id=$1",[draft.id])).rows.length, 0);
+  assert.deepEqual(await catalog(), []);
+  await db.exec("UPDATE catalogs SET only_available=false WHERE id='" + id + "'");
+  assert.deepEqual(await catalog(), [{ available_quantity: 0 }]);
+});

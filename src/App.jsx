@@ -3,7 +3,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
-import { getInventoryDisplayStatus } from '@/lib/inventoryStatus';
+import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
@@ -120,11 +120,7 @@ const getReservedQuantityForItem = (item) => {
   return Number.isNaN(legacyReserved) ? 0 : Math.max(legacyReserved, 0);
 };
 
-const getAvailableQuantityForItem = (item) => {
-  const totalQuantityRaw = parseInt(item?.quantity, 10);
-  const totalQuantity = Number.isNaN(totalQuantityRaw) ? 1 : Math.max(totalQuantityRaw, 0);
-  return Math.max(totalQuantity - getReservedQuantityForItem(item), 0);
-};
+const getAvailableQuantityForItem = (item) => getAvailableStock(item, getReservedQuantityForItem(item));
 
 const getItemAgingMeta = (item, todayUtcMs) => {
   const availableQuantity = getAvailableQuantityForItem(item);

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
-import { getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
+import { getAvailableStock, getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const ItemCard = ({
@@ -68,7 +68,7 @@ const ItemCard = ({
   });
   const reservedQuantity = normalizedReservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
   const reservationCount = normalizedReservations.filter(reservation => reservation.quantity > 0).length;
-  const availableQuantity = Math.max(totalQuantity - reservedQuantity, 0);
+  const availableQuantity = getAvailableStock(item, reservedQuantity);
   const isReservedItem = item.status === 'reserved' || reservedQuantity > 0;
   const singleBuyerName = reservationCount === 1 ? normalizedReservations.find(reservation => reservation.quantity > 0)?.customerName : '';
   const reservationSummary = reservedQuantity > 0

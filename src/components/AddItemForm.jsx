@@ -11,7 +11,7 @@ import { SwitchToggle } from '@/components/ui/switch-toggle';
 import { X, Save, Loader2, Image as ImageIcon, Trash2, Plus, Edit, User, MessageSquare, Star, GripVertical, ArrowUp, ArrowDown, Package2, BadgeDollarSign, ClipboardList, Copy, Download, FileText, ExternalLink } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
-import { getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
+import { getAvailableStock, getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
 import { supabase } from '@/lib/customSupabaseClient';
 import ClientFormModal from '@/components/clients/ClientFormModal';
 import { useItemForm } from '@/contexts/ItemFormContext';
@@ -1299,7 +1299,6 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
     const qty = parseInt(reservation.quantity, 10) || 0;
     return sum + qty;
   }, 0);
-  const availableQuantity = Math.max(totalQuantity - totalReservedQuantity, 0);
   const reservationCount = reservations.filter((reservation) => (parseInt(reservation.quantity, 10) || 0) > 0).length;
 
   const draftTotalReserved = draftReservations.reduce((sum, reservation) => {
@@ -1310,7 +1309,7 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
   const isOverReservedDraft = draftTotalReserved > totalQuantity;
   const summaryReserved = isEditingReservations ? draftTotalReserved : totalReservedQuantity;
   const summaryReservationCount = isEditingReservations ? draftReservationCount : reservationCount;
-  const summaryAvailable = Math.max(totalQuantity - summaryReserved, 0);
+  const summaryAvailable = getAvailableStock(formData, summaryReserved);
   const summarySku = (formData.sku || '').trim();
   const summaryRackLocation = (formData.rackLocation || '').trim() || '-';
   const listingTitle = (formData.name || '').trim();

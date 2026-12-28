@@ -52,6 +52,8 @@ export async function installFixture(db) {
   await db.exec(readFileSync(invoiceNumbers, 'utf8'));
   const reservations = new URL('../../supabase/migrations/20261228000093_reservation_integrity.sql', import.meta.url);
   await db.exec(readFileSync(reservations, 'utf8'));
+  const resale = new URL('../../supabase/migrations/20261228000094_block_resale_of_sold_inventory.sql', import.meta.url);
+  await db.exec(readFileSync(resale, 'utf8'));
   await db.exec(`
     RESET search_path;
     SET row_security = on;

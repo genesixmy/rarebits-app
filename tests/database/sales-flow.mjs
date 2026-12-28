@@ -346,6 +346,19 @@ try {
   await button('Tambah').click();
   await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
   await state('create', 2, 100, undefined, undefined, 0);
+  // Legacy manual sales may have positive historical quantity. Never resell it.
+  await db.exec("BEGIN; UPDATE items SET status='terjual';");
+  try {
+    await page.reload();
+    await visible(itemName + ' Terjual', '2 unit • 0 tersedia');
+    assert.equal(await button('Jual Item Ini').isDisabled(), true);
+    await page.getByRole('heading', { name: itemName, exact: true }).click();
+    await visible('Status Terjual Jumlah Stok 2', 'Available 0 unit');
+    await button('Batal').click();
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+  console.log('PASS sold stock unavailable in inventory and editor');
   // Editing unrelated details must keep the buyer's original reservation.
   const held = await db.query(`
     INSERT INTO inventory_reservations(item_id,customer_id,quantity_reserved,note)

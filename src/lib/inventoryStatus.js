@@ -23,3 +23,11 @@ export function getInventoryDisplayStatus(item, formData) {
   if (getItemStock(formData ?? item) === 0) return hasInvoiceSale(item) ? 'terjual' : 'habis';
   return status;
 }
+
+// Older manual sales may retain the original quantity for sale history.
+export function getAvailableStock(item, reserved = 0) {
+  if (item?.status === 'terjual') return 0;
+  const quantity = Number(item?.quantity);
+  if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(reserved) || reserved < 0) return 0;
+  return Math.max(quantity - reserved, 0);
+}

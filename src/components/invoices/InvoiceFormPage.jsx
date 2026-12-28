@@ -8,6 +8,7 @@ import {
   useAddItemToInvoice,
   useRemoveItemFromInvoice,
 } from '@/hooks/useInvoices';
+import { getAvailableStock } from '@/lib/inventoryStatus';
 import { formatCurrency } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -50,41 +51,14 @@ const getReservedQuantityFromItem = (item) => {
   return Number.isNaN(legacyReserved) ? 0 : legacyReserved;
 };
 
-const getAvailableQuantityFromItem = (item) => {
-  const rawTotal = parseInt(item?.quantity, 10);
-  const totalQuantity = Number.isNaN(rawTotal) ? 1 : rawTotal;
-  const reservedQuantity = getReservedQuantityFromItem(item);
-  return Math.max(totalQuantity - reservedQuantity, 0);
-};
-
 const getClientAwareAvailability = (item, clientId) => {
-  const rawTotal = parseInt(item?.quantity, 10);
-  const totalQuantity = Number.isNaN(rawTotal) ? 1 : rawTotal;
   const reservations = Array.isArray(item?.inventory_reservations) ? item.inventory_reservations : [];
-
-  if (reservations.length === 0) {
-    const legacyReserved = parseInt(item?.quantity_reserved, 10);
-    const reservedTotal = Number.isNaN(legacyReserved) ? 0 : legacyReserved;
-    return Math.max(totalQuantity - reservedTotal, 0);
-  }
-
-  const reservedTotal = reservations.reduce((sum, reservation) => {
-    const qty = parseInt(reservation.quantity_reserved, 10);
-    return sum + (Number.isNaN(qty) ? 0 : qty);
-  }, 0);
-
-  if (!clientId) {
-    return Math.max(totalQuantity - reservedTotal, 0);
-  }
-
-  const reservedForClient = reservations.reduce((sum, reservation) => {
-    const qty = parseInt(reservation.quantity_reserved, 10);
-    if (Number.isNaN(qty)) return sum;
-    return reservation.customer_id === clientId ? sum + qty : sum;
-  }, 0);
-
-  const reservedByOthers = Math.max(reservedTotal - reservedForClient, 0);
-  return Math.max(totalQuantity - reservedByOthers, 0);
+  const reservedByOthers = !clientId || !reservations.length
+    ? getReservedQuantityFromItem(item)
+    : reservations.reduce((sum, row) => row.customer_id === clientId
+      ? sum
+      : sum + (parseInt(row.quantity_reserved, 10) || 0), 0);
+  return getAvailableStock(item, reservedByOthers);
 };
 
 const parseNonNegativeNumber = (value, fallback = 0) => {
@@ -594,7 +568,7 @@ const InvoiceFormPage = () => {
 
       const { data, error } = await supabase
         .from('items')
-        .select('id, name, quantity, quantity_reserved, inventory_reservations(quantity_reserved, customer_id)')
+        .select('id, name, status, quantity, quantity_reserved, inventory_reservations(quantity_reserved, customer_id)')
         .in('id', ids);
 
       if (error) {
@@ -1143,7 +1117,7 @@ const InvoiceFormPage = () => {
     const itemIds = [...new Set(inventoryItems.map((item) => item.id))];
     const { data, error } = await supabase
       .from('items')
-      .select('id, name, quantity, quantity_reserved, inventory_reservations(quantity_reserved, customer_id)')
+      .select('id, name, status, quantity, quantity_reserved, inventory_reservations(quantity_reserved, customer_id)')
       .in('id', itemIds);
 
     if (error) {

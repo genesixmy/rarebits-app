@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
+import { getAvailableStock, getEditableItemStatus, getInventoryDisplayStatus, getItemStock } from '../src/lib/inventoryStatus.js';
 import { QueryClient } from '@tanstack/react-query';
 import { buildFinancialMetricsFromSalesLines, buildSalesReport, getSaleLineItemSubtotal, getSaleLineFinancialBreakdown } from '../src/lib/financialDefinitions.js';
 import { canReversePayment, refreshInvoiceFinancials, suggestedReturnAmount } from '../src/lib/invoices/payment.js';
@@ -196,4 +196,13 @@ test('a consumed reservation does not block editing or reappear when stock is re
   assert.equal(getInventoryDisplayStatus({ ...item, quantity: 2, quantity_reserved: 1 }), 'reserved');
   assert.equal(getEditableItemStatus({ ...item, inventory_reservations: [{ quantity_reserved: 1 }] }), 'reserved');
   assert.equal(getInventoryDisplayStatus(null, { status: 'tersedia', quantity: 1 }), 'tersedia');
+});
+
+test('sale availability ignores legacy sold quantities without rewriting stock', () => {
+  const item = Object.freeze({ status: 'terjual', quantity: 1 });
+  assert.equal(getAvailableStock(item), 0);
+  assert.equal(getItemStock(item), 1);
+  assert.equal(getAvailableStock({ status: 'reserved', quantity: '5' }, 4), 1);
+  assert.equal(getAvailableStock({ status: 'tersedia', quantity: null }), 0);
+  assert.equal(getAvailableStock({ status: 'tersedia', quantity: 2 }, 3), 0);
 });
