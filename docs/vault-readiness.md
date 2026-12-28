@@ -6,7 +6,7 @@ Semakan 28 Disember 2026 pada branch `feature/3g1-reservations` selepas 3G.2. Ca
 
 Jalankan [pertanyaan agregat](../tools/inventory-readiness.sql) dalam sesi baca sahaja pada projek yang disahkan. Akses RLS menentukan skop kiraan. Simpan hasil operasi secara peribadi. Semakan indeks dan nama kolum ialah petunjuk sahaja. Semak definisi sebenar sebelum menambah constraint.
 
-- Migration 19 menambah `items.sku` sebagai teks pilihan. `src/App.jsx` membuang ruang tepi ketika menyimpan dan mencari tanpa membezakan huruf besar. Tiada indeks unik SKU ditemui. Tiada SKU dalam sampel staging, jadi sifar pendua belum membuktikan perlindungan pendua.
+- Migration 19 menambah `items.sku` sebagai teks pilihan. `src/App.jsx` membuang ruang tepi ketika menyimpan dan mencari tanpa membezakan huruf besar. Semasa audit 3G.3, tiada indeks unik SKU atau kod terisi dalam sampel staging. Migration 95 kini melindungi keunikan SKU pada staging.
 - Stok dan harga berada pada item. Baris invois dan tempahan merujuk item. Tiada pemetaan variasi Vault dalam aliran ini. Fungsi Edge semasa mengurus eksport dan pemulihan.
 - `src/App.jsx` dan `src/components/ItemList.jsx` mendahulukan baris tempahan dan menggunakan kaunter lama sebagai sandaran. `src/lib/inventoryStatus.js` boleh memaparkan satu unit jika kuantiti tidak dapat dibaca. Migration 13 menggunakan nilai lebih besar antara kaunter dan jumlah baris untuk katalog.
 - `InvoiceFormPage.jsx` dan migration 93 membenarkan pelanggan dikenal pasti menggunakan tempahannya. Migration 93 sudah diuji pada staging. Pengiraan bayaran berdasarkan kuantiti sahaja tidak memadai untuk menolak item berstatus terjual yang masih mempunyai baki positif. Fasa 3G.4 menambah semakan untuk kes ini pada borang, kad, katalog, draf dan bayaran. Migration 94 telah diuji pada staging sahaja.
@@ -19,6 +19,14 @@ Untuk menguji pertanyaan, gunakan makmal persendirian dalam [panduan database](.
 2. Untuk status reserved tanpa tempahan, semak medan pelanggan lama, nota dan bukti deposit. Pulihkan tempahan jika sah atau lepaskan selepas pengesahan. Sekat penerbitan sehingga selesai.
 3. Gunakan satu definisi stok awam pada server. Jika status terjual, kuantiti kosong atau tidak sah, tempahan melebihi stok, kaunter bercanggah atau status tidak sepadan, hantar sifar dan tandakan untuk semakan. Bagi data sah, stok bebas ialah maksimum antara sifar dan kuantiti fizikal ditolak jumlah tempahan aktif. Jangan tolak kaunter dua kali.
 4. Contoh lima unit dan empat ditempah memberikan satu unit kepada Vault. Pelanggan dengan tiga unit ditempah boleh membeli sehingga empat melalui invois dalaman.
+
+## Fasa 3G.5 — SKU pada staging
+
+Untuk item baharu, kosongkan ruangan SKU bagi mendapatkan kod automatik atau masukkan kod sendiri. Setiap pemilik mempunyai turutan sendiri bermula dengan `RB-000001`. Huruf diseragamkan kepada huruf besar dan ruang di kedua-dua hujung dibuang. Kod yang sudah digunakan oleh item lain, termasuk item terjual, tidak boleh didaftarkan dalam akaun yang sama.
+
+Untuk item lama, buka **Inventori → Jana SKU**, pilih sehingga 100 item dan tekan **Pratonton SKU**. Gunakan **Ubah pilihan** untuk kembali. Hanya **Sahkan** menyimpan kod. Pratonton mengikut tarikh rekod dicipta dan ID item. Jika pilihan atau kod sudah berubah, semak pratonton baharu. Proses ini tidak mengubah harga, stok atau tempahan. Mengedit item lama tanpa mengisi SKU masih dibenarkan. Kod sedia ada boleh diganti dengan kod unik tetapi tidak boleh dikosongkan.
+
+Gunakan UUID item sebagai identiti kekal. Selepas integrasi dibina, simpan pemetaan mengikut pemilik, kedai, ID variasi Vault dan UUID item. Gunakan SKU untuk mencadangkan padanan awal sahaja. Jangan menukar pautan apabila SKU disunting. Pemulihan ke akaun berbeza menghasilkan ID baharu. Sahkan semula pemetaan sebelum membenarkan penyegerakan. Tiada panggilan Vault atau pendaftaran variasi dalam 3G.5.
 
 ## Langkah 2 — Daftar produk dan variasi sekali
 

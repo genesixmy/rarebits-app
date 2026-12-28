@@ -35,6 +35,11 @@ export async function seed() {
 
 async function procedure(name, body) {
   if (name === 'get_user_tags') return [];
+  if (name === 'inventory_sku_batch') {
+    const [row] = await query('SELECT public.inventory_sku_batch($1::uuid[],$2::jsonb) AS plan',
+      [body.p_ids, body.p_confirm && JSON.stringify(body.p_confirm)]);
+    return row.plan;
+  }
   if (name === 'save_item_with_reservations') {
     const [result] = await query('SELECT public.save_item_with_reservations($1::jsonb,$2::jsonb,$3::jsonb) AS item',
       [JSON.stringify(body.p_item), body.p_expected && JSON.stringify(body.p_expected), JSON.stringify(body.p_holds)]);

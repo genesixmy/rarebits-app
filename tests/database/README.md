@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 94 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 95 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -185,7 +185,7 @@ try {
 
 Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
 
-Rehearse in staging before rollout. Back up the prior functions and affected tables. Check for existing overbooked items and mismatches between active holds and counters before deployment. Pause writes, apply 93 and then 94 after the reviewed core migrations through 92, update restore-full-backup-to-account and deploy the matching frontend together. Exclude pending Tournament migrations. Verify a reserved item edit, walk-in sale, matched payment, reversal and recovery before resuming writes. The new form requires save_item_with_reservations. Older payments lack reservation snapshots and cannot recreate consumed holds automatically. For rollback pause writes again, revert the UI and handler, restore the prior payment functions, remove the new triggers and functions, and reconcile any intervening payments separately.
+Rehearse in staging before rollout. Back up the prior functions and affected tables. Check for existing overbooked items and mismatches between active holds and counters before deployment. Pause writes, apply 93, 94 and 95 in order after the reviewed core migrations through 92, update restore-full-backup-to-account and deploy the matching frontend together. Exclude pending Tournament migrations. Verify a reserved item edit, walk-in sale, matched payment, reversal and recovery before resuming writes. The new form requires save_item_with_reservations. Older payments lack reservation snapshots and cannot recreate consumed holds automatically. For rollback pause writes again, revert the UI and handler, restore the prior payment functions, remove the new triggers and functions, and reconcile any intervening payments separately.
 
 ## Phase 3G.4 sold inventory
 
@@ -194,3 +194,12 @@ Run the invoice and browser suites above. Confirm a manually sold item with a po
 Migration 94 changes the quantity read in four routines after 93. Check their prior definitions, grants, timezone settings and security attributes before rollout. Unexpected source expressions stop the migration. Keep a private copy of all four definitions for rollback. Rehearsal on staging used the public catalog RPC and an authenticated test owner in a rolled-back transaction. The internal catalog helper stays private.
 
 Historical stock corrections are separate from the migration. A positive quantity with sold status may reflect old manual-sale history. Never bulk-reset flagged rows. Verify the owner, actual stock and holds, take a private snapshot, compare before and after, and stop on unrelated changes.
+
+## Phase 3G.5 inventory SKUs
+
+Run `inventory-sku.mjs` and `inventory-readiness.mjs` alongside the invoice and recovery suites with the same private schema lab. The readiness test uses the pre-95 schema to allow duplicate examples. Repeat the sales browser flow and `reservation-race.mjs` for real lock contention.
+
+- A blank authenticated insert allocates an owner-specific code. A manual code is trimmed and uppercased. Existing blank rows keep their state until explicitly assigned. Test collisions against sold stock, another owner, parallel inserts and a stale editor.
+- Use `inventory_sku_batch` with one to 100 distinct item IDs. Pass null confirmation to preview. Return the exact JSON plan for confirmation. A different plan must roll back all writes, including counter changes. Confirm that unrelated inventory fields, reservations and wallet entries are unchanged.
+- The generated number is tracked per owner in the non-exposed schema `rarebits_internal`. Include that schema in infrastructure backups. Account ZIPs preserve item codes. They do not include counter history. The allocator skips codes still occupied after a restore. Deleting an item or replacing a code releases the old string for manual entry. Use the item UUID for future external links.
+- On staging, real Auth and PostgREST verified concurrent auto assignment, manual collisions, separate owners and stale preview rejection. A 20-item transaction preserved all non-SKU fields and was rolled back. No automatic backfill ran.

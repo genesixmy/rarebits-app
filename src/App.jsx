@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
+import InventorySkuDialog from '@/components/InventorySkuDialog';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
 import PluginUnavailablePage from '@/plugins/runtime/PluginUnavailablePage';
@@ -496,6 +497,9 @@ function App() {
             p_expected: isEditing ? stockSnapshot ?? null : null,
             p_holds: isReservedStatus ? normalizedReservations : [],
         });
+        if (saveError?.code === '23505' && saveError.message.includes('items_owner_sku_unique')) {
+            throw new Error('SKU ini sudah digunakan dalam akaun anda. Pilih kod lain.');
+        }
         if (saveError) throw new Error(saveError.message);
 
         // === STEP 1.25: SYNC ITEM MEDIA (REPLACE ALL) ===
@@ -753,14 +757,14 @@ function App() {
 
         // --- CASE C: Standard update, no sale or reversal involved ---
         console.log("Step 2: Standard update, no wallet action needed.");
-        return { action: isEditing ? 'updated' : 'created' };
+        return { action: isEditing ? 'updated' : 'created', sku: upsertedItem.sku };
     },
     onSuccess: async (data) => {
         const messages = {
             sold: 'Jualan berjaya direkodkan!',
             updated_sale: 'Jualan berjaya dikemaskini!',
             reverted: 'Jualan berjaya dibatalkan!',
-            created: 'Item baharu berjaya ditambah!',
+            created: data.sku ? 'Item ditambah dengan SKU ' + data.sku : 'Item baharu berjaya ditambah!',
             updated: 'Item berjaya dikemaskini!'
         };
         toast({ title: "Berjaya!", description: messages[data.action] });
@@ -1288,14 +1292,12 @@ function App() {
                 <div className="space-y-6">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <h1 className="page-title">Inventori</h1>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setIsSuggestFavoritesOpen(true)}
-                      className="w-full sm:w-auto"
-                    >
-                      Suggest Favorites
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {!isLoadingItems && !itemsError && <InventorySkuDialog key={user.id} items={items} />}
+                      <Button type="button" variant="outline" onClick={() => setIsSuggestFavoritesOpen(true)}>
+                        Suggest Favorites
+                      </Button>
+                    </div>
                   </div>
                   <Card>
                     <CardHeader>

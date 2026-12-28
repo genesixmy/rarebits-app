@@ -56,8 +56,13 @@ async function race(first, second, reason) {
     }
     holder.stdin.end('COMMIT;\n');
     assert.equal((await closed)[0], 0, log);
-    assert.notEqual((await done)[0], 0);
-    assert.match(error, reason);
+    const [exitCode] = await done;
+    if (reason) {
+      assert.notEqual(exitCode, 0);
+      assert.match(error, reason);
+    } else {
+      assert.equal(exitCode, 0, error);
+    }
   } finally {
     if (!holder.stdin.writableEnded) holder.stdin.end('ROLLBACK;\n');
   }
@@ -96,6 +101,12 @@ try {
   await race(pay(a), pay(b), /Insufficient stock/);
   assert.equal(sql("SELECT quantity, (SELECT count(*) FROM transactions WHERE type='sale'), (SELECT balance::int FROM wallets) FROM items"), '0|1|125');
   console.log('PASS two sales, only one stock debit and one wallet credit');
+  const add = code => "INSERT INTO items(user_id,name,quantity,status,sku) VALUES (auth.uid(),'SKU race',1,'tersedia'," + code + ");";
+  await race(add('NULL'), add('NULL'));
+  assert.equal(sql("SELECT string_agg(sku,',' ORDER BY sku) FROM items WHERE name='SKU race'"), 'RB-000002,RB-000003');
+  await race(add("'gear-1'"), add("' GEAR-1 '"), /items_owner_sku_unique/);
+  assert.equal(sql("SELECT count(*) FROM items WHERE sku='GEAR-1'"), '1');
+  console.log('PASS concurrent automatic and manual SKUs');
 } finally {
   if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
   await db.close();

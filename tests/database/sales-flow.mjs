@@ -346,6 +346,46 @@ try {
   await button('Tambah').click();
   await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
   await state('create', 2, 100, undefined, undefined, 0);
+  await visible('SKU: RB-000001');
+  const desktopSize = page.viewportSize();
+  await db.exec("BEGIN; RESET ROLE; SET LOCAL request.jwt.claim.sub='10000000-0000-4000-8000-000000000002';");
+  try {
+    await db.query("INSERT INTO items(user_id,name,quantity,status) VALUES ($1,'Legacy SKU',1,'tersedia')", [user.id]);
+    await db.exec("SET LOCAL ROLE authenticated; SET LOCAL request.jwt.claim.sub='" + user.id + "'");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    await page.getByRole('heading', { name: 'Legacy SKU', exact: true }).waitFor();
+    await button('Jana SKU').click();
+    await page.getByRole('checkbox', { name: /Legacy SKU/ }).check();
+    await button('Pratonton SKU').click();
+    await button('Sahkan 1 SKU').waitFor();
+    await visible('RB-000002');
+    assert.equal((await db.query("SELECT sku FROM items WHERE name='Legacy SKU'")).rows[0].sku, null);
+    await button('Ubah pilihan').click();
+    await button('Pratonton SKU').click();
+    await button('Sahkan 1 SKU').click();
+    await visible('SKU: RB-000002');
+    assert.equal((await db.query("SELECT sku FROM items WHERE name='Legacy SKU'")).rows[0].sku, 'RB-000002');
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  } finally {
+    await db.exec('ROLLBACK');
+    await page.setViewportSize(desktopSize);
+  }
+  console.log('PASS automatic SKU and mobile preview before selective assignment');
+  await page.reload();
+  await page.getByRole('heading', { name: itemName, exact: true }).click();
+  const skuField = page.getByLabel('SKU', { exact: true });
+  assert.equal(await skuField.inputValue(), 'RB-000001');
+  await skuField.fill(' geats-01 ');
+  await button('Kemas Kini').click();
+  await button('Kemas Kini').waitFor({ state: 'hidden' });
+  await visible('SKU: GEATS-01');
+  const skuSearch = page.getByPlaceholder('Cari nama, SKU, kategori atau lokasi...');
+  await skuSearch.fill('geats-01');
+  await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
+  assert.equal((await snapshot()).items[0].sku, 'GEATS-01');
+  await skuSearch.clear();
+  console.log('PASS manual SKU edits and inventory search');
   // Legacy manual sales may have positive historical quantity. Never resell it.
   await db.exec("BEGIN; UPDATE items SET status='terjual';");
   try {

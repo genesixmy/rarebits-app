@@ -176,6 +176,7 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       wallet_id: statusValue === 'terjual' ? (item.wallet_id || defaultWalletId) : '',
       quantity: getItemStock(item),
       stockSnapshot: {
+        sku: item.sku ?? null,
         quantity: item.quantity,
         reserved: item.quantity_reserved ?? 0,
         status: item.status,

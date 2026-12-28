@@ -165,6 +165,8 @@ test('export paid inventory, restore to an empty account and replay without dupl
   const file = await archive();
   const preview = await parseBackupZip(file);
   assert.equal(preview.metadata.exported_tables.inventory.row_count, 1);
+  const sourceSku = (await db.query('SELECT sku FROM items')).rows[0].sku;
+  assert.match(sourceSku, /^RB-[0-9]{6,}$/);
 
   await switchToTarget();
   const empty = await totals(other);
@@ -183,6 +185,7 @@ test('export paid inventory, restore to an empty account and replay without dupl
   assert.equal((await runRestore(file, false)).replayed, true);
   assert.deepEqual(await totals(other), expected);
   assert.equal(uploads, 1);
+  assert.equal((await db.query('SELECT sku FROM items WHERE user_id=$1', [other])).rows[0].sku, sourceSku);
   const links = await db.query(`
     SELECT i.id FROM invoices i
     JOIN clients c ON i.client_id=c.id AND c.user_id=i.user_id

@@ -1906,14 +1906,22 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
                             </Select>
                           </div>
                           <div>
-                            <label className="block text-sm font-medium text-foreground/85 mb-2">SKU (Optional)</label>
+                            <label htmlFor="inventory-sku" className="block text-sm font-medium text-foreground/85 mb-2">SKU</label>
                             <Input
+                              id="inventory-sku"
+                              aria-describedby="inventory-sku-help"
+                              autoCapitalize="characters"
+                              spellCheck={false}
                               value={formData.sku || ''}
                               onChange={(e) => updateFormField('sku', e.target.value)}
-                              placeholder="Contoh: RB-00045 / GEATS-01"
+                              placeholder={item ? 'Contoh GEATS-01' : 'Automatik jika kosong'}
                               className="h-10 border-border/80 focus-visible:ring-primary/40"
                             />
-                            <p className="mt-1 text-xs text-muted-foreground">Kod dalaman untuk cari item dengan cepat.</p>
+                            <p id="inventory-sku-help" className="mt-1 text-xs text-muted-foreground">
+                              {!item ? 'Kosongkan untuk kod automatik seperti RB-000001 atau masukkan kod sendiri.'
+                                : item.sku?.trim() ? 'Kod mesti unik dalam akaun anda. Huruf kecil disimpan sebagai huruf besar.'
+                                  : 'Masukkan kod sendiri atau gunakan Jana SKU di Inventori.'}
+                            </p>
                           </div>
                           <div className="md:col-span-2">
                             <label className="block text-sm font-medium text-foreground/85 mb-2">Deskripsi (Optional)</label>

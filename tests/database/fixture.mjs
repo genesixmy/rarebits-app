@@ -11,11 +11,11 @@ export const db = new PGlite({ extensions: { pgcrypto } });
 export const owner = '10000000-0000-4000-8000-000000000001';
 export const other = '10000000-0000-4000-8000-000000000002';
 
-export async function initializeDatabase() {
-  return installFixture(db);
+export async function initializeDatabase(options) {
+  return installFixture(db, options);
 }
 
-export async function installFixture(db) {
+export async function installFixture(db, { beforeSku = false } = {}) {
   const schema = readFileSync('schema.sql', 'utf8')
     .replace(/^\\(un)?restrict .*$/gm, '')
     .replace('CREATE SCHEMA public;', '');
@@ -54,6 +54,10 @@ export async function installFixture(db) {
   await db.exec(readFileSync(reservations, 'utf8'));
   const resale = new URL('../../supabase/migrations/20261228000094_block_resale_of_sold_inventory.sql', import.meta.url);
   await db.exec(readFileSync(resale, 'utf8'));
+  if (!beforeSku) {
+    const skus = new URL('../../supabase/migrations/20261228000095_inventory_skus.sql', import.meta.url);
+    await db.exec(readFileSync(skus, 'utf8'));
+  }
   await db.exec(`
     RESET search_path;
     SET row_security = on;

@@ -6,7 +6,8 @@ import { db, initializeDatabase, owner, other } from './fixture.mjs';
 
 test('inventory readiness excludes unsafe rows and checks normalized SKU collisions per owner', async () => {
   try {
-    await initializeDatabase();
+    // The readiness audit deliberately seeds duplicates that migration 95 disallows.
+    await initializeDatabase({ beforeSku: true });
     await db.exec(`
       RESET ROLE;
       INSERT INTO items(user_id, name, quantity, status, sku) VALUES
