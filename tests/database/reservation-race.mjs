@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
+import { checkoutRaces } from './vault-checkout.mjs';
 import { vaultSchema, publish, stockSnapshot, checkSnapshot } from './vault-fixture.mjs';
 import { owner, installFixture, db } from './fixture.mjs';
 
@@ -34,35 +35,48 @@ const item = '30000000-0000-4000-8000-000000000001';
 const a = '40000000-0000-4000-8000-000000000001';
 const b = '40000000-0000-4000-8000-000000000002';
 
-async function race(first, second, reason) {
+function race(first, second, reason) {
+  return overlap(auth + first, [[auth + second, reason]]);
+}
+
+// Each contender must actually be waiting on a database lock before commit.
+// Pass full sessions so the simulated server never inherits the seller JWT.
+async function overlap(first, contenders) {
   const holder = spawn('psql', args, { env, windowsHide: true });
   let log = '';
   holder.stderr.on('data', buf => { log += buf; });
   const closed = once(holder, 'close');
   try {
-    holder.stdin.write(auth + ' BEGIN; ' + first + "\n\\echo locked\n");
+    holder.stdin.write("BEGIN; " + first + "\n\\echo locked\n");
     const ready = await Promise.race([
       once(holder.stdout, 'data').then(([buf]) => String(buf)), closed.then(() => ''),
     ]);
     assert.ok(ready.includes('locked'), log);
-    const waiter = spawn('psql', args, { env: { ...env, PGAPPNAME: 'rb_waiter' }, windowsHide: true });
-    const done = once(waiter, 'close');
-    let error = '';
-    waiter.stderr.on('data', buf => { error += buf; });
-    waiter.stdin.end(auth + " SET statement_timeout = '15s'; " + second);
+    const waiters = contenders.map(([statement, reason]) => {
+      const waiter = spawn('psql', args, { env: { ...env, PGAPPNAME: 'rb_waiter' }, windowsHide: true });
+      const done = once(waiter, 'close');
+      let error = '';
+      waiter.stderr.on('data', buf => { error += buf; });
+      waiter.stdin.end("SET statement_timeout = '15s'; " + statement);
+      return { waiter, done, reason, error: () => error };
+    });
     const until = Date.now() + 10000;
-    while (sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='rb_waiter' AND wait_event_type='Lock'") !== '1') {
-      if (Date.now() > until || waiter.exitCode !== null) throw Error('Expected overlapping transactions. ' + error);
+    while (Number(sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='rb_waiter' AND wait_event_type='Lock'")) !== waiters.length) {
+      if (Date.now() > until || waiters.some(w => w.waiter.exitCode !== null)) {
+        throw Error('Expected overlapping transactions. ' + waiters.map(w => w.error()).join(' '));
+      }
       await new Promise(resolve => setTimeout(resolve, 60));
     }
     holder.stdin.end('COMMIT;\n');
     assert.equal((await closed)[0], 0, log);
-    const [exitCode] = await done;
-    if (reason) {
-      assert.notEqual(exitCode, 0);
-      assert.match(error, reason);
-    } else {
-      assert.equal(exitCode, 0, error);
+    for (const w of waiters) {
+      const [exitCode] = await w.done;
+      if (w.reason) {
+        assert.notEqual(exitCode, 0);
+        assert.match(w.error(), w.reason);
+      } else {
+        assert.equal(exitCode, 0, w.error());
+      }
     }
   } finally {
     if (!holder.stdin.writableEnded) holder.stdin.end('ROLLBACK;\n');
@@ -108,7 +122,7 @@ try {
   console.log('PASS reservation blocks competing payment');
   sql(auth + ' DELETE FROM inventory_reservations;');
   verify('Available',1,1,0,100,0);
-  await race(pay(a), pay(b), /Insufficient stock/);
+  await checkoutRaces({ sql, overlap, verify, auth, walkIn: pay(a), secondSale: pay(b) });
   verify('Sold',0,0,0,125,1);
   assert.equal(sql("SELECT quantity, (SELECT count(*) FROM transactions WHERE type='sale'), (SELECT balance::int FROM wallets) FROM items"), '0|1|125');
   console.log('PASS two sales, only one stock debit and one wallet credit');
