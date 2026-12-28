@@ -6,6 +6,7 @@ import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getAvailableStock, getReservedQuantityForItem, inventoryBadge } from '@/lib/inventoryStatus';
 import { fetchVariantIndex, variantMatches } from '@/lib/inventoryGroups';
 import ItemList from '@/components/ItemList';
+import { publicationIndex } from '@/lib/vaultInventory';
 import ExistingGroupDialog from '@/components/ExistingGroupDialog';
 import ProductGroupDialog from '@/components/ProductGroupDialog';
 import InventorySkuDialog from '@/components/InventorySkuDialog';
@@ -276,6 +277,16 @@ function App() {
     queryFn: () => fetchVariantIndex(supabase, user.id),
     enabled: !!user && location.pathname.replace(/\/$/, '') === '/inventory',
     retry: false,
+  });
+
+  const showPublications = !!user && canManage('vault') && location.pathname.replace(/\/$/, '') === '/inventory';
+  const publications = useQuery({
+    queryKey: ['vault-publications', user?.id],
+    queryFn: () => publicationIndex(supabase, user.id),
+    enabled: showPublications,
+    retry: false,
+    gcTime: 0,
+    refetchInterval: showPublications ? 30000 : false,
   });
 
   const editingItem = editor?.itemId
@@ -1373,6 +1384,7 @@ function App() {
                     <button type="button" className="underline" onClick={() => reloadGroups()}>Cuba lagi</button>
                   </p>}
                   {isLoadingItems || loadingGroups || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList
+                    publications={showPublications && !publications.isError ? publications.data : undefined}
                     key={user.id} owner={user.id} links={variantLinks} byAge={inventorySort === 'aging_desc'}
                     searching={!!normalizedSearchTerm}
                     filtered={!!(normalizedSearchTerm || inventoryQuickFilter || filterStatus !== 'all' || filterCategory !== 'all' || filterAgingStatus !== 'all')}

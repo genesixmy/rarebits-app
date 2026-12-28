@@ -6,11 +6,18 @@ Gunakan build staging dengan VITE_VAULT_PLUGIN=true dan URL serta kunci anon rar
 
 1. Log masuk sebagai penjual ujian. Buka Plugin Center, hidupkan Vault Integration dan pilih Buka Plugin.
 2. Pilih Sediakan kedai. Semak status Draf. Tiada penerbitan automatik. Urus katalog melalui menu Vault atau /plugins/vault.
-3. Cari nama, SKU atau atribut. Pilih variasi dalam halaman semasa, maksimum 40. Menukar halaman, carian atau penapis membatalkan pilihan. Jana SKU dalam Inventori jika perlu.
+3. Cari nama, SKU atau atribut. Pilih variasi atau tandakan kotak kumpulan untuk memilih semua variasi yang sepadan. Setiap halaman memuatkan sehingga 40 produk, termasuk item tunggal. Bagi pilihan melebihi 40 variasi, semak dan sahkan 40 pertama kemudian ulang untuk baki pilihan. Menukar halaman, carian atau penapis membatalkan pilihan. Jana SKU dalam Inventori jika perlu.
 4. Buka Pratonton. Semak penerangan dan atribut supaya tiada maklumat peribadi. Harga kosong mengikuti harga inventori termasuk perubahan akan datang. Harga khas disimpan dalam sen MYR bagi variasi itu sahaja. Ikut [panduan galeri 4D.1](vault-gallery.md) untuk meluluskan gambar.
 5. Sahkan penerbitan. Semasa draf atau jeda, variasi yang diluluskan masih tertutup. Aktifkan kedai untuk membuka akses melalui API staging. Aktivasi ini tidak menerbitkan laman Hostinger.
 6. Tukar penerangan di inventori dan muat semula. Variasi terjejas disembunyikan sehingga diluluskan semula. Status stok dikira berasingan daripada kelulusan. Item yang ditempah sepenuhnya masih boleh dipaparkan dengan baki sifar. Tiada checkout dalam fasa ini.
 7. Untuk menyembunyikan pilihan tertentu, pilih hanya variasi yang sudah diluluskan atau perlu semakan dan tekan Tarik balik. Untuk menyekat semua bacaan katalog, pilih Jeda kedai. Mematikan plugin di Plugin Center hanya menutup pengurusan dalaman. Aktifkan semula untuk mengurus kedai.
+
+## Fasa 4D.2 — Kumpulan dan harga pukal
+
+- Gambar kumpulan diutamakan pada tajuk kumpulan. Setiap baris menggunakan gambar variasi dahulu. Tekan tajuk untuk melipat atau membuka kumpulan tanpa mengubah pilihan.
+- Pilih sekurang-kurangnya dua variasi dan buka Pratonton. Masukkan harga pukal lalu tekan Guna untuk semua. Ubah mana-mana harga secara individu atau tekan Ikut inventori untuk semua. Semak harga dan pilihan gambar sebelum mengesahkan penerbitan. Setiap pengesahan ialah transaksi berasingan.
+- Inventori menunjukkan status Vault pada item yang diluluskan atau memerlukan semakan apabila pengurusan plugin aktif. Kiraan diterbitkan pada kumpulan merangkumi variasi yang dipaparkan. Jeda dan draf dilabel pada item. Jika bacaan Vault gagal, Inventori kekal boleh digunakan tanpa penanda.
+- [Modul bacaan](../src/lib/vaultInventory.js) menyatukan halaman API sebelum mengumpulkan variasi mengikut ID. Kos bacaan berkadar dengan bilangan padanan. Uji prestasi katalog besar sebelum production. Tiada perubahan skema. Uji dengan `node --test tests/vault-inventory.test.js tests/vault-offers.test.js`.
 
 ## Seni bina
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 
 // Only the authenticated seller receives paths, never a caller-supplied origin.
-function source(photo) {
+export function source(photo) {
   const url = new URL(supabase.storage.from('item_images').getPublicUrl(photo.path).data.publicUrl);
   url.searchParams.set('v', photo.id);
   return url.toString();

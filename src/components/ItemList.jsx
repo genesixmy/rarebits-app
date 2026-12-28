@@ -13,7 +13,7 @@ import { cn, formatCurrency } from '@/lib/utils';
 const ItemCard = ({
   item,
   groupCover,
-  variantLabel,
+  variantLabel, publication,
   onEdit,
   onDelete,
   onToggleFavorite,
@@ -226,6 +226,7 @@ const ItemCard = ({
             <Package className="h-3.5 w-3.5" />
             <span className="line-clamp-1">{rackLocationDisplay}</span>
           </div>
+          {publication && <p className="mb-2 text-xs font-medium text-teal-700 dark:text-teal-300">Vault · {publication}</p>}
           {variantLabel && <p className="mb-2 break-words text-xs font-medium text-cyan-700 dark:text-cyan-300">{variantLabel}</p>}
           {skuValue ? (
             <div className="mb-2">
@@ -319,11 +320,12 @@ const ItemCard = ({
 
 const grid = 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
-function GroupRow({ entry, renderItem, filtered, searching, selectedItems }) {
+function GroupRow({ entry, publications, renderItem, filtered, searching, selectedItems }) {
   const { group, children, available, held } = entry;
   const [expanded, setExpanded] = useState(searching);
   const cover = group.image_urls?.[0] || children.find(item => item.image_url)?.image_url;
   const selected = children.filter(item => selectedItems.has(item.id)).length;
+  const published = children.filter(item => publications?.get(item.id) === 'Diterbitkan').length;
   const panelId = 'variants-' + group.id;
   return (
     <section className="col-span-full min-w-0 rounded-2xl border bg-card shadow-sm">
@@ -335,6 +337,7 @@ function GroupRow({ entry, renderItem, filtered, searching, selectedItems }) {
         <span className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <span className="min-w-0">
             <span className="block break-words font-semibold">{group.name}</span>
+            {!!published && <span className="block text-xs text-teal-700 dark:text-teal-300">Vault · {published}/{children.length} diterbitkan</span>}
             <span className="text-xs text-muted-foreground">{children.length} variasi{filtered && ' sepadan'}
               {selected > 0 && ' · ' + selected + ' dipilih'}
             </span>
@@ -355,7 +358,7 @@ function GroupRow({ entry, renderItem, filtered, searching, selectedItems }) {
 }
 
 const ItemList = ({
-  owner, links = new Map(), byAge, searching, filtered,
+  owner, publications, links = new Map(), byAge, searching, filtered,
   items,
   onEdit,
   onDelete,
@@ -453,7 +456,7 @@ const ItemList = ({
     const link = links.get(item.id);
     const variantLabel = link?.product_groups.attribute_names?.map(name => name + ' · ' + link.attributes[name]).join(' / ');
     return <ItemCard key={item.id} item={item} index={index}
-      groupCover={link?.product_groups.image_urls?.[0]} variantLabel={variantLabel}
+      publication={publications?.get(item.id)} groupCover={link?.product_groups.image_urls?.[0]} variantLabel={variantLabel}
       onEdit={onEdit} onDelete={onDelete} onToggleFavorite={onToggleFavorite}
       isFavoriteUpdating={favoriteUpdatingIds.has(item.id)} isSelectMode={isSelectMode}
       isSelected={selectedItems.has(item.id)} onSelectToggle={handleSelectItem}
@@ -492,7 +495,7 @@ const ItemList = ({
       <motion.div layout className={grid}>
         {inventoryRows(items, links, grouped, byAge).map((entry, index) => entry.item
           ? renderItem(entry.item, index)
-          : <GroupRow key={entry.group.id + '-' + searching} entry={entry} filtered={filtered}
+          : <GroupRow publications={publications} key={entry.group.id + '-' + searching} entry={entry} filtered={filtered}
               searching={searching} selectedItems={selectedItems} renderItem={renderItem} />)}
       </motion.div>
 

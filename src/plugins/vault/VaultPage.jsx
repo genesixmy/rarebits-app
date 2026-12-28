@@ -7,6 +7,9 @@ import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
 import Gallery from './Gallery';
+import { BulkPrice, OfferGroup, Thumbnail } from './CatalogControls';
+import { fetchVariantIndex } from '@/lib/inventoryGroups';
+import { groupOffers, selectRows, vaultRows } from '@/lib/vaultInventory';
 import { prepare, priceInput, sen, stockLabels } from './offers';
 
 const states = { new: 'Belum disediakan', draft: 'Draf', active: 'Aktif', paused: 'Dijeda' };
@@ -47,6 +50,7 @@ function Confirmation({ dialog, busy, close, save }) {
           </AlertDialogDescription>
         </header>
         <div className="min-h-0 space-y-3 overflow-y-auto">
+          {action === 'publish' && rows.length > 1 && <BulkPrice count={rows.length} setPrices={setPrices} busy={busy} />}
           {rows.map((row, i) => (
             <article key={row.item_id} className="space-y-2 break-words rounded-xl border p-4 text-sm">
               <p className="text-xs text-muted-foreground">SKU dalaman · {row.sku || 'Tiada SKU'}</p>
@@ -93,13 +97,11 @@ export default function VaultPage({ owner }) {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ['vault', owner, search, filter, page],
+    queryKey: ['vault', owner, search, filter],
     queryFn: async () => {
-      const result = await supabase.rpc('vault_inventory_v1', {
-        p_owner: owner, p_search: search, p_filter: filter, p_page: page,
-      });
-      if (result.error || !result.data) throw Error('Vault unavailable');
-      return result.data;
+      const result = await vaultRows(supabase, owner, filter, search);
+      const links = result.items.length ? await fetchVariantIndex(supabase, owner) : new Map();
+      return { ...result, buckets: groupOffers(result.items, links) };
     },
     retry: false,
     gcTime: 0,
@@ -121,12 +123,16 @@ export default function VaultPage({ owner }) {
         p_owner: owner, p_action: action, p_version: version ?? null, p_items: offers,
       });
       if (error) throw error;
-      setNotice('Perubahan disimpan.');
+      const saved = new Set(offers.map(offer => offer.item_id));
+      setSelected(prev => prev.filter(id => !saved.has(id)));
+      setNotice(selected.length > offers.length && offers.length
+        ? 'Perubahan disimpan. Semak baki pilihan untuk pengesahan berikutnya.'
+        : 'Perubahan disimpan.');
     } catch (e) {
       setNotice(e.message?.includes('VAULT_STALE') ? 'Rekod telah berubah. Semak pratonton baharu.'
         : 'Simpanan tidak dapat disahkan. Semak status terkini sebelum mencuba lagi.');
-    } finally {
       setSelected([]);
+    } finally {
       setDialog(null);
       await refetch();
       setBusy(false);
@@ -135,11 +141,15 @@ export default function VaultPage({ owner }) {
 
   if (isError) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
   if (!data) return <p role="status">Memuatkan katalog Vault…</p>;
-  const { state, items, ready, total, review, matches } = data;
+  const { state, buckets, ready, total, review, matches } = data;
+  const current = Math.min(page, Math.max(0, Math.ceil(buckets.length / 40) - 1));
+  const visible = buckets.slice(current * 40, current * 40 + 40);
+  const items = visible.flatMap(bucket => bucket.rows);
+  const toggle = (rows, checked) => setSelected(prev => selectRows(prev, rows, checked));
   const active = state === 'active';
   const storeAction = state === 'new' ? 'create' : active ? 'pause' : 'activate';
   const chosen = items.filter(row => selected.includes(row.item_id));
-  const ask = (action, rows = []) => setDialog({ action, rows, state, version: data.version });
+  const ask = (action, rows = []) => setDialog({ action, rows: rows.slice(0, 40), state, version: data.version });
   const counts = { all: total, ready, review, hidden: total - ready - review };
   const labels = { all: 'Semua', ...stages, ready: active ? 'Diterbitkan' : 'Diluluskan' };
 
@@ -190,15 +200,22 @@ export default function VaultPage({ owner }) {
               onChange={e => setSelected(e.target.checked ? items.map(r => r.item_id) : [])} /> Pilih halaman ini</label>
             <span className="text-muted-foreground">{matches} variasi</span>
           </div> : <p className="p-8 text-center text-sm text-muted-foreground">Tiada variasi untuk paparan ini.</p>}
-          {items.map(row => (
+          {visible.map(bucket => <OfferGroup key={bucket.key} bucket={bucket} selected={selected}
+            toggle={toggle} filtered={!!search || filter !== 'all'}>
+          {bucket.rows.map(row => (
             <label key={row.item_id} className={'flex cursor-pointer items-start gap-3 p-4 hover:bg-muted/50 ' + (selected.includes(row.item_id) ? 'bg-primary/5' : '')}>
               <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selected.includes(row.item_id)}
                 onChange={e => setSelected(e.target.checked ? [...selected,row.item_id] : selected.filter(id => id !== row.item_id))} />
               <div className="grid min-w-0 flex-1 grid-cols-2 items-center gap-3 text-sm md:grid-cols-[2fr_1fr_1fr]">
                 <div className="col-span-2 min-w-0 break-words md:col-span-1">
-                  <strong>{row.content.name}</strong>
-                  {variant(row) && <p>{variant(row)}</p>}
-                  <p className="text-xs text-muted-foreground">{row.sku || 'Tiada SKU'}{row.item_name !== row.content.name && ' · ' + row.item_name}</p>
+                  <div className="flex items-center gap-3">
+                    <Thumbnail row={row} />
+                    <div className="min-w-0">
+                      <strong>{row.item_name}</strong>
+                      {variant(row) && <p>{variant(row)}</p>}
+                      <p className="text-xs text-muted-foreground">{row.sku || 'Tiada SKU'}</p>
+                    </div>
+                  </div>
                 </div>
                 <div><p className="font-semibold tabular-nums">{money(row.override_sen ?? sen(row.base_price))}</p>
                   <p className="text-xs text-muted-foreground">{row.override_sen ? 'Harga Vault' : 'Ikut inventori'}</p>
@@ -210,14 +227,15 @@ export default function VaultPage({ owner }) {
               </div>
             </label>
           ))}
+          </OfferGroup>)}
         </section>
-        {(page > 0 || matches > 40) && <div className="flex items-center justify-between">
-          <Button variant="outline" disabled={!page} onClick={() => navigate(filter,page-1)}>Kembali</Button>
-          <span>{page+1}</span>
-          <Button variant="outline" disabled={(page+1)*40 >= matches} onClick={() => navigate(filter,page+1)}>Seterusnya</Button>
+        {buckets.length > 40 && <div className="flex items-center justify-between">
+          <Button variant="outline" disabled={!current} onClick={() => navigate(filter,current-1)}>Kembali</Button>
+          <span>{current+1} / {Math.ceil(buckets.length/40)}</span>
+          <Button variant="outline" disabled={(current+1)*40 >= buckets.length} onClick={() => navigate(filter,current+1)}>Seterusnya</Button>
         </div>}
         {!!chosen.length && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-lg">
-          <span className="mr-auto flex items-center gap-1 text-sm"><Check size={16} />{chosen.length} dipilih</span>
+          <span className="mr-auto flex items-center gap-1 text-sm"><Check size={16} />{chosen.length} dipilih{chosen.length > 40 && ' · 40 pertama dahulu'}</span>
           {chosen.every(row => row.stage !== 'hidden') && <Button variant="outline" disabled={busy} onClick={() => ask('unpublish',chosen)}>Tarik balik</Button>}
           <Button disabled={busy} onClick={() => ask('publish',chosen)}><Eye className="mr-2 h-4 w-4" />Pratonton</Button>
         </div>}
