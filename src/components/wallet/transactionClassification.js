@@ -39,21 +39,22 @@ export const normalizeTransactionClassification = ({
   invoiceId,
 }) => {
   const normalizedTransactionType = (transactionType || '').toLowerCase().trim();
-  if (VALID_CLASSIFICATIONS.has(normalizedTransactionType)) {
+  const isAdjustment = normalizedTransactionType === TRANSACTION_CLASSIFICATIONS.ADJUSTMENT;
+  if (!isAdjustment && VALID_CLASSIFICATIONS.has(normalizedTransactionType)) {
     return normalizedTransactionType;
   }
 
+  // Older rows defaulted to adjustment even when type recorded a specific movement.
   const normalizedLegacyType = (legacyType || '').toLowerCase().trim();
-  const mappedFromLegacy = LEGACY_TYPE_MAP[normalizedLegacyType];
-  if (mappedFromLegacy) {
-    if (mappedFromLegacy === TRANSACTION_CLASSIFICATIONS.TOPUP) {
-      const normalizedCategory = (category || '').toLowerCase().trim();
-      if (normalizedCategory.includes('pelarasan')) {
-        return TRANSACTION_CLASSIFICATIONS.ADJUSTMENT;
-      }
+  if (Object.hasOwn(LEGACY_TYPE_MAP, normalizedLegacyType)) {
+    const mapped = LEGACY_TYPE_MAP[normalizedLegacyType];
+    const manual = mapped === TRANSACTION_CLASSIFICATIONS.TOPUP || mapped === TRANSACTION_CLASSIFICATIONS.EXPENSE;
+    if (manual && (category || '').toLowerCase().includes('pelarasan')) {
+      return TRANSACTION_CLASSIFICATIONS.ADJUSTMENT;
     }
-    return mappedFromLegacy;
+    return mapped;
   }
+  if (isAdjustment) return normalizedTransactionType;
 
   if (invoiceId) {
     return TRANSACTION_CLASSIFICATIONS.SALE;
@@ -83,8 +84,8 @@ export const getTransactionDirection = (tx) => {
     return 1;
   }
 
-  const legacyType = (tx?.type || '').toLowerCase();
-  if (legacyType === 'pelarasan_manual_kurang') {
+  const legacyType = (tx?.type || '').toLowerCase().trim();
+  if (legacyType === 'pelarasan_manual_kurang' || LEGACY_TYPE_MAP[legacyType] === TRANSACTION_CLASSIFICATIONS.EXPENSE) {
     return -1;
   }
   if (legacyType === 'pelarasan_manual_tambah') {

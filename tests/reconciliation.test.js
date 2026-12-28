@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getTransactionDirection, resolveTransactionClassification } from '../src/components/wallet/transactionClassification.js';
 import { businessDate, businessRange, inDateRange, malaysiaBounds } from '../src/lib/businessDates.js';
 import { fetchWalletLedger, walletBalance, walletReport } from '../src/components/wallet/walletReport.js';
 
@@ -70,4 +71,46 @@ test('a ledger with more than 1000 postings loads every page, retaining owner an
     },
   };
   assert.deepEqual(await fetchWalletLedger(client, 'owner', 'A'), data);
+});
+
+test('legacy adjustment defaults recover sales, expenses, topups and transfers', () => {
+  for (const [type, expected, direction] of [
+    ['jualan', 'sale', 1], ['pembayaran_invois', 'sale', 1], ['item_manual', 'sale', 1],
+    ['perbelanjaan', 'expense', -1], ['pendapatan', 'topup', 1],
+    ['pemindahan_masuk', 'transfer_in', 1], ['pemindahan_keluar', 'transfer_out', -1],
+  ]) {
+    const tx = { type, transaction_type: 'adjustment', amount: 10 };
+    assert.equal(resolveTransactionClassification(tx), expected, type);
+    assert.equal(getTransactionDirection(tx), direction, type);
+  }
+});
+
+test('specific classifications, genuine adjustments and refund directions are preserved', () => {
+  for (const [type, category, expected, direction] of [
+    ['perbelanjaan', 'Pelarasan Baki', 'adjustment', -1],
+    ['pendapatan', 'pelarasan', 'adjustment', 1],
+    ['pelarasan_manual_kurang', '', 'adjustment', -1],
+    ['pelarasan_manual_tambah', '', 'adjustment', 1],
+    [' goodwill_adjustment ', '', 'adjustment', -1],
+    ['sales_return', '', 'adjustment', -1], ['refund', '', 'adjustment', -1],
+    ['unknown', '', 'adjustment', 1],
+  ]) {
+    const tx = { type, category, transaction_type: 'adjustment', amount: 12, invoice_id: 'invoice' };
+    assert.equal(resolveTransactionClassification(tx), expected, type);
+    assert.equal(getTransactionDirection(tx), direction, type);
+  }
+  assert.equal(resolveTransactionClassification({ type: 'jualan', transaction_type: 'expense' }), 'expense');
+});
+
+test('legacy ledger counts outgoing transfers once and keeps them separate from expenses', () => {
+  const legacy = (type, amount, wallet) => ({ ...entry(options.today, type, amount, wallet), transaction_type: 'adjustment' });
+  const rows = [legacy('jualan', 70), legacy('perbelanjaan', 51.01), legacy('pemindahan_keluar', 10),
+    legacy('pemindahan_masuk', 10, 'B')];
+  const report = walletReport(rows, wallets, options);
+  assert.deepEqual(report.summary, { inflow: 70, outflow: 61.01, net: 8.99 });
+  assert.equal(report.trend.at(-1).Keluar, 61.01);
+  assert.equal(report.breakdownRows.find(row => row.flow_type === 'expense').total, 51.01);
+  assert.equal(report.breakdownRows.find(row => row.flow_type === 'transfer_out').total, 10);
+  assert.equal(walletBalance([report.summary, walletReport(rows, wallets, { ...options, summaryWalletId: 'B' }).summary]
+    .map(({ net }) => ({ balance: net }))), 18.99);
 });
