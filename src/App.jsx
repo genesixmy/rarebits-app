@@ -423,6 +423,7 @@ function App() {
         const rawReservations = Array.isArray(itemData.reservations) ? itemData.reservations : [];
         const normalizedReservations = rawReservations
             .map((reservation) => ({
+                id: /^(res-|draft-res-|legacy-)/.test(reservation.id || '') ? null : reservation.id || null,
                 quantity_reserved: parseInt(reservation.quantity, 10) || 0,
                 customer_id: reservation.customerId || null,
                 customer_name: reservation.customerName || null,
@@ -474,7 +475,7 @@ function App() {
             ? Array.from(new Set(itemData.tag_ids.filter(Boolean)))
             : null;
 
-        const { wallet_id, reservations, media: _media, tag_ids: _tagIds, ...sanitizedItemData } = {
+        const { wallet_id, reservations, stockSnapshot, media: _media, tag_ids: _tagIds, ...sanitizedItemData } = {
             ...itemData,
             status: computedStatus,
             client_id: itemData.client_id === '' ? null : itemData.client_id,
@@ -492,19 +493,14 @@ function App() {
         };
         const snakeCaseData = toSnakeCase(sanitizedItemData);
 
-        // === STEP 1: UPSERT ITEM RECORD ===
-        console.log("Step 1: Upserting item with data:", snakeCaseData);
-        let upsertedItem;
-        if (isEditing) {
-            const { data, error } = await supabase.from('items').update(snakeCaseData).eq('id', itemData.id).select().single();
-            if (error) throw new Error(`Gagal mengemas kini item: ${error.message}`);
-            upsertedItem = data;
-        } else {
-            const { data, error } = await supabase.from('items').insert({ ...snakeCaseData, user_id: user.id }).select().single();
-            if (error) throw new Error(`Gagal mencipta item: ${error.message}`);
-            upsertedItem = data;
-        }
-        console.log("Step 1 SUCCESS. Upserted item:", upsertedItem);
+        // Compare the original stock snapshot under a row lock. Save the item and
+        // its reservation diff in one transaction before uploading unrelated changes.
+        const { data: upsertedItem, error: saveError } = await supabase.rpc('save_item_with_reservations', {
+            p_item: snakeCaseData,
+            p_expected: isEditing ? stockSnapshot ?? null : null,
+            p_holds: isReservedStatus ? normalizedReservations : [],
+        });
+        if (saveError) throw new Error(saveError.message);
 
         // === STEP 1.25: SYNC ITEM MEDIA (REPLACE ALL) ===
         try {
@@ -536,36 +532,6 @@ function App() {
         } catch (mediaError) {
             console.error('[App] Item media sync failed:', mediaError);
             throw mediaError;
-        }
-
-        // === STEP 1.5: SYNC RESERVATIONS (REPLACE ALL) ===
-        try {
-            const { error: deleteReservationsError } = await supabase
-                .from('inventory_reservations')
-                .delete()
-                .eq('item_id', upsertedItem.id);
-
-            if (deleteReservationsError) {
-                throw new Error(`Gagal memadam reservation lama: ${deleteReservationsError.message}`);
-            }
-
-            if (isReservedStatus && normalizedReservations.length > 0) {
-                const reservationsPayload = normalizedReservations.map((reservation) => ({
-                    item_id: upsertedItem.id,
-                    ...reservation,
-                }));
-
-                const { error: insertReservationsError } = await supabase
-                    .from('inventory_reservations')
-                    .insert(reservationsPayload);
-
-                if (insertReservationsError) {
-                    throw new Error(`Gagal menyimpan reservation: ${insertReservationsError.message}`);
-                }
-            }
-        } catch (reservationError) {
-            console.error('[App] Reservation sync failed:', reservationError);
-            throw reservationError;
         }
 
         // === STEP 1.75: SYNC ITEM TAGS (DIFF UPDATE) ===

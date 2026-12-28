@@ -175,6 +175,14 @@ export const ItemFormProvider = ({ children, itemId, categories = [], wallets = 
       client_id: item.client_id || '',
       wallet_id: statusValue === 'terjual' ? (item.wallet_id || defaultWalletId) : '',
       quantity: getItemStock(item),
+      stockSnapshot: {
+        quantity: item.quantity,
+        reserved: item.quantity_reserved ?? 0,
+        status: item.status,
+        holds: reservationsFromItem.map(({ id, quantity_reserved, customer_id, customer_name, note }) => ({
+          id, quantity_reserved, customer_id, customer_name, note,
+        })),
+      },
       quantityReserved: reservedValue,
       reservations: mappedReservations.length > 0 ? mappedReservations : legacyReservation,
     });

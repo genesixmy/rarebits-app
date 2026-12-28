@@ -35,6 +35,11 @@ export async function seed() {
 
 async function procedure(name, body) {
   if (name === 'get_user_tags') return [];
+  if (name === 'save_item_with_reservations') {
+    const [result] = await query('SELECT public.save_item_with_reservations($1::jsonb,$2::jsonb,$3::jsonb) AS item',
+      [JSON.stringify(body.p_item), body.p_expected && JSON.stringify(body.p_expected), JSON.stringify(body.p_holds)]);
+    return result.item;
+  }
   if (['get_catalog_public', 'get_catalog_items_public', 'get_catalog_company_public'].includes(name)) {
     assert.equal(body.p_public_code, 'test-public');
     assert.equal(body.p_access_code, null);
@@ -54,8 +59,8 @@ async function procedure(name, body) {
 }
 
 async function write(table, method, params, body) {
-  if (method === 'DELETE' && ['item_media', 'inventory_reservations', 'invoice_fees'].includes(table)) {
-    // No images, reservations or fee rules are seeded in this scenario.
+  if (method === 'DELETE' && ['item_media', 'invoice_fees'].includes(table)) {
+    // No images or fee rules are seeded in this scenario.
     assert.deepEqual(await query('SELECT id FROM ' + table), []);
     return [];
   }
@@ -98,6 +103,7 @@ async function read(table, params) {
   if (table === 'clients') return query('SELECT * FROM clients');
   if (!['wallets', 'items', 'transactions', 'invoices', 'invoice_items', 'invoice_item_returns', 'invoice_refunds'].includes(table)) return [];
   const { wallet, items, transactions, invoices, lines, returns, refunds } = await snapshot();
+  const holds = table === 'items' ? await query('SELECT * FROM inventory_reservations') : [];
   const saleLines = lines.map(line => {
     const item = items.find(row => row.id === line.item_id);
     return { ...line, item, items: item, invoice_item_returns: returns.filter(row => row.invoice_item_id === line.id) };
@@ -110,7 +116,7 @@ async function read(table, params) {
   }));
   const result = {
     wallets: [wallet],
-    items: items.map(item => ({ ...item, inventory_reservations: [], item_media: [],
+    items: items.map(item => ({ ...item, inventory_reservations: holds.filter(row => row.item_id === item.id), item_media: [],
       invoices: invoices.find(inv => inv.id === item.invoice_id) ?? null })),
     transactions: transactions.map(tx => ({ ...tx, wallets: wallet })),
     invoices: details,

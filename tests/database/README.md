@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 92 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 93 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -165,3 +165,24 @@ Run the sales and pilot browser scripts above against the same clean build with 
 - Use 11 customers with a RM50 purchase and RM20 partial return. Confirm RM30 remains, search by email from page two, check a missing result, clear the search and switch to 50 rows. The page should fit the viewport.
 - In the sales flow, verify Dashboard shipping after a walk-in sale, reset the filter and check the same invoice as a courier order in a rolled-back local transaction. A search with no matches must not mark pending orders complete. Reconcile stock, wallet, sales and profit through payment reversal, repayment, goodwill and stock returns.
 - For release, repeat with real authentication, two isolated accounts and an actual mobile device. Verify customer edits, reminder history, receipt files and public links. Record genuine operating days separately in the [pilot log](../../SMOKE_TEST_10DAY_LOG.md).
+
+## Phase 3G.1 reservations
+
+Run the invoice and recovery suites above. Check that walk-in payments use free units only, a matching client can use their own holds, and a reversal restores the consumed quantities once. Recovery tests reverse the same payment in two isolated accounts. The editor checks the original stock and reservations under a lock and saves the item and reservation changes together. Media and tags remain separate operations.
+
+For overlapping transactions, put a full PostgreSQL installation with pgcrypto, initdb, pg_ctl and psql on PATH. Use the same private $lab with a trusted schema-only file and PGlite as above. The runner creates a temporary cluster with a random password on loopback, waits for real lock contention and stops the cluster on exit.
+
+```powershell
+$race = (Resolve-Path -LiteralPath tests/database/reservation-race.mjs).Path
+Push-Location -LiteralPath $lab -ErrorAction Stop
+try {
+  node $race
+  if ($LASTEXITCODE) { throw 'Reservation concurrency checks failed' }
+} finally {
+  Pop-Location
+}
+```
+
+Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
+
+Rehearse in staging before rollout. Back up the prior functions and affected tables. Check for existing overbooked items and mismatches between active holds and counters before deployment. Pause writes, apply only migration 93 after the reviewed core migrations through 92, update restore-full-backup-to-account and deploy the matching frontend together. Exclude pending Tournament migrations. Verify a reserved item edit, walk-in sale, matched payment, reversal and recovery before resuming writes. The new form requires save_item_with_reservations. Older payments lack reservation snapshots and cannot recreate consumed holds automatically. For rollback pause writes again, revert the UI and handler, restore the prior payment functions, remove the new triggers and functions, and reconcile any intervening payments separately.

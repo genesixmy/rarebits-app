@@ -1,0 +1,103 @@
+// Run from the isolated schema fixture directory. Uses only a fresh local cluster.
+// PostgreSQL tools must be on PATH. No existing database URL is accepted.
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, writeFileSync, unlinkSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import assert from 'node:assert/strict';
+import { owner, installFixture, db } from './fixture.mjs';
+
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'rarebit-3g1-')));
+const data = join(tmp, 'pg');
+const pwFile = join(tmp, 'init-password');
+const listener = createServer().listen(0, '127.0.0.1');
+await once(listener, 'listening');
+const port = String(listener.address().port);
+await new Promise(resolve => listener.close(resolve));
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^PG/i.test(k)));
+env.PGCLIENTENCODING = 'UTF8';
+env.PGPASSWORD = randomBytes(32).toString('hex');
+const options = { env, windowsHide: true, encoding: 'utf8', timeout: 60000 };
+function run(command, args, input) {
+  const r = spawnSync(command, args, { ...options, input, stdio: command === 'pg_ctl' ? 'ignore' : 'pipe' });
+  if (r.status !== 0) throw Error(r.error?.message || r.stderr?.slice(-800) || command + ' failed');
+  return r.stdout?.trim() || '';
+}
+const args = ['-X', '-qAt', '-w', '-h', '127.0.0.1', '-p', port, '-U', 'rb_local', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+const sql = s => run('psql', args, s);
+const auth = "SET ROLE authenticated; SET request.jwt.claim.sub='" + owner + "';";
+const item = '30000000-0000-4000-8000-000000000001';
+const a = '40000000-0000-4000-8000-000000000001';
+const b = '40000000-0000-4000-8000-000000000002';
+
+async function race(first, second, reason) {
+  const holder = spawn('psql', args, { env, windowsHide: true });
+  let log = '';
+  holder.stderr.on('data', buf => { log += buf; });
+  const closed = once(holder, 'close');
+  try {
+    holder.stdin.write(auth + ' BEGIN; ' + first + "\n\\echo locked\n");
+    const ready = await Promise.race([
+      once(holder.stdout, 'data').then(([buf]) => String(buf)), closed.then(() => ''),
+    ]);
+    assert.ok(ready.includes('locked'), log);
+    const waiter = spawn('psql', args, { env: { ...env, PGAPPNAME: 'rb_waiter' }, windowsHide: true });
+    const done = once(waiter, 'close');
+    let error = '';
+    waiter.stderr.on('data', buf => { error += buf; });
+    waiter.stdin.end(auth + " SET statement_timeout = '15s'; " + second);
+    const until = Date.now() + 10000;
+    while (sql("SELECT count(*) FROM pg_stat_activity WHERE application_name='rb_waiter' AND wait_event_type='Lock'") !== '1') {
+      if (Date.now() > until || waiter.exitCode !== null) throw Error('Expected overlapping transactions. ' + error);
+      await new Promise(resolve => setTimeout(resolve, 60));
+    }
+    holder.stdin.end('COMMIT;\n');
+    assert.equal((await closed)[0], 0, log);
+    assert.notEqual((await done)[0], 0);
+    assert.match(error, reason);
+  } finally {
+    if (!holder.stdin.writableEnded) holder.stdin.end('ROLLBACK;\n');
+  }
+}
+
+let running = false;
+try {
+  writeFileSync(pwFile, env.PGPASSWORD, { mode: 0o600 });
+  try {
+    run('initdb', ['-D', data, '-U', 'rb_local', '--no-locale', '--encoding=UTF8', '--auth=scram-sha-256', '--pwfile=' + pwFile]);
+  } finally {
+    unlinkSync(pwFile);
+  }
+  run('pg_ctl', ['-D', data, '-l', join(tmp, 'postgres.log'), '-o', '-h 127.0.0.1 -p ' + port, '-w', 'start']);
+  running = true;
+  const setup = [];
+  await installFixture({ exec: statement => setup.push(statement) });
+  sql(setup.join('\n'));
+  sql(auth + " INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Test',100);" +
+    " INSERT INTO items(id,user_id,name,status,quantity,cost_price,selling_price) VALUES('" + item + "',auth.uid(),'Demo','tersedia',1,10,25);");
+  const reserve = "INSERT INTO inventory_reservations(item_id,quantity_reserved) VALUES ('" + item + "',1);";
+  await race(reserve, reserve, /melebihi stok/);
+  assert.equal(sql('SELECT sum(quantity_reserved) FROM inventory_reservations'), '1');
+  console.log('PASS competing reservations');
+  sql(auth + ' DELETE FROM inventory_reservations;');
+  for (const id of [a, b]) {
+    sql(auth + " INSERT INTO invoices(id,user_id,invoice_number,status,shipping_method,shipping_required) VALUES ('" +
+      id + "',auth.uid(),'" + id.slice(-3) + "','draft','walk_in',false);" +
+      " DO $$ BEGIN IF NOT (SELECT success FROM add_item_to_invoice('" + id + "','" + item + "',1,25,auth.uid())) THEN RAISE EXCEPTION 'Line rejected'; END IF; END $$;");
+  }
+  const pay = id => "DO $$ BEGIN IF NOT (SELECT success FROM mark_invoice_as_paid('" + id + "',auth.uid())) THEN RAISE EXCEPTION 'Payment rejected'; END IF; END $$;";
+  await race(reserve, pay(a), /Insufficient stock/);
+  assert.equal(sql('SELECT count(*) FROM transactions'), '0');
+  console.log('PASS reservation blocks competing payment');
+  sql(auth + ' DELETE FROM inventory_reservations;');
+  await race(pay(a), pay(b), /Insufficient stock/);
+  assert.equal(sql("SELECT quantity, (SELECT count(*) FROM transactions WHERE type='sale'), (SELECT balance::int FROM wallets) FROM items"), '0|1|125');
+  console.log('PASS two sales, only one stock debit and one wallet credit');
+} finally {
+  if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
+  await db.close();
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 4 });
+}

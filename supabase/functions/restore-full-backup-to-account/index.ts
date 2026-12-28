@@ -1407,6 +1407,16 @@ const registerDisasterIdMappings = (
 
   rows.forEach((row) => {
     const record = row as Record<string, unknown>;
+    // A paid reservation can be absent from the active table. Allocate a new
+    // ID even then, so either account can reverse its payment independently.
+    if (exportKey === "wallet_transactions") {
+      const holds = (record.metadata as JsonObject | null)?.reservation_debits;
+      if (Array.isArray(holds)) {
+        for (const hold of holds) {
+          if (isUuid(hold?.id) && !idMappings.has(hold.id)) idMappings.set(hold.id, crypto.randomUUID());
+        }
+      }
+    }
     const sourceIds = exportKey === "customers"
       ? extractUuidCandidates(record, ["id", "client_id", "customer_id"])
       : extractUuidCandidates(record, ["id"]);

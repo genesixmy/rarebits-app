@@ -435,3 +435,151 @@ withInvoice('separate business wallets and personal cash reconcile across paymen
   await rpc(reverse);
   assert.deepEqual(await balances(), [110.25, 800]);
 });
+
+// Phase 3G.1: reservation rows are claims on stock, not sales.
+const customer = '20000000-0000-4000-8000-000000000001';
+async function hold(qty, client = customer, note = 'test') {
+  const { rows } = await db.query(
+    'INSERT INTO inventory_reservations(item_id,quantity_reserved,customer_id,note) VALUES ($1,$2,$3,$4) RETURNING id',
+    [item, qty, client, note]);
+  return rows[0].id;
+}
+async function snapshot() {
+  return one(`SELECT quantity, quantity_reserved AS reserved, status,
+    coalesce((SELECT jsonb_agg(to_jsonb(r) - 'item_id' - 'created_at' ORDER BY id)
+      FROM inventory_reservations r WHERE item_id = items.id),'[]') AS holds
+    FROM items WHERE id = '${item}'`);
+}
+
+async function saveHolds(expected, holds, quantity = 5) {
+  const values = { id: item, name: 'Edited', quantity, status: holds.length ? 'reserved' : 'tersedia' };
+  return db.query('SELECT save_item_with_reservations($1,$2,$3)',
+    [values, expected, holds].map(value => JSON.stringify(value)));
+}
+
+withInvoice('walk-in cannot consume a named hold or sell the held units again', async () => {
+  await hold(3);
+  const before = await snapshot();
+  await db.exec('UPDATE invoices SET client_id=NULL');
+  const second = '40000000-0000-4000-8000-000000000002';
+  await db.exec(`INSERT INTO invoices(id,user_id,invoice_number,status,shipping_method,shipping_required)
+    VALUES ('${second}',auth.uid(),'WALK-2','draft','walk_in',false)`);
+  // Both invoices were prepared while two units were still available.
+  await rpc(`add_item_to_invoice('${second}', '${item}', 2, 25, auth.uid())`);
+  await rpc(pay);
+  assert.deepEqual(await snapshot(), { ...before, quantity: 3 });
+  await rpc(`add_item_to_invoice('${second}', '${item}', 2, 25, auth.uid())`, false);
+  await db.exec('SAVEPOINT second_sale');
+  await assert.rejects(rpc(`mark_invoice_as_paid('${second}',auth.uid())`), /Insufficient stock/);
+  await db.exec('ROLLBACK TO second_sale');
+  assert.equal((await state()).balance, 150);
+  assert.deepEqual(await snapshot(), { ...before, quantity: 3 });
+});
+
+withInvoice('anonymous sale and reversal leave all other reservations intact', async () => {
+  await hold(2);
+  await hold(1, null);
+  const before = await snapshot();
+  await db.exec('UPDATE invoices SET client_id=NULL');
+  await rpc(pay);
+  await rpc(reverse);
+  assert.deepEqual(await snapshot(), before);
+  assert.equal((await state()).balance, 100);
+});
+
+withInvoice('payment uses matching holds only and reversal restores original IDs and quantities once', async () => {
+  await hold(1, customer, 'first');
+  await hold(2, customer, 'second');
+  const untouched = await hold(2, null);
+  const before = await snapshot();
+  for (let i = 0; i < 2; i++) {
+    await rpc(pay);
+    const paidStock = await snapshot();
+    assert.equal(paidStock.reserved, 3);
+    assert.equal(paidStock.holds.find(row => row.id === untouched).quantity_reserved, 2);
+    await rpc(reverse);
+    await rpc(reverse, false);
+    assert.deepEqual(await snapshot(), before);
+    assert.equal((await state()).balance, 100);
+  }
+});
+
+withInvoice('a fully consumed reservation is restored on reversal', async () => {
+  await hold(1);
+  const before = await snapshot();
+  await rpc(pay);
+  assert.deepEqual(await snapshot(), { quantity: 3, reserved: 0, status: 'tersedia', holds: [] });
+  await rpc(reverse);
+  assert.deepEqual(await snapshot(), before);
+});
+
+withInvoice('overbooking fails even outside the form', async () => {
+  await hold(4);
+  await assert.rejects(hold(2), /melebihi stok/);
+});
+
+withInvoice('item quantity cannot drop below active holds', async () => {
+  await hold(4);
+  await assert.rejects(db.exec('UPDATE items SET quantity = 3'), /Stok tidak mencukupi/);
+});
+
+withInvoice('reservation diff preserves unchanged IDs, reduces before growing and rejects stale editors', async () => {
+  const first = await hold(4);
+  const second = await hold(1);
+  const before = await snapshot();
+  await saveHolds(before, before.holds);
+  assert.deepEqual(await snapshot(), before);
+  const edits = before.holds.map(r => ({ ...r, quantity_reserved: r.id === first ? 1 : 4 }));
+  await saveHolds(before, edits);
+  const after = await snapshot();
+  assert.equal(after.holds.find(r => r.id === second).quantity_reserved, 4);
+  await assert.rejects(saveHolds(before, []), /Muat semula/);
+});
+
+withInvoice('a failed edit rolls back removed holds and item stock', async () => {
+  await hold(3);
+  const before = await snapshot();
+  await db.exec('SAVEPOINT edit');
+  await assert.rejects(saveHolds(before, [{ quantity_reserved: 1, customer_id: other }], 9), /Pelanggan/);
+  await db.exec('ROLLBACK TO edit');
+  assert.deepEqual(await snapshot(), before);
+});
+
+withInvoice('a manual sold status cannot clear an outstanding hold', async () => {
+  await hold(1);
+  await assert.rejects(db.query("SELECT save_item_with_reservations($1,$2,'[]')", [
+    JSON.stringify({ id: item, name: 'Sale', quantity: 5, status: 'terjual' }), JSON.stringify(await snapshot()),
+  ]), /Gunakan invois/);
+});
+
+withInvoice('legacy counter remains protected on unassigned sales', async () => {
+  await db.exec("UPDATE invoices SET client_id=NULL; UPDATE items SET quantity_reserved=3, status='reserved'");
+  await rpc(pay);
+  assert.equal((await snapshot()).reserved, 3);
+  await rpc(reverse);
+  assert.equal((await snapshot()).reserved, 3);
+});
+
+withInvoice('a reassigned hold prevents partial reversal and leaves the ledger intact', async () => {
+  await hold(3);
+  await rpc(pay);
+  await db.exec('UPDATE inventory_reservations SET customer_id=NULL');
+  await db.exec('SAVEPOINT undo');
+  await assert.rejects(rpc(reverse), /Pemilik tempahan/);
+  await db.exec('ROLLBACK TO undo');
+  assert.deepEqual(await state(), paid);
+  assert.equal((await snapshot()).reserved, 1);
+});
+
+withInvoice('creating an item with holds and releasing only one preserves the surviving ID', async () => {
+  const result = await one(`SELECT save_item_with_reservations(
+    '{"name":"Other","quantity":3,"status":"reserved"}',NULL,
+    '[{"quantity_reserved":2},{"quantity_reserved":1}]') AS saved`);
+  assert.equal(result.saved.quantity_reserved, 3);
+  await hold(2);
+  const keep = await hold(1);
+  const before = await snapshot();
+  await saveHolds(before, before.holds.filter(r => r.id === keep), 1);
+  assert.deepEqual(await snapshot(), { quantity: 1, reserved: 1, status: 'reserved',
+    holds: before.holds.filter(r => r.id === keep) });
+});

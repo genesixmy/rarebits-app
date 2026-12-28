@@ -12,6 +12,10 @@ export const owner = '10000000-0000-4000-8000-000000000001';
 export const other = '10000000-0000-4000-8000-000000000002';
 
 export async function initializeDatabase() {
+  return installFixture(db);
+}
+
+export async function installFixture(db) {
   const schema = readFileSync('schema.sql', 'utf8')
     .replace(/^\\(un)?restrict .*$/gm, '')
     .replace('CREATE SCHEMA public;', '');
@@ -46,6 +50,8 @@ export async function initializeDatabase() {
   await db.exec(readFileSync(rpcOwners, 'utf8'));
   const invoiceNumbers = new URL('../../supabase/migrations/20261227000092_invoice_number_per_owner.sql', import.meta.url);
   await db.exec(readFileSync(invoiceNumbers, 'utf8'));
+  const reservations = new URL('../../supabase/migrations/20261228000093_reservation_integrity.sql', import.meta.url);
+  await db.exec(readFileSync(reservations, 'utf8'));
   await db.exec(`
     RESET search_path;
     SET row_security = on;

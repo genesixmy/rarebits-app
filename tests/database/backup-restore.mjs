@@ -124,7 +124,7 @@ async function totals(user) {
   return rows[0];
 }
 
-async function seedPaid() {
+async function seedPaid(reserved = 0) {
   const item = '30000000-0000-4000-8000-000000000001';
   const invoice = '40000000-0000-4000-8000-000000000001';
   await db.exec(`
@@ -134,6 +134,8 @@ async function seedPaid() {
       VALUES ('20000000-0000-4000-8000-000000000001',auth.uid(),'Test client','test@example.invalid');
     INSERT INTO items(id,user_id,name,quantity,status,cost_price,selling_price)
       VALUES ('${item}',auth.uid(),'Test item',5,'tersedia',10,25);
+    INSERT INTO inventory_reservations(item_id,customer_id,quantity_reserved)
+      SELECT '${item}','20000000-0000-4000-8000-000000000001',${reserved} WHERE ${reserved} > 0;
     INSERT INTO invoices(id,user_id,client_id,invoice_number,status,shipping_method,shipping_required)
       VALUES ('${invoice}',auth.uid(),'20000000-0000-4000-8000-000000000001','QA-1','draft','walk_in',false);
     SELECT * FROM add_item_to_invoice('${invoice}', '${item}', 2, 25, auth.uid());
@@ -357,3 +359,28 @@ test('a concurrent restore is refused until the first request releases its accou
   assert.equal(uploads, 1);
   assert.deepEqual(await totals(other), await totals(owner));
 });
+
+for (const qty of [2, 3]) {
+  test('restore payment and reverse independently in both accounts, reserved: ' + qty, async () => {
+    await seedPaid(qty);
+    const file = await archive();
+    await switchToTarget();
+    const result = await runRestore(file, false);
+    assert.equal(result.data.failed_count, 0, JSON.stringify(result.data.errors));
+    const ids = new Set();
+    for (const user of [other, owner]) {
+      await db.exec(`SET ROLE authenticated; SET request.jwt.claim.sub = '${user}';`);
+      const { rows } = await db.query('SELECT * FROM reverse_invoice_payment((SELECT id FROM invoices WHERE user_id=auth.uid()),auth.uid())');
+      assert.equal(rows[0].success, true, rows[0].message);
+      const holds = await db.query(`
+        SELECT r.id, r.quantity_reserved FROM inventory_reservations r
+        JOIN items i ON i.id=r.item_id AND i.user_id=auth.uid()
+        JOIN clients c ON c.id=r.customer_id AND c.user_id=auth.uid()
+      `);
+      assert.equal(holds.rows.length, 1);
+      assert.equal(holds.rows[0].quantity_reserved, qty);
+      ids.add(holds.rows[0].id);
+    }
+    assert.equal(ids.size, 2);
+  });
+}

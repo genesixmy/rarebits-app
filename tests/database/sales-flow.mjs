@@ -346,6 +346,23 @@ try {
   await button('Tambah').click();
   await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
   await state('create', 2, 100, undefined, undefined, 0);
+  // Editing unrelated details must keep the buyer's original reservation.
+  const held = await db.query(`
+    INSERT INTO inventory_reservations(item_id,customer_id,quantity_reserved,note)
+    SELECT i.id,c.id,1,'Keep this hold' FROM items i CROSS JOIN clients c RETURNING *
+  `);
+  await page.reload();
+  await page.getByRole('heading', { name: itemName, exact: true }).click();
+  await visible('Available 1 unit');
+  await input('Harga Kos *').fill('11');
+  await button('Kemas Kini').click();
+  await button('Kemas Kini').waitFor({ state: 'hidden' });
+  assert.equal((await snapshot()).items[0].cost_price, 11);
+  assert.deepEqual((await db.query('SELECT * FROM inventory_reservations')).rows, held.rows);
+  await db.exec('DELETE FROM inventory_reservations; UPDATE items SET cost_price=10;');
+  await page.reload();
+  await page.getByRole('heading', { name: itemName, exact: true }).waitFor();
+  console.log('PASS reserved item edit preserves original hold and available stock');
   await checkPageScroll();
   await button('Jual Item Ini').click();
   await page.getByText(itemName, { exact: true }).first().waitFor();
