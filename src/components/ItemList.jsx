@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
+import { inventoryRows } from '@/lib/inventoryGroups';
+import { ChevronDown, Layers, Trash2, Tag, Wallet, FileText, X, Star, Loader2, Package } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { getAvailableStock, getInventoryDisplayStatus, getItemStock } from '@/lib/inventoryStatus';
 import { cn, formatCurrency } from '@/lib/utils';
 
 const ItemCard = ({
   item,
+  groupCover,
   onEdit,
   onDelete,
   onToggleFavorite,
@@ -85,7 +87,7 @@ const ItemCard = ({
         return aPosition - bPosition;
       })
     : [];
-  const coverImageUrl = item.image_url || sortedMedia.find((media) => media.is_cover)?.url || sortedMedia[0]?.url || '';
+  const coverImageUrl = item.image_url || sortedMedia.find((media) => media.is_cover)?.url || sortedMedia[0]?.url || groupCover || '';
   const isFavorite = Boolean(item.is_favorite);
   const skuValue = (item.sku || '').trim();
   const rackLocationDisplay = (item.rack_location || '').trim() || '–';
@@ -155,8 +157,7 @@ const ItemCard = ({
       layout
       initial={{ opacity: 0, scale: 0.8 }}
       animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.8 }}
-      transition={{ delay: index * 0.05 }}
+      transition={{ delay: Math.min(index, 6) * 0.05 }}
       onClick={handleCardClick}
       className="cursor-pointer group"
     >
@@ -314,7 +315,45 @@ const ItemCard = ({
   );
 };
 
+const grid = 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
+
+function GroupRow({ entry, renderItem, filtered, searching, selectedItems }) {
+  const { group, children, available, held } = entry;
+  const [expanded, setExpanded] = useState(searching);
+  const cover = group.image_urls?.[0] || children.find(item => item.image_url)?.image_url;
+  const selected = children.filter(item => selectedItems.has(item.id)).length;
+  const panelId = 'variants-' + group.id;
+  return (
+    <section className="col-span-full min-w-0 rounded-2xl border bg-card shadow-sm">
+      <button type="button" aria-expanded={expanded} aria-controls={panelId}
+        onClick={() => setExpanded(!expanded)}
+        className="flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted/50 sm:gap-5 sm:p-4">
+        {cover ? <img src={cover} alt="" className="size-16 shrink-0 rounded-xl object-cover sm:size-20" /> :
+          <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-cyan-500/10 text-cyan-600 sm:size-20"><Layers /></span>}
+        <span className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <span className="min-w-0">
+            <span className="block break-words font-semibold">{group.name}</span>
+            <span className="text-xs text-muted-foreground">{children.length} variasi{filtered && ' sepadan'}
+              {selected > 0 && ' · ' + selected + ' dipilih'}
+            </span>
+          </span>
+          <span className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 text-xs sm:text-sm">
+            <span>Stok <b>{available + held}</b></span>
+            <span className="text-amber-700 dark:text-amber-300">Ditempah <b>{held}</b></span>
+            <span className="text-emerald-700 dark:text-emerald-300">Tersedia <b>{available}</b></span>
+          </span>
+        </span>
+        <ChevronDown aria-hidden className={cn('size-5 shrink-0 transition-transform', expanded && 'rotate-180')} />
+      </button>
+      <div id={panelId} hidden={!expanded}>
+        {expanded && <div className={cn(grid, 'border-t bg-muted/30 p-3 sm:p-4')}>{children.map(renderItem)}</div>}
+      </div>
+    </section>
+  );
+}
+
 const ItemList = ({
+  owner, links = new Map(), byAge, searching, filtered,
   items,
   onEdit,
   onDelete,
@@ -324,6 +363,10 @@ const ItemList = ({
   categories = [],
   clients = []
 }) => {
+  const viewKey = 'rarebits:inventory-view:' + owner;
+  const [grouped, setGrouped] = useState(() => {
+    try { return localStorage.getItem(viewKey) !== 'items'; } catch { return true; }
+  });
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedItems, setSelectedItems] = useState(new Map());
   const navigate = useNavigate();
@@ -397,9 +440,34 @@ const ItemList = ({
     setIsSelectMode(false);
   };
 
+  function changeView(value) {
+    setGrouped(value);
+    try {
+      localStorage.setItem(viewKey, value ? 'groups' : 'items');
+    } catch { /* Keep the in-memory choice if browser storage is unavailable. */ }
+  }
+
+  function renderItem(item, index) {
+    return <ItemCard key={item.id} item={item} index={index}
+      groupCover={links.get(item.id)?.product_groups.image_urls?.[0]}
+      onEdit={onEdit} onDelete={onDelete} onToggleFavorite={onToggleFavorite}
+      isFavoriteUpdating={favoriteUpdatingIds.has(item.id)} isSelectMode={isSelectMode}
+      isSelected={selectedItems.has(item.id)} onSelectToggle={handleSelectItem}
+      categories={categories} clients={clients} />;
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Paparan inventori" className="flex rounded-xl bg-muted p-1">
+          {[[true, 'Berkumpulan'], [false, 'Setiap item']].map(([value, label]) => (
+            <button key={label} type="button" aria-pressed={grouped === value} onClick={() => changeView(value)}
+              className={cn('rounded-lg px-3 py-2 text-xs font-medium', grouped === value
+                ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
+              {label}
+            </button>
+          ))}
+        </div>
         {!isSelectMode ? (
           <Button
             variant="default"
@@ -417,26 +485,11 @@ const ItemList = ({
         )}
       </div>
 
-      {/* Items Grid */}
-      <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        <AnimatePresence>
-          {items.map((item, index) => (
-            <ItemCard
-              key={item.id}
-              item={item}
-              onEdit={onEdit}
-              onDelete={onDelete}
-              onToggleFavorite={onToggleFavorite}
-              isFavoriteUpdating={favoriteUpdatingIds.has(item.id)}
-              isSelectMode={isSelectMode}
-              index={index}
-              isSelected={selectedItems.has(item.id)}
-              onSelectToggle={handleSelectItem}
-              categories={categories}
-              clients={clients}
-            />
-          ))}
-        </AnimatePresence>
+      <motion.div layout className={grid}>
+        {inventoryRows(items, links, grouped, byAge).map((entry, index) => entry.item
+          ? renderItem(entry.item, index)
+          : <GroupRow key={entry.group.id + '-' + searching} entry={entry} filtered={filtered}
+              searching={searching} selectedItems={selectedItems} renderItem={renderItem} />)}
       </motion.div>
 
       {items.length === 0 && (

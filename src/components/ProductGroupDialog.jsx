@@ -120,7 +120,7 @@ function Editor({ owner, categories, items, busy, dirty, close }) {
     } finally {
       busy.current = false;
       setSaving(false);
-      for (const key of ['items','available-items','fast-sell-suggestions']) cache.invalidateQueries({ queryKey: [key, owner] });
+      for (const key of ['items','available-items','fast-sell-suggestions','inventory-groups']) cache.invalidateQueries({ queryKey: [key, owner] });
     }
     close();
     toast({ title: 'Variasi disimpan', description: rows.length + ' item ditambahkan ke inventori.' });

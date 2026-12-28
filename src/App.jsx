@@ -4,6 +4,7 @@ import { Helmet } from 'react-helmet';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { getAvailableStock, getInventoryDisplayStatus } from '@/lib/inventoryStatus';
+import { fetchVariantIndex, variantMatches } from '@/lib/inventoryGroups';
 import ItemList from '@/components/ItemList';
 import ProductGroupDialog from '@/components/ProductGroupDialog';
 import InventorySkuDialog from '@/components/InventorySkuDialog';
@@ -280,6 +281,13 @@ function App() {
     enabled: !!user,
     staleTime: 0,
     gcTime: 1000 * 60 * 5,
+  });
+
+  const { data: variantLinks, error: groupError, isLoading: loadingGroups, refetch: reloadGroups } = useQuery({
+    queryKey: ['inventory-groups', user?.id],
+    queryFn: () => fetchVariantIndex(supabase, user.id),
+    enabled: !!user && location.pathname.replace(/\/$/, '') === '/inventory',
+    retry: false,
   });
 
   const editingItem = editor?.itemId
@@ -1140,6 +1148,7 @@ function App() {
         ? Math.max(item.available_quantity, 0)
         : getAvailableQuantityForItem(item);
       const matchesKeyword = !normalizedSearchTerm
+        || variantMatches(variantLinks?.get(item.id), normalizedSearchTerm)
         || itemName.includes(normalizedSearchTerm)
         || itemCategory.includes(normalizedSearchTerm)
         || itemSku.includes(normalizedSearchTerm)
@@ -1193,6 +1202,7 @@ function App() {
     return filtered;
   }, [
     itemsWithAging,
+    variantLinks,
     normalizedSearchTerm,
     filterCategory,
     filterStatus,
@@ -1366,7 +1376,15 @@ function App() {
                       </span>
                     </div>
                   ) : null}
-                  {isLoadingItems || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList items={filteredItems} categories={categories} clients={clients} onEdit={openItem} onDelete={deleteItemMutation.mutate} onToggleFavorite={handleToggleFavorite} favoriteUpdatingIds={favoriteUpdatingIds} onBulkDelete={async (itemIds) => {
+                  {groupError && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+                    Maklumat kumpulan gagal dimuatkan. Item masih boleh diakses.{' '}
+                    <button type="button" className="underline" onClick={() => reloadGroups()}>Cuba lagi</button>
+                  </p>}
+                  {isLoadingItems || loadingGroups || itemMutation.isPending || deleteItemMutation.isPending ? <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div> : <ItemList
+                    key={user.id} owner={user.id} links={variantLinks} byAge={inventorySort === 'aging_desc'}
+                    searching={!!normalizedSearchTerm}
+                    filtered={!!(normalizedSearchTerm || inventoryQuickFilter || filterStatus !== 'all' || filterCategory !== 'all' || filterAgingStatus !== 'all')}
+                    items={filteredItems} categories={categories} clients={clients} onEdit={openItem} onDelete={deleteItemMutation.mutate} onToggleFavorite={handleToggleFavorite} favoriteUpdatingIds={favoriteUpdatingIds} onBulkDelete={async (itemIds) => {
                     console.log('[App] Bulk deleting items:', itemIds);
                     for (const itemId of itemIds) {
                       await new Promise((resolve) => {

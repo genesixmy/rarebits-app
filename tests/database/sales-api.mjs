@@ -109,6 +109,8 @@ async function read(table, params) {
     show_logo_paperang: true, logo_url: 'https://example.invalid/unavailable.png',
   }];
   if (table === 'categories') return [{ id: 'cat', name: 'Test category', color: '#123456' }];
+  if (table === 'product_variants') return query(
+    'SELECT v.*,to_jsonb(g) AS product_groups FROM product_variants v JOIN product_groups g ON g.id=v.group_id');
   if (table === 'profiles') return [{ id: owner, username: 'Test owner' }];
   if (table === 'clients') return query('SELECT * FROM clients');
   if (!['wallets', 'items', 'transactions', 'invoices', 'invoice_items', 'invoice_item_returns', 'invoice_refunds'].includes(table)) return [];

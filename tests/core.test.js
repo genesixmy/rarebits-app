@@ -1,3 +1,4 @@
+import { inventoryRows, fetchVariantIndex, variantMatches } from '../src/lib/inventoryGroups.js';
 import { newVariant, pasteVariants, planGroup, registerGroup } from '../src/lib/productGroups.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -251,4 +252,44 @@ test('group photo cleanup only removes new uploads on confirmed failure', async 
   };
   await run();
   assert.equal(removed.length,2);
+});
+
+test('inventory groups retain standalone items and sum only matching, unsold stock', () => {
+  const group = { id:'g', name:'Riders' };
+  const link = position => ({ position, attributes:{ Condition:'Boxed' }, product_groups:group });
+  const links = new Map([['a',link(2)],['b',link(0)],['c',link(1)]]);
+  const items = [
+    { id:'a',quantity:4,quantity_reserved:3,inventory_reservations:[{quantity_reserved:1}] },
+    { id:'single',quantity:1 },
+    { id:'b',quantity:9,status:'terjual' },
+    { id:'c',quantity:2,quantity_reserved:2 },
+  ];
+  const [entry, single] = inventoryRows(items,links,true,false);
+  assert.equal(single.item,items[1]);
+  assert.deepEqual(entry.children.map(item => item.id),['b','c','a']);
+  assert.deepEqual([entry.available,entry.held],[3,3]);
+  assert.deepEqual(inventoryRows(items,links,false,false).map(row => row.item),items);
+  assert.equal(inventoryRows(items,links,true,true)[0].children[0],items[0]);
+  assert.equal(inventoryRows(items.slice(0,1),links,true,false)[0].held,1);
+  assert.equal(variantMatches(links.get('a'),'rider'),true);
+  assert.equal(variantMatches(links.get('b'),'boxed'),true);
+  assert.equal(variantMatches(undefined,'boxed'),false);
+});
+
+test('variant lookup pages by owner and fails explicitly on unavailable group data', async () => {
+  const client = {
+    from(table) { assert.equal(table,'product_variants'); return this; },
+    select() { return this; },
+    eq(key,value) { assert.deepEqual([key,value],['user_id','owner']); return this; },
+    order(key) { assert.equal(key,'item_id'); return this; },
+    range(start,end) {
+      assert.equal(end,start+499);
+      return {data:Array.from({length:start === 0 ? 500 : 1}, (_,i) => ({
+        item_id:start+i, product_groups:{id:'group'},
+      }))};
+    },
+  };
+  assert.equal((await fetchVariantIndex(client,'owner')).size,501);
+  client.range = () => ({error:Error('offline')});
+  await assert.rejects(fetchVariantIndex(client,'owner'),/offline/);
 });
