@@ -23,6 +23,8 @@ Ujian lain menolak variasi berganda, kuantiti sifar, pertukaran harga, kedai dij
 
 ## Batas dan langkah seterusnya
 
-[Model SQL](../tests/database/checkout-lab.sql) digunakan oleh [simulasi tempatan](../tests/database/vault-checkout.mjs) sahaja. Ia menggunakan kunci item mengikut UUID, membaca semula tawaran melalui `vault_page` dan mencipta baris `inventory_reservations` dalam satu transaksi. Jualan kaunter menggunakan `mark_invoice_as_paid` sebenar dengan identiti penjual rekaan. Model web berjalan sebagai pemilik kluster ujian tanpa JWT penjual. Jangan pasang model ini sebagai migration atau RPC.
+Mulai [4D.5](vault-checkout-holds.md), runner menggunakan migration 103. Catatan di bawah merujuk kepada 4D.4 pada commit `eb620add`.
+
+Model SQL asal digunakan oleh [simulasi tempatan](../tests/database/vault-checkout.mjs) sahaja. Ia menggunakan kunci item mengikut UUID, membaca semula tawaran melalui `vault_page` dan mencipta baris `inventory_reservations` dalam satu transaksi. Jualan kaunter menggunakan `mark_invoice_as_paid` sebenar dengan identiti penjual rekaan. Model web berjalan sebagai pemilik kluster ujian tanpa JWT penjual. Jangan pasang model ini sebagai migration atau RPC.
 
 Tempoh 10 minit ialah contoh ujian. Ujian mengundurkan masa luput rekod dan memanggil fungsi pelepasan secara eksplisit. Tiada proses automatik atau pembayaran web. Sebelum checkout sebenar, lindungi pemilikan tempahan web daripada suntingan inventori, pemadaman item dan invois lain. Uji pelepasan automatik dan rekonsiliasi bayaran lewat. Sahkan pengasingan Network dalam Preview Hostinger (4C.3B) sebelum sambungan laman. Katalog kekal baca sahaja.

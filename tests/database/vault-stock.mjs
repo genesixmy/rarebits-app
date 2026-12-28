@@ -116,3 +116,59 @@ test('Paying a named reservation does not debit free stock twice, reversal resto
     await db.exec('ROLLBACK');
   }
 });
+
+const request = '60000000-0000-4000-8000-000000000001';
+
+async function checkout(action) {
+  await db.exec('RESET ROLE');
+  const { rows } = await db.query(`SELECT public.vault_checkout_v1($1,s.public_id,$2,
+    CASE WHEN $1='reserve' THEN jsonb_build_array(jsonb_build_object(
+      'variant_id',l.id,'price_sen',3100,'qty',1)) END) AS data
+    FROM rarebits_internal.vault_stores s JOIN rarebits_internal.vault_listings l ON l.store_id=s.id`,
+  [action,request]);
+  await db.exec('SET ROLE authenticated');
+  return rows[0].data;
+}
+
+test('Checkout preserves manual hold, walk-in, return and later release independently', async () => {
+  await db.exec('BEGIN');
+  try {
+    await start(3);
+    const { rows: [manual] } = await db.query(`INSERT INTO inventory_reservations(item_id,quantity_reserved,customer_name)
+      VALUES ('${item}',1,'Checkout web') RETURNING id`);
+    const receipt = await checkout('reserve');
+    assert.equal(receipt.state,'held');
+    assert.deepEqual(await checkout('reserve'),receipt);
+    await expectStock('Available',1,3,2,100,0);
+    await rpc(pay);
+    await expectStock('Reserved',0,2,2,125,1);
+    await rpc(returnOne);
+    await expectStock('Available',1,3,2,100,1);
+    assert.equal((await checkout('cancel')).state,'cancelled');
+    await expectStock('Available',2,3,1,100,1);
+    assert.deepEqual((await db.query('SELECT id FROM inventory_reservations')).rows,[manual]);
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+});
+
+test('Expired checkout cannot revive after a pause or take a later sale', async () => {
+  await db.exec('BEGIN');
+  try {
+    await start(1);
+    await checkout('reserve');
+    await db.exec(`RESET ROLE;
+      UPDATE rarebits_internal.vault_stores SET state='paused';
+      UPDATE rarebits_internal.vault_checkouts SET expires_at=now()-interval '1 second';`);
+    assert.equal((await checkout('status')).state,'expired');
+    await rpc(pay);
+    const flagged = await checkout('report_late_payment');
+    assert.deepEqual([flagged.state,flagged.review_required],['expired',true]);
+    assert.deepEqual(await checkout('reserve'),flagged);
+    assert.deepEqual(await checkout('report_late_payment'),flagged);
+    await db.exec("RESET ROLE; UPDATE rarebits_internal.vault_stores SET state='active';");
+    await expectStock('Sold',0,0,0,125,1);
+  } finally {
+    await db.exec('ROLLBACK');
+  }
+});

@@ -9,6 +9,7 @@ export const vaultSchema = [
   '../../supabase/migrations/20261229000101_vault_management.sql',
   './vault-storage-fixture.sql',
   '../../supabase/migrations/20261229000102_vault_gallery.sql',
+  '../../supabase/migrations/20261229000103_vault_checkout_holds.sql',
 ].map(sql).join('\n');
 
 // Call as the seller on an empty fixture with one inventory item.
