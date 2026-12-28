@@ -1,3 +1,4 @@
+import { itemReference } from '@/lib/invoices/itemReference';
 import { canReversePayment, suggestedReturnAmount } from '@/lib/invoices/payment';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -1428,7 +1429,8 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
       const soldQty = Math.max(parseInt(item?.quantity, 10) || 0, 0);
       const returnedQty = Math.max(returnedQtyByInvoiceItemId[item.id] || 0, 0);
       const maxReturnQty = Math.max(soldQty - returnedQty, 0);
-      const itemLabel = item.item?.name || item.item_name || 'Item';
+      const itemLabel = [item.item?.name || item.item_name || 'Item', itemReference(item.item, item.item_id)]
+        .filter(Boolean).join(' · ');
       const unitPrice = Math.max(parseFloat(item?.unit_price) || 0, 0);
       return {
         invoiceItemId: item.id,
@@ -1664,7 +1666,7 @@ const handleDeleteInvoice = async () => {    try {      await deleteInvoice.muta
                         {item.is_manual ? item.item_name : item.item?.name}
                       </p>
                       <p className="text-sm text-gray-600">
-                        {item.is_manual ? 'Item Manual' : item.item?.category}
+                        {item.is_manual ? 'Item Manual' : [item.item?.category, itemReference(item.item, item.item_id)].filter(Boolean).join(' · ')}
                       </p>
                     </div>
                     <div className="flex items-center gap-4 text-right">

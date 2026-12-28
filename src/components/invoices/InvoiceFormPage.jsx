@@ -1,3 +1,4 @@
+import { itemReference } from '@/lib/invoices/itemReference';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -634,6 +635,7 @@ const InvoiceFormPage = () => {
       !selectedItems.find((si) => si.id === item.id) &&
       (!searchTerm ||
         item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        itemReference(item).toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.category?.toLowerCase().includes(searchTerm.toLowerCase()))
     );
   });
@@ -1922,7 +1924,7 @@ const InvoiceFormPage = () => {
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <div className="min-w-0 flex-1">
                             <p className="font-medium break-words">{item.name}</p>
-                            <p className="text-sm text-gray-600 break-words">{item.category}</p>
+                            <p className="text-sm text-gray-600 break-words">{[item.category, itemReference(item)].filter(Boolean).join(' · ')}</p>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap sm:justify-end">
                             <div className="flex items-center gap-2">
@@ -2053,7 +2055,7 @@ const InvoiceFormPage = () => {
                 <CardContent className="space-y-4">
                   {/* Search */}
                   <Input
-                    placeholder="Cari nama item atau kategori..."
+                    placeholder="Cari nama, SKU, ID atau kategori..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
@@ -2115,7 +2117,7 @@ const InvoiceFormPage = () => {
                                     </span>
                                   ) : null}
                                 </div>
-                                <p className="text-sm text-gray-600 break-words">{item.category}</p>
+                                <p className="text-sm text-gray-600 break-words">{[item.category, itemReference(item)].filter(Boolean).join(' · ')}</p>
                                 <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
                                   <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-700">
                                     Total: {totalQuantity}

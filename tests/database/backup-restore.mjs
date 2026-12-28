@@ -466,3 +466,67 @@ test('a pre-group archive restores standalone items but cannot replace existing 
   assert.equal((await totals(other)).items,1);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM product_variants')).rows[0].n,0);
 });
+
+test('a linked paid item survives partial return, restore and final return without touching its sibling', async () => {
+  await seedPaid(3);
+  const one = async (sql, args = []) => {
+    const { rows } = await db.query(sql,args);
+    assert.equal(rows.length,1);
+    return rows[0];
+  };
+  const parent = { name:'Riders',attribute_names:['Condition'] };
+  const { result } = await one('SELECT create_product_group($1,$2) AS result',[
+    JSON.stringify(parent),JSON.stringify([{
+      attributes:{ Condition:'Boxed' },item:{ name:'Test item',quantity:1,cost_price:12,selling_price:35 },
+    }]),
+  ]);
+  const paid = await one('SELECT * FROM items WHERE invoice_id IS NOT NULL');
+  await one('SELECT group_existing_items($1,$2)',[
+    JSON.stringify({ ...parent,id:result.group_id }),
+    JSON.stringify([{ item_id:paid.id, attributes:{ Condition:'Loose' }, expected:{
+      name:paid.name,sku:paid.sku,status:paid.status,quantity:paid.quantity,reserved:paid.quantity_reserved,
+    } }]),
+  ]);
+  async function checkAccount(uid, quantity, revenue) {
+    const linked = await one(`SELECT i.id,i.sku,i.quantity,i.quantity_reserved,g.id AS group_id,
+      ii.id AS line_id,inv.id AS invoice_id,inv.status,inv.final_total::int AS net,
+      (SELECT sum(r.quantity_reserved)::int FROM inventory_reservations r WHERE r.item_id=i.id) AS holds,
+      (SELECT balance::int FROM wallets w WHERE w.user_id=g.user_id) AS balance
+      FROM product_groups g JOIN product_variants v ON g.id=v.group_id
+      JOIN items i ON i.id=v.item_id AND i.user_id=g.user_id
+      JOIN invoice_items ii ON ii.item_id=i.id
+      JOIN invoices inv ON inv.id=ii.invoice_id AND inv.user_id=g.user_id
+      WHERE g.user_id=$1 AND v.attributes->>'Condition'='Loose'`,[uid]);
+    assert.deepEqual([linked.sku,linked.quantity,linked.quantity_reserved,linked.holds,linked.net,linked.balance],
+      [paid.sku,quantity,1,1,revenue,100+revenue]);
+    const boxed = await one(`SELECT i.sku,i.quantity FROM product_variants v JOIN items i ON i.id=v.item_id
+      WHERE v.group_id=$1 AND v.attributes->>'Condition'='Boxed'`,[linked.group_id]);
+    assert.deepEqual(boxed,{sku:result.variants[0].sku,quantity:1});
+    return linked;
+  }
+  const returnOne = async row => {
+    const response = await one("SELECT * FROM process_invoice_return($1,auth.uid(),$2,1,25,'QA','QA')",
+      [row.invoice_id,row.line_id]);
+    assert.equal(response.success,true,response.message);
+  };
+  await returnOne(await checkAccount(owner,3,50));
+  const original = await checkAccount(owner,4,25);
+  const file = await archive();
+  await switchToTarget();
+  await runRestore(file,true);
+  assert.equal((await totals(other)).items,0);
+  const done = await runRestore(file,false);
+  assert.equal(done.data.failed_count + done.data.skipped_missing_parent_count,0);
+  assert.equal((await runRestore(file,false)).replayed,true);
+  const copy = await checkAccount(other,4,25);
+  for (const key of ['group_id','id','invoice_id','line_id']) assert.notEqual(copy[key],original[key]);
+  const refund = await one(`SELECT f.type FROM invoice_refunds f JOIN invoice_item_returns r ON r.id=f.legacy_return_id
+    JOIN transactions t ON t.id=f.wallet_transaction_id AND t.user_id=f.user_id
+    WHERE r.invoice_item_id=$1 AND f.user_id=$2`,[copy.line_id,other]);
+  assert.equal(refund.type,'return');
+  await db.exec('SET ROLE authenticated');
+  await returnOne(copy);
+  assert.equal((await checkAccount(other,5,0)).status,'returned');
+  await db.exec('RESET ROLE');
+  assert.deepEqual(await checkAccount(owner,4,25),original);
+});

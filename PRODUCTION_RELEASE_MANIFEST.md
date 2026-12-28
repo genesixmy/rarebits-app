@@ -1,5 +1,14 @@
 # Production release manifest
 
+## Phase 3G.6E staging evidence, 28 December 2026
+
+The product-group branch was tested locally and on `rarebits-staging` using two new synthetic accounts. No production deployment or Vault sync took place. This phase used the existing schema through 97 and did not deploy SQL or Edge Functions.
+
+- Created 20 variants, linked an older item and verified separate access. A four-unit variant carried a two-unit customer hold plus a protected unit. A two-unit RM50 payment consumed the named hold. Reversal restored it, repayment consumed it again and a one-unit return refunded RM25. A second variant sold out on a walk-in RM25 sale without shipping. The group had 22 units, one reserved and 21 available.
+- Exported a ZIP with media. Preview left the empty target unchanged. Restore and replay produced one group, 21 remapped links, two invoices, five wallet entries and RM50. Verified the remaining hold, both images by download, the returned line and its refund posting. Disaster recovery assigns new invoice numbers beginning with `DR-`. Trace each recovered invoice via its remapped item and invoice line.
+- Reversed the walk-in payment and returned the final paid unit on the target. Its wallet reached RM0. The source retained its original items and RM50. Synthetic records remain in staging.
+- A local browser test selected two same-name variants by SKU on one invoice and returned only the second. A separate staging browser run checked mobile stock, the return SKU and desktop invoice search. Mobile checks used an emulated viewport. The [production checklist](PRODUCTION_GO_LIVE_SIGNOFF.md) remains open.
+
 ## Phase 3G.2 staging evidence, 28 December 2026
 
 The reservation changes from `bf6bd706` were rehearsed on `rarebits-staging` with two new synthetic owners. The matching frontend ran locally against the hosted project. The production rollout remains on hold.

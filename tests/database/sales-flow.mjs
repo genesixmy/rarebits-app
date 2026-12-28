@@ -579,6 +579,58 @@ try {
   assert.deepEqual(await snapshot(),beforeLink);
   assert.deepEqual(errors, []);
   console.log('PASS existing item preview, conflict, append, search and unchanged sales history');
+
+  // Two siblings in one payment. Keep selection while filtering by each SKU.
+  const siblings = ['Loose','Boxed'].map(label => saved.find(i => i.name === 'Core ID — Rider / ' + label));
+  // Older variants can have identical item names. The cashier must see both codes.
+  await db.query("UPDATE items SET name='Same rider' WHERE id IN ($1,$2)",siblings.map(v => v.id));
+  await page.reload();
+  await button('Pilih Banyak').click();
+  for (const variant of siblings) {
+    await searchGroup.fill(variant.sku);
+    await page.getByRole('heading',{name:'Same rider',exact:true}).click();
+  }
+  await visible('2 dipilih');
+  await button('Buat Invois').click();
+  await visible('Subtotal: 50.00', ...siblings.map(v => 'SKU: ' + v.sku));
+  await button('Simpan Invois').click();
+  await button('Muktamadkan').click();
+  await button('Tandai Dibayar').click();
+  await button('Batalkan Bayaran').waitFor();
+  const variantSale = await snapshot();
+  const paidVariant = variantSale.invoices.find(inv => inv.status === 'paid');
+  const soldLines = variantSale.lines.filter(line => line.invoice_id === paidVariant.id);
+  assert.deepEqual(soldLines.map(l => l.item_id).sort(),siblings.map(v => v.id).sort());
+  const stockFor = (snap, id) => snap.items.find(i => i.id === id).quantity;
+  assert.deepEqual(siblings.map(v => stockFor(variantSale,v.id)),[0,0]);
+  assert.equal(variantSale.wallet.balance, beforeLink.wallet.balance + 50);
+  await button('Return Item').click();
+  const returnSelect = page.getByText('Item Dipulangkan *',{exact:true}).locator('..').locator('select');
+  for (const variant of siblings) {
+    const option = returnSelect.locator('option').filter({ hasText:'SKU: ' + variant.sku });
+    assert.equal(await option.getAttribute('value'),soldLines.find(line => line.item_id === variant.id).id);
+  }
+  await returnSelect.selectOption({ label:await returnSelect.locator('option').filter({hasText:siblings[1].sku}).innerText() });
+  assert.equal(await input('Amaun Refund (RM) *').inputValue(),'25.00');
+  await button('Process Return').click();
+  await button('Process Return').waitFor({state:'hidden'});
+  await visible('Invois Separa Pulang','Final Paid: 25.00');
+  const returnedVariant = await snapshot();
+  assert.equal(returnedVariant.wallet.balance, beforeLink.wallet.balance + 25);
+  assert.equal(returnedVariant.transactions.length, beforeLink.transactions.length + 2);
+  for (const item of beforeLink.items) {
+    assert.equal(stockFor(returnedVariant,item.id),item.quantity - Number(item.id === siblings[0].id));
+  }
+  await page.goto(origin + '/inventory');
+  const afterSale = page.getByRole('button',{name:/Core ID.*21 variasi/});
+  await afterSale.waitFor();
+  assert.match(await afterSale.innerText(),/Stok\s+21\b/);
+  await searchGroup.fill(siblings[0].sku);
+  await visible('Same rider Terjual','0 unit • 0 tersedia');
+  await searchGroup.fill(siblings[1].sku);
+  await visible('Same rider Tersedia','1 unit • 1 tersedia');
+  assert.deepEqual(errors, []);
+  console.log('PASS two variants on one invoice, selective restock, wallet and refreshed grouped stock');
 } catch (e) {
   console.error(e.message.slice(0, 500), errors);
   if (page) console.log((await text()).slice(-1050));

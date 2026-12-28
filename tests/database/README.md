@@ -220,3 +220,10 @@ Apply migration 97 after 96. Run `product-groups.mjs` and `reservation-race.mjs`
 - Compare items, media, reservations, invoices, invoice lines, transactions and wallets before and after grouping. Reverse an earlier payment and check the same item and wallet IDs.
 - Reject stale previews, foreign or missing items, duplicate combinations and concurrent grouping of the same item. No empty group may survive rejection. Check anonymous denial.
 - Verify selection across searches, preview before submission and matching the original item by its new attribute. A lost response requires an inventory refresh before retry.
+
+## Phase 3G.6E variant sales and recovery
+
+Run `sales-flow.mjs` with the local build and `backup-restore.mjs` with the isolated database fixture. Repeat `pilot-flow.mjs` and `reservation-race.mjs` separately. Do not point these tests at live data.
+
+- Use two same-name variants on one RM50 invoice. Filter by SKU between selections, then identify the second return option by its displayed code and verify its invoice line ID. Confirm only its unit returns to inventory. Reopen inventory and check sold and available badges, the grouped balance and RM25 remaining on the invoice.
+- Group a previously paid item with an untouched sibling. Return one unit, export, preview, recover to a separate account and replay. Check that the return, wallet posting and reservation point to the correct records with fresh IDs. Complete the return only on the recovery account and verify the source is unchanged.

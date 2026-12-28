@@ -1,3 +1,4 @@
+import { itemReference } from '../src/lib/invoices/itemReference.js';
 import { planExistingGroup } from '../src/lib/existingGroup.js';
 import { inventoryRows, fetchVariantIndex, variantMatches } from '../src/lib/inventoryGroups.js';
 import { newVariant, pasteVariants, planGroup, registerGroup } from '../src/lib/productGroups.js';
@@ -310,4 +311,11 @@ test('link preview preserves blank SKUs and original item fields, rejects incomp
   const rows = [item,{...item,id:'c'}].map(i => ({item:i,values:['DX','Boxed']}));
   assert.ok(planExistingGroup(group,rows,links).errors.length);
   assert.ok(planExistingGroup({...group,attribute_names:['Type',' type']},rows.slice(0,1),links).errors.length);
+});
+
+test('invoice item references distinguish inventory without renaming it', () => {
+  assert.equal(itemReference({sku:' RB-1 '}),'SKU: RB-1');
+  assert.equal(itemReference({sku:null,id:'old-12345678'}),'ID: 12345678');
+  assert.equal(itemReference(null,'line-87654321'),'ID: 87654321');
+  assert.equal(itemReference(null),'');
 });

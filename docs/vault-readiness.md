@@ -89,8 +89,11 @@ Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berl
 3. Klik **Pratonton**. Semak setiap padanan sebelum memilih **Sahkan gabungan**. Hanya kumpulan dan pautan variasi baharu ditulis. Stok, tempahan, sejarah invois dan akaun wallet terus menggunakan rekod asal.
 4. Jika item berubah, tutup borang dan pilih semula selepas muat semula. Jika sambungan terputus ketika menyimpan, semak kumpulan sebelum mencuba lagi. Fungsi ini tidak memindahkan item yang sudah berada dalam kumpulan lain.
 
-### Seterusnya
-- **3G.6E** — Uji keseluruhan aliran sebelum pelancaran. Daftar produk di RareBits dahulu. Penerbitan ke Vault kekal untuk fasa integrasi berasingan.
+### Fasa 3G.6E — Semakan jualan dan pemulihan
+
+Ujian tempatan dan staging pada 28 Disember 2026 meliputi jualan dua variasi bernama sama, tempahan, pembatalan, pemulangan terpilih serta pemulihan ke akaun kosong. Dalam borang dan butiran invois dalaman, semak SKU sebelum menjual atau memulangkan item. Item tanpa SKU memaparkan lapan aksara terakhir ID. Nama asal item dikekalkan.
+
+Pemulihan ke akaun lain menjana ID baharu dan nombor invois bermula dengan `DR-`. Sahkan semula pautan menggunakan baris invois dan SKU sebelum sebarang penyegerakan luar. Lihat [rekod ujian](../PRODUCTION_RELEASE_MANIFEST.md#phase-3g6e-staging-evidence-28-december-2026). Pelancaran production dan penerbitan ke Vault kekal berasingan.
 
 ## Langkah 3 — Buktikan kemampuan Vault sebelum automasi
 

@@ -212,7 +212,7 @@ export const useInvoiceDetail = (invoiceId) => {
             line_total,
             is_manual,
             item_name,
-            item:items(id, name, category, image_url)
+            item:items(id, name, category, image_url, sku)
           ),
           transactions(id, type, transaction_type, metadata),
           refunds(id, amount, reason, notes, issued_at, created_at),
