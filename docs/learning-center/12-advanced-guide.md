@@ -2,12 +2,6 @@
 
 Panduan ini untuk pengguna yang sudah stabil dengan aliran asas dan mahu naikkan kualiti operasi.
 
-## Screenshot Placeholder
-
-![Placeholder - Advanced Guide](./assets/12-advanced-ops.png)
-
-`TODO`: Gantikan dengan screenshot gabungan dashboard + wallet + data safety.
-
 ## Fokus Advanced
 
 1. Data quality discipline.

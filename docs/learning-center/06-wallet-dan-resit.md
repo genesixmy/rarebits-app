@@ -1,11 +1,5 @@
 # 06 - Wallet Dan Resit
 
-## Screenshot Placeholder
-
-![Placeholder - Wallet Dan Resit](./assets/06-wallet-receipts.png)
-
-`TODO`: Gantikan dengan screenshot wallet account + halaman Senarai Resit Wallet.
-
 ## Tujuan Modul Wallet
 
 Wallet digunakan untuk rekod aliran tunai operasi:

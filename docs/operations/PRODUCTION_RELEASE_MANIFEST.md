@@ -1,5 +1,9 @@
 # Production release manifest
 
+## 0.2.0 deployed, 28 December 2026
+
+Hostinger and the production frontend use `38e91ba6`. All eight HTML routes and 67 assets matched the ZIP. The owner passed the signed-in checklist. Migrations 89–97 and all three backup functions were deployed. Migration 98 subsequently restricted avatar writes. Public reads remain available. Start the [private pilot log](SMOKE_TEST_10DAY_LOG.md) on the first operating day. The candidate notes below describe earlier checks.
+
 ## Phase 3G.8 release candidate 0.2.0
 
 28 December 2026. The owner completed the manual checklist and reported no further anomalies. The tested application source is `64b7ad33` on `feature/product-groups`. The release branch `release/0.2.0` adds version metadata, SQL checkout rules and release notes. It excludes uncommitted development files, migration 86 and any Vault integration. The 0.1.3 builds remain historical candidates.
@@ -58,7 +62,7 @@ Candidate 0.1.3 is prepared on `develop`. Hostinger and `main` remain on 0.1.2 a
 
 ### Production hold
 
-The live project has 131 applied migrations through 88 and still uses export v8, account restore v34 and media restore v6. The legacy profile policy and anonymous grants on owner RPCs require attention before daily use. The release is pending the [production steps](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3f-production-hold). Real device checks and ten operating days are still outstanding.
+The live project has 131 applied migrations through 88 and still uses export v8, account restore v34 and media restore v6. The legacy profile policy and anonymous grants on owner RPCs require attention before daily use. The release is pending the [production steps](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold). Real device checks and ten operating days are still outstanding.
 
 ## Previous record from 27 December 2026 — owner pilot
 

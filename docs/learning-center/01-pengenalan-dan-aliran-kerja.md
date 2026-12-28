@@ -1,11 +1,5 @@
 # 01 - Pengenalan Dan Aliran Kerja
 
-## Screenshot Placeholder
-
-![Placeholder - Pengenalan Dan Aliran](./assets/01-overview-flow.png)
-
-`TODO`: Gantikan dengan screenshot aliran utama Rarebits (Dashboard -> Inventori -> Invois -> Wallet).
-
 ## Rarebits Untuk Siapa
 
 Rarebits sesuai untuk peniaga kecil yang perlukan rekod operasi yang teratur:

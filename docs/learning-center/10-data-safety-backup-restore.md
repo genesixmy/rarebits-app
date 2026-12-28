@@ -1,11 +1,5 @@
 # 10 - Data Safety, Backup Dan Restore
 
-## Screenshot Placeholder
-
-![Placeholder - Data Safety Backup Restore](./assets/10-backup-restore.png)
-
-`TODO`: Gantikan dengan screenshot Data Safety dan panel hasil restore.
-
 ## Tujuan
 
 Data Safety memastikan data bisnes boleh dipulihkan jika berlaku:

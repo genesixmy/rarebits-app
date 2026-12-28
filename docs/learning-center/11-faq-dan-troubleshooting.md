@@ -1,11 +1,5 @@
 # 11 - FAQ Dan Troubleshooting
 
-## Screenshot Placeholder
-
-![Placeholder - FAQ Dan Troubleshooting](./assets/11-faq-debug-flow.png)
-
-`TODO`: Gantikan dengan screenshot contoh ralat + langkah semak.
-
 ## 1) Kenapa graf platform dashboard tidak ikut platform item?
 
 Sebab graf platform utama dikira daripada `platform` pada **invois** (sumber jualan sebenar), bukan semata-mata `platforms` item.

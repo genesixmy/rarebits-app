@@ -41,7 +41,7 @@ Symptoms:
 
 Actions:
 1. capture response `phase` and `summary`.
-2. run `PRODUCTION_DATA_INTEGRITY_GATES.md`.
+2. run `docs/operations/PRODUCTION_DATA_INTEGRITY_GATES.md`.
 3. if integrity fail -> mark incident `SEV-1`.
 
 Rollback:

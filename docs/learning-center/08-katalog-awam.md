@@ -1,11 +1,5 @@
 # 08 - Katalog Awam
 
-## Screenshot Placeholder
-
-![Placeholder - Katalog Awam](./assets/08-catalog-public.png)
-
-`TODO`: Gantikan dengan screenshot halaman create katalog dan public katalog.
-
 ## Tujuan Modul Katalog
 
 Katalog membolehkan anda:

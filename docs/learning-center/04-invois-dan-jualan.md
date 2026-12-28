@@ -1,11 +1,5 @@
 # 04 - Invois Dan Jualan
 
-## Screenshot Placeholder
-
-![Placeholder - Invois Dan Jualan](./assets/04-invoice-create.png)
-
-`TODO`: Gantikan dengan screenshot borang invois (platform, caj platform, dan action utama).
-
 ## Tujuan Modul Invois
 
 Invois ialah pusat rekod jualan:

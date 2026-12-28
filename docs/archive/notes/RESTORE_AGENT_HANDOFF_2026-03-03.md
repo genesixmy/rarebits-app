@@ -53,8 +53,8 @@
 
 ## Files Most Relevant For Next Work
 - `supabase/functions/restore-full-backup-to-account/index.ts`
-- `RESTORE_PRODUCTION_RUNBOOK.md`
-- `PR_RESTORE_HARDENING.md`
+- `docs/operations/RESTORE_PRODUCTION_RUNBOOK.md`
+- `docs/archive/notes/PR_RESTORE_HARDENING.md`
 
 ## Suggested Next Engineering Target
 - Implement post-restore rehydration:

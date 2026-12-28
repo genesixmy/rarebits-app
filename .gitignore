@@ -47,3 +47,6 @@ coverage/
 *.temp
 .cache/
 node_modules
+
+# Supabase CLI links belong to each checkout.
+/supabase/.temp/

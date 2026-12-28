@@ -1,11 +1,5 @@
 # 05 - Pelanggan
 
-## Screenshot Placeholder
-
-![Placeholder - Pelanggan](./assets/05-clients-list.png)
-
-`TODO`: Gantikan dengan screenshot senarai pelanggan dan satu paparan detail pelanggan.
-
 ## Tujuan Modul Pelanggan
 
 Modul ini membantu anda:

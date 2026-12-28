@@ -1,11 +1,5 @@
 # 02 - Dashboard Operasi
 
-## Screenshot Placeholder
-
-![Placeholder - Dashboard Operasi](./assets/02-dashboard-main.png)
-
-`TODO`: Gantikan dengan screenshot dashboard semasa (metrik + graf platform/kategori).
-
 ## Tujuan Dashboard
 
 Dashboard ialah ringkasan keadaan bisnes semasa untuk bantu keputusan cepat:

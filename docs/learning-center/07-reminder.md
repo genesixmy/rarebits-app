@@ -1,11 +1,5 @@
 # 07 - Reminder
 
-## Screenshot Placeholder
-
-![Placeholder - Reminder](./assets/07-reminder-calendar.png)
-
-`TODO`: Gantikan dengan screenshot view reminder mode list dan calendar.
-
 ## Tujuan Modul Reminder
 
 Reminder membantu disiplin operasi:

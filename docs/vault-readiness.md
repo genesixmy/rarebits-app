@@ -93,7 +93,7 @@ Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berl
 
 Ujian tempatan dan staging pada 28 Disember 2026 meliputi jualan dua variasi bernama sama, tempahan, pembatalan, pemulangan terpilih serta pemulihan ke akaun kosong. Dalam borang dan butiran invois dalaman, semak SKU sebelum menjual atau memulangkan item. Item tanpa SKU memaparkan lapan aksara terakhir ID. Nama asal item dikekalkan.
 
-Pemulihan ke akaun lain menjana ID baharu dan nombor invois bermula dengan `DR-`. Sahkan semula pautan menggunakan baris invois dan SKU sebelum sebarang penyegerakan luar. Lihat [rekod ujian](../PRODUCTION_RELEASE_MANIFEST.md#phase-3g6e-staging-evidence-28-december-2026). Pelancaran production dan penerbitan ke Vault kekal berasingan.
+Pemulihan ke akaun lain menjana ID baharu dan nombor invois bermula dengan `DR-`. Sahkan semula pautan menggunakan baris invois dan SKU sebelum sebarang penyegerakan luar. Lihat [rekod ujian](operations/PRODUCTION_RELEASE_MANIFEST.md#phase-3g6e-staging-evidence-28-december-2026). Pelancaran production dan penerbitan ke Vault kekal berasingan.
 
 ## Langkah 3 — Buktikan kemampuan Vault sebelum automasi
 

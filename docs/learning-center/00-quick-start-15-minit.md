@@ -2,12 +2,6 @@
 
 Panduan ini untuk mula guna Rarebits dengan cepat, tanpa setup berlebihan.
 
-## Screenshot Placeholder
-
-![Placeholder - Quick Start](./assets/00-quick-start-main.png)
-
-`TODO`: Gantikan dengan screenshot dashboard selepas setup asas siap.
-
 ## Objektif 15 Minit
 
 Dalam 15 minit, anda akan:

@@ -19,11 +19,11 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 
 ## Phase 3 - Owner pilot
 
-- Phase 3A prepared version 0.1.0. Use `develop` for changes and publish tested releases via `main`. The [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md) distinguishes local evidence from hosted verification.
+- Phase 3A prepared version 0.1.0. Use `develop` for changes and publish tested releases via `main`. The [release checklist](../operations/PRODUCTION_GO_LIVE_SIGNOFF.md) distinguishes local evidence from hosted verification.
 - Phase 3B verified the 0.1.2 static release on Hostinger. Eight routes and 63 assets matched the local ZIP, the three expected security headers were present and the installer URL returned 403.
-- Phase 3C adds [local reconciliation checks](tests/database/README.md#phase-3c-reconciliation) on `develop`. Migration 89 is pending on the shared backend. Verify the matching app and SQL together in isolation, then track ten real operating days in the [pilot log](SMOKE_TEST_10DAY_LOG.md). Keep simulated results separate.
-- Phase 3D adds recovery checks for receipts, reminders, refund links, account balances and concurrent restores. The [hosted rehearsal](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) ran in Phase 3F.
-- Phase 3E covers local owner workflows and report failures. See the [mobile and desktop checks](tests/database/README.md#phase-3e-owner-workflows). A failed report should offer a retry and must not imply zero sales or an empty customer list.
-- Phase 3F passed on isolated Supabase staging. Version 0.1.3 awaits [production signoff](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3f-production-hold), including migrations 89 through 92 and matching Edge Functions. Keep Tournament changes out of the release.
+- Phase 3C adds [local reconciliation checks](../../tests/database/README.md#phase-3c-reconciliation) on `develop`. Migration 89 is pending on the shared backend. Verify the matching app and SQL together in isolation, then track ten real operating days in the [pilot log](../operations/SMOKE_TEST_10DAY_LOG.md). Keep simulated results separate.
+- Phase 3D adds recovery checks for receipts, reminders, refund links, account balances and concurrent restores. The [hosted rehearsal](../operations/PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) ran in Phase 3F.
+- Phase 3E covers local owner workflows and report failures. See the [mobile and desktop checks](../../tests/database/README.md#phase-3e-owner-workflows). A failed report should offer a retry and must not imply zero sales or an empty customer list.
+- Phase 3F passed on isolated Supabase staging. Version 0.1.3 awaits [production signoff](../operations/PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold), including migrations 89 through 92 and matching Edge Functions. Keep Tournament changes out of the release.
 
 Run a full sales cycle using representative data. Reconcile stock, invoices and wallet balances independently. Verify public catalog, shared links, reminders and receipts on mobile. Release through main after checking the deployment source, rollback plan and signoff. Track issues found during daily use before expanding plugin scope.

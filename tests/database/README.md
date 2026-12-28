@@ -155,7 +155,7 @@ Use the same Phase 3A command and trusted schema-only file. The recovery suite i
 - A full export without media completes without an upload. An out-of-account receipt blocks recovery. A funded single wallet is treated as non-empty.
 - A simulated receipt upload failure leaves the target's RM35 and business records intact even when replacement was requested. Two overlapping requests yield one success and one HTTP 409. Check that no active lock remains.
 
-The mobile browser flow uses an intercepted function response to test the two-step dialog. It validates that changing the replacement option discards approval and requires a new review. The first request sets `dry_run=true`. The data-changing request is sent only after a separate confirmation. A matching server responds with `recovery_version=2` on review. Follow the [hosted rehearsal](../../PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) before relying on the release.
+The mobile browser flow uses an intercepted function response to test the two-step dialog. It validates that changing the replacement option discards approval and requires a new review. The first request sets `dry_run=true`. The data-changing request is sent only after a separate confirmation. A matching server responds with `recovery_version=2` on review. Follow the [hosted rehearsal](../../docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal) before relying on the release.
 
 ## Phase 3E owner workflows
 
@@ -164,7 +164,7 @@ Run the sales and pilot browser scripts above against the same clean build with 
 - In the mobile pilot, fail the sales lines and Dashboard expense requests in turn. Confirm the error replaces zero totals, restore the endpoint and retry. Repeat for customer statistics and reminders.
 - Use 11 customers with a RM50 purchase and RM20 partial return. Confirm RM30 remains, search by email from page two, check a missing result, clear the search and switch to 50 rows. The page should fit the viewport.
 - In the sales flow, verify Dashboard shipping after a walk-in sale, reset the filter and check the same invoice as a courier order in a rolled-back local transaction. A search with no matches must not mark pending orders complete. Reconcile stock, wallet, sales and profit through payment reversal, repayment, goodwill and stock returns.
-- For release, repeat with real authentication, two isolated accounts and an actual mobile device. Verify customer edits, reminder history, receipt files and public links. Record genuine operating days separately in the [pilot log](../../SMOKE_TEST_10DAY_LOG.md).
+- For release, repeat with real authentication, two isolated accounts and an actual mobile device. Verify customer edits, reminder history, receipt files and public links. Record genuine operating days separately in the [pilot log](../../docs/operations/SMOKE_TEST_10DAY_LOG.md).
 
 ## Phase 3G.1 reservations
 
@@ -227,3 +227,11 @@ Run `sales-flow.mjs` with the local build and `backup-restore.mjs` with the isol
 
 - Use two same-name variants on one RM50 invoice. Filter by SKU between selections, then identify the second return option by its displayed code and verify its invoice line ID. Confirm only its unit returns to inventory. Reopen inventory and check sold and available badges, the grouped balance and RM25 remaining on the invoice.
 - Group a previously paid item with an untouched sibling. Return one unit, export, preview, recover to a separate account and replay. Check that the return, wallet posting and reservation point to the correct records with fresh IDs. Complete the return only on the recovery account and verify the source is unchanged.
+
+## Phase 4B avatar access
+
+Run [avatar-policies.sql](avatar-policies.sql) after migration 98 to check bucket visibility and policy scope. The local public-schema fixture omits Supabase Storage. Use isolated staging accounts for upload checks.
+
+1. Create a fresh image name using the profile format `<owner UUID>-<timestamp>.png`. Anonymous upload, a different owner and a prefix without a separator must fail.
+2. Verify the owner can upload that file and a file under `<owner UUID>/`. Read back the public avatar without a session.
+3. Remove only the test images. Confirm the private receipt bucket remains private. Retain existing policies on other buckets.

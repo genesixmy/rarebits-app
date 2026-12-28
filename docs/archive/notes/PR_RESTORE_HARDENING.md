@@ -16,7 +16,7 @@
 ## Scope
 - `supabase/functions/restore-full-backup-to-account/index.ts`
 - `src/components/RestorePreviewSection.jsx`
-- `RESTORE_PRODUCTION_RUNBOOK.md`
+- `docs/operations/RESTORE_PRODUCTION_RUNBOOK.md`
 - `supabase/migrations/20260303000050_restore_locks.sql`
 - `supabase/migrations/20260303000051_invoice_fees_guard_delete_orphan_safe.sql`
 - `supabase/migrations/20260303000052_restore_events_idempotency.sql`
@@ -26,7 +26,7 @@
 - Added post-restore client name rehydration in:
   - `supabase/functions/restore-full-backup-to-account/index.ts`
 - Added mandatory client integrity SQL gate in:
-  - `RESTORE_PRODUCTION_RUNBOOK.md`
+  - `docs/operations/RESTORE_PRODUCTION_RUNBOOK.md`
 
 ### Staging deploy
 - Function `restore-full-backup-to-account` deployed on `2026-03-05`.

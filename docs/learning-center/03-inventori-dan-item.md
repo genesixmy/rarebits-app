@@ -1,11 +1,5 @@
 # 03 - Inventori Dan Item
 
-## Screenshot Placeholder
-
-![Placeholder - Inventori Dan Item](./assets/03-inventory-form.png)
-
-`TODO`: Gantikan dengan screenshot item form dan bahagian platform iklan.
-
 ## Tujuan Modul Inventori
 
 Inventori digunakan untuk:

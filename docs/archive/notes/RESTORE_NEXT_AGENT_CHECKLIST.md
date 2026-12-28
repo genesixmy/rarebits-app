@@ -15,7 +15,7 @@ Complete final production-readiness step for disaster restore fidelity (client n
   - Do not overwrite non-placeholder names.
 
 ## 2. Add Verification Gate To Runbook
-- File: `RESTORE_PRODUCTION_RUNBOOK.md`
+- File: `docs/operations/RESTORE_PRODUCTION_RUNBOOK.md`
 - Add mandatory SQL checks after each disaster restore:
 
 ```sql
@@ -53,5 +53,5 @@ where user_id = '<USER_ID>'
   - `npx supabase functions deploy restore-full-backup-to-account`
 - Commit + push only relevant files.
 - Record final evidence in:
-  - `PR_RESTORE_HARDENING.md`
-  - `RELEASE_NOTES.md`
+  - `docs/archive/notes/PR_RESTORE_HARDENING.md`
+  - `docs/archive/notes/RELEASE_NOTES.md`

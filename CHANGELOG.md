@@ -1,5 +1,10 @@
 # RareBits changelog
 
+## Maintenance after 0.2.0 — 28 December 2026
+
+- Limit avatar uploads to authenticated owners. Existing public avatar links continue to work. See the [Storage checks](tests/database/README.md#phase-4b-avatar-access).
+- Group development notes, operations guides and historical SQL in the [documentation index](docs/README.md).
+
 ## 0.2.0 candidate — 28 December 2026
 
 This candidate includes the unreleased 0.1.3 work below. Production remains on 0.1.2.
@@ -9,7 +14,7 @@ This candidate includes the unreleased 0.1.3 work below. Production remains on 0
 - Protect customer holds during payment and restore them on eligible reversals. Include product groups and links in backup and recovery.
 - Share a paginated A4 invoice PDF via WhatsApp or download it privately. Keep the payment status below the invoice number. Paperang remains a separate receipt option.
 
-See the [release evidence](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-candidate-020) and [production checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold) before deployment.
+See the [release evidence](docs/operations/PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-candidate-020) and [production checklist](docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold) before deployment.
 
 ## 0.1.3 candidate — Phase 3F
 
@@ -17,14 +22,14 @@ See the [release evidence](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-cand
 - Keep invoice numbers unique within each account. Different owners can start the same day with the same number.
 - Return the correct allowed origin on restore responses. Reuse a matching empty signup wallet during recovery. Stop if its balance changes before the write.
 - Include the Phase 3C–3E changes below, clearer shipping status for walk-ins, report retries, customer search fixes and account-specific plugin switches. Disabling management leaves published spectator links available.
-- Pending production migrations and function deployment are documented in the [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold).
+- Pending production migrations and function deployment are documented in the [release checklist](docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold).
 
 ## Phase 3D
 
 - Include private Wallet receipts, reminders and completed or skipped occurrences, media asset rows and legacy refund records in backup exports. Keep backups private. A ZIP containing no media is valid when the full export explicitly reports zero files and no media errors.
 - Map the destination IDs before restoring related records. Restore invoices before linked stock and transactions before refund records. Preserve the ability to reverse a restored payment.
 - Review the target account, record count and planned uploads before confirming a disaster restore. Changing the replacement option invalidates the plan. A failed media upload now stops database replacement.
-- The new review step requires the matching server functions. See [local recovery checks](tests/database/README.md#phase-3d-recovery) and the [hosted checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal).
+- The new review step requires the matching server functions. See [local recovery checks](tests/database/README.md#phase-3d-recovery) and the [hosted checklist](docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3d-recovery-rehearsal).
 
 ## Phase 3C
 
@@ -36,7 +41,7 @@ See the [release evidence](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-cand
 ## 0.1.2 - 2026-12-27
 
 - Download individual Wallet receipts directly from the wallet, account and receipt views. Check for empty files and HTML errors before saving a receipt or adding it to a ZIP.
-- Block root ZIP files and the root trash directory on Hostinger. Request security headers and revalidation of the HTML entry point. See the [deployment checklist](PRODUCTION_GO_LIVE_SIGNOFF.md).
+- Block root ZIP files and the root trash directory on Hostinger. Request security headers and revalidation of the HTML entry point. See the [deployment checklist](docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md).
 - Add a read-only comparison of the hosted app with a local release ZIP and a [mobile browser check](tests/database/README.md#phase-3b-mobile-pilot) for invoice links, reminders, receipts and logout.
 
 ## 0.1.1 - 2026-12-27
@@ -53,7 +58,7 @@ See the [release evidence](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-cand
 - Load page modules on demand and cache the React, Supabase and animation libraries separately. Initial HTML requests about 845 kB of JavaScript including preloads, down from 2,154 kB in the clean Phase 2D build. Navigating loads additional page modules.
 - Default to full backups with the media manifest. Identify data-only exports separately because the recovery workflow requires a manifest.
 - Translate the item IDs used as keys in payment stock snapshots when restoring to a new account. The PostgreSQL test verifies reversal after recovery. This fix requires a separate deployment of the restore Edge Function and does not rewrite previous restores.
-- See [pilot checks](PRODUCTION_GO_LIVE_SIGNOFF.md) for hosting, daily checks and recovery readiness.
+- See [pilot checks](docs/operations/PRODUCTION_GO_LIVE_SIGNOFF.md) for hosting, daily checks and recovery readiness.
 
 ### Phase 2D - Core sales workflow
 

@@ -1,11 +1,5 @@
 # 09 - Tetapan Sistem
 
-## Screenshot Placeholder
-
-![Placeholder - Tetapan Sistem](./assets/09-settings-tabs.png)
-
-`TODO`: Gantikan dengan screenshot tab Tetapan (Profil, Kategori, Platform Fee, Brand, Data Safety).
-
 ## Tujuan Modul Tetapan
 
 Tetapan memastikan Rarebits ikut identiti bisnes dan aliran operasi anda.
