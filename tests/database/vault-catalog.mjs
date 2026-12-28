@@ -8,6 +8,7 @@ before(async () => {
   await initializeDatabase();
   await db.exec('RESET ROLE');
   await db.exec(sql('../../supabase/migrations/20261229000099_vault_catalog.sql'));
+  await db.exec(sql('../../supabase/migrations/20261229000100_vault_read_api.sql'));
 });
 after(() => db.close());
 
@@ -15,6 +16,8 @@ test('Vault catalogue boundaries, grouping, availability and approval', async ()
   await db.exec('BEGIN');
   try {
     await db.exec(sql('./vault-catalog.sql'));
+    await db.exec('ROLLBACK; BEGIN');
+    await db.exec(sql('./vault-api.sql'));
   } finally {
     await db.exec('ROLLBACK');
   }

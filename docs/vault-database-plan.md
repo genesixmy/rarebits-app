@@ -2,6 +2,8 @@
 
 29 Disember 2026 · Pelan berdasarkan develop pada `bab60f24`. Fasa 4C.4B dipasang pada rarebits-staging sahaja. Bahagian selepas rekod pelaksanaan menerangkan sasaran reka bentuk termasuk kerja yang belum dilaksanakan.
 
+Lihat [rekod 4C.5](vault-api.md) untuk API baca sahaja, had permintaan dan ujian HTTPS yang siap selepas asas ini.
+
 ## Rekod pelaksanaan 4C.4B
 
 [Migration 99](../supabase/migrations/20261229000099_vault_catalog.sql) menambah dua jadual dengan RLS tertutup, view vault_candidates dan fungsi vault_stock serta vault_catalog dalam rarebits_internal. Hanya pemilik skema menjalankan ujian. Tiada hak aplikasi diberikan kepada anon, authenticated atau service_role. Tiada perubahan pada aliran jualan. RLS sengaja tiada polisi pengguna. Suis Plugin Center, akses penjual, penerbitan sebenar dan API Edge belum disambungkan.
