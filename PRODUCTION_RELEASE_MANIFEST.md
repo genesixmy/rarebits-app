@@ -1,5 +1,25 @@
 # Production release manifest
 
+## Phase 3G.8 release candidate 0.2.0
+
+28 December 2026. The owner completed the manual checklist and reported no further anomalies. The tested application source is `64b7ad33` on `feature/product-groups`. The release branch `release/0.2.0` adds version metadata, SQL checkout rules and release notes. It excludes uncommitted development files, migration 86 and any Vault integration. The 0.1.3 builds remain historical candidates.
+
+### Verification
+
+- A clean Node 24 and npm 11 install passed. Both npm audits reported zero vulnerabilities. Local environment validation, 48 application tests, ESLint, build, frontend security checks and Deno checks for all three Edge Functions passed. The local browser build uses test configuration. Never deploy it.
+- The initial Windows archive converted SQL to CRLF. Migration 94 normalizes the function definition to LF and then checks a multiline pattern. With CRLF in the pattern it stopped as designed. The Git attributes now keep SQL migrations in LF. An archive with Windows line ending conversion enabled matched the Git blobs for 87–97 byte for byte.
+- After the line ending fix, all 72 database tests and both browser flows passed, including the two-variant invoice and selective return. All six PostgreSQL concurrency scenarios passed on a separate run after the first local initdb timed out.
+- Staging SQL lint returned no warnings in `public` and `rarebits_internal`. Export v2, account restore v4 and media restore v1 were active with JWT verification. All 27 reviewed staging functions and the item linking function allowed authenticated execution and denied anonymous execution. Staging enforced invoice number uniqueness per owner. See the earlier recovery evidence below.
+
+### Production preflight and hold
+
+- All eight live HTML routes and 63 assets matched the local 0.1.2 rollback ZIP from `1968824b`. Security headers passed and the installer returned HTTP 403. ZIP SHA-256 was `C7529A280F71F885601D137A2B8EB8A7942E04EE6D2B980E152C600304635C5B`. This covers static files only.
+- The read-only history includes 73, 75–85, 87 and 88. Some historical files exist only in the full development checkout. Version 86 remains excluded. The reviewed pending set is 89–97. Never push the full migration directory or change history to fill gaps.
+- The read-only review matched 27 function signatures. Production still needs the permission changes in migration 91. Verify the exact signatures, grants and owner checks before and after migration 91. Both global and per-owner invoice number constraints were present. The product group table was absent. Export v8, account restore v34 and media restore v6 were active with JWT verification. Function version numbers are project-specific.
+- No duplicate SKU, invalid quantity, counter mismatch, overbooking, sold-positive or status mismatch was reported. The existing items have no SKU. Leave those codes unchanged until the owner explicitly confirms an assignment preview.
+
+Keep production on hold until the [go-live checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold) is followed. Repeat checks with writes paused, take fresh private database, Storage, function and website backups, and review rollback compatibility. Use a fresh archive from the approved commit for SQL. Build a separate production ZIP only after confirming the target environment. No production migration, function deployment, Git promotion or Hostinger upload occurred during this audit.
+
 ## Phase 3G.6E staging evidence, 28 December 2026
 
 The product-group branch was tested locally and on `rarebits-staging` using two new synthetic accounts. No production deployment or Vault sync took place. This phase used the existing schema through 97 and did not deploy SQL or Edge Functions.

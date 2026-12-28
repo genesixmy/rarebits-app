@@ -1,0 +1,2 @@
+# Migration patches compare multi-line PostgreSQL definitions verbatim.
+supabase/migrations/*.sql text eol=lf

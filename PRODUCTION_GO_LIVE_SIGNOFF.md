@@ -5,6 +5,8 @@ Owner: __________
 
 ## Core production hold
 
+Review the [0.2.0 preflight](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-candidate-020). Use a fresh archive from the approved release commit. Verify every SQL file from 89 through 97 matches the Git blob byte for byte before applying it. Stop if line endings differ. The Windows checkout used for earlier development may still contain CRLF.
+
 Staging passed the [recorded rehearsal](PRODUCTION_RELEASE_MANIFEST.md#phase-3f-staging-evidence-27-december-2026). The [reservation rehearsal](PRODUCTION_RELEASE_MANIFEST.md#phase-3g2-staging-evidence-28-december-2026) adds migration 93 and a matching account restore handler. Keep production changes separate from staging.
 
 1. Confirm the live target and an approved maintenance window. Obtain a current private database and Storage backup, including receipts. The local rollback folder under `build/private/phase-3f-20261227-058cd850` contains the previous three function sources, SQL definitions and access settings only. Keep the verified 0.1.2 ZIP and a separate copy of live files and hidden rules. Never upload the rollback folder to the website.

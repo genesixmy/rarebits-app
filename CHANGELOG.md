@@ -1,12 +1,23 @@
 # RareBits changelog
 
+## 0.2.0 candidate — 28 December 2026
+
+This candidate includes the unreleased 0.1.3 work below. Production remains on 0.1.2.
+
+- Register product variants together or link existing items after a preview. Each variant keeps its own stock, SKU, reservations and sales history. Filter grouped inventory and switch to the individual view when needed.
+- Identify same-name items by SKU when selling several variants on one invoice or returning a specific line. Keep the selling price when reserving or releasing stock. Distinguish partial holds from fully reserved items and block resale of sold stock.
+- Protect customer holds during payment and restore them on eligible reversals. Include product groups and links in backup and recovery.
+- Share a paginated A4 invoice PDF via WhatsApp or download it privately. Keep the payment status below the invoice number. Paperang remains a separate receipt option.
+
+See the [release evidence](PRODUCTION_RELEASE_MANIFEST.md#phase-3g8-release-candidate-020) and [production checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold) before deployment.
+
 ## 0.1.3 candidate — Phase 3F
 
 - Limit direct profile reads to the owner and check the signed-in owner on core invoice, reservation and wallet operations. Keep shared catalog and spectator links available.
 - Keep invoice numbers unique within each account. Different owners can start the same day with the same number.
 - Return the correct allowed origin on restore responses. Reuse a matching empty signup wallet during recovery. Stop if its balance changes before the write.
 - Include the Phase 3C–3E changes below, clearer shipping status for walk-ins, report retries, customer search fixes and account-specific plugin switches. Disabling management leaves published spectator links available.
-- Pending production migrations and function deployment are documented in the [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#phase-3f-production-hold).
+- Pending production migrations and function deployment are documented in the [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold).
 
 ## Phase 3D
 
