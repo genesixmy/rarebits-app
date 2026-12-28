@@ -62,6 +62,12 @@ const toFriendlyError = (error, fallback) => {
   if (message.includes('idx_tournament_participants_tournament_seed_unique') || message.includes('duplicate key')) {
     return 'Seed number sudah digunakan oleh peserta lain.';
   }
+  if (message.includes('idx_participant_profiles_user_ign_unique')) {
+    return 'IGN ini sudah wujud dalam rekod peserta.';
+  }
+  if (message.includes('sudah wujud dalam tournament ini')) {
+    return 'Peserta IGN ini sudah ada dalam tournament ini.';
+  }
   return message;
 };
 
@@ -147,7 +153,6 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
     return participants.filter((participant) => {
       const matchesSearch = !normalizedSearch
         || String(participant.display_name || '').toLowerCase().includes(normalizedSearch)
-        || String(participant.phone_number || '').toLowerCase().includes(normalizedSearch)
         || String(participant.participant_code || '').toLowerCase().includes(normalizedSearch);
 
       const matchesRegistration = registrationFilter === 'all'
@@ -467,23 +472,27 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
               className="relative w-full max-w-3xl"
               onClick={(event) => event.stopPropagation()}
             >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute right-2 top-2 z-10 h-8 w-8 rounded-full bg-white/90 hover:bg-white"
-                onClick={handleCloseCreateModal}
-                disabled={isCreateSubmitting}
-              >
-                <X className="h-4 w-4" />
-              </Button>
               <ParticipantFormCard
                 mode="create"
+                userId={userId}
                 initialValues={null}
+                existingParticipants={participants}
                 onCancel={handleCloseCreateModal}
                 onSubmit={handleCreateParticipant}
                 isSubmitting={isCreateSubmitting}
                 className="max-h-[92vh] overflow-y-auto border-primary/30 shadow-xl"
+                headerAction={(
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 rounded-full bg-white/90 shadow-sm hover:bg-white"
+                    onClick={handleCloseCreateModal}
+                    disabled={isCreateSubmitting}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
               />
             </motion.div>
           </motion.div>
@@ -494,7 +503,9 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
         <ParticipantFormCard
           key={`edit-participant-${editingParticipant.id}`}
           mode="edit"
+          userId={userId}
           initialValues={editingParticipant}
+          existingParticipants={participants}
           onCancel={() => setEditingParticipant(null)}
           onSubmit={handleSaveEdit}
           isSubmitting={updateParticipantMutation.isPending}
@@ -510,7 +521,7 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
                 value={searchTerm}
                 onChange={(event) => setSearchTerm(event.target.value)}
                 className="pl-10"
-                placeholder="Cari participant (nama, telefon, kod)..."
+                placeholder="Cari participant (IGN atau kod)..."
               />
             </div>
             <Select
@@ -583,7 +594,7 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
                         <p className="text-sm font-semibold">{participant.display_name}</p>
                         <p className="text-xs text-muted-foreground">
                           Code: {participant.participant_code || '-'}
-                          {participant.phone_number ? ` | ${participant.phone_number}` : ''}
+                          {participant.profile_id ? ' | Registry linked' : ''}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
                           Added: {toDateLabel(participant.created_at)}
@@ -700,12 +711,6 @@ const TournamentParticipantsSection = ({ tournamentId, userId, maxPlayers }) => 
                         </p>
                       )}
                     </div>
-
-                    {participant.notes ? (
-                      <div className="mt-3 rounded bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                        {participant.notes}
-                      </div>
-                    ) : null}
                   </div>
                 );
               })}

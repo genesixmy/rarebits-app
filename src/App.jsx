@@ -7,6 +7,9 @@ import { getInventoryDisplayStatus } from '@/lib/inventoryStatus';
 import ItemList from '@/components/ItemList';
 import AddItemForm from '@/components/AddItemForm';
 import LoginPage from '@/components/LoginPage';
+import TournamentLeaderboardPage from '@/plugins/tournament/pages/TournamentLeaderboardPage';
+import TournamentPlayerDetailPage from '@/plugins/tournament/pages/TournamentPlayerDetailPage';
+import TournamentPlayersPage from '@/plugins/tournament/pages/TournamentPlayersPage';
 import PluginUnavailablePage from '@/plugins/runtime/PluginUnavailablePage';
 import Layout from '@/components/layout/Layout';
 import { Loader2, Search } from 'lucide-react';
@@ -1442,6 +1445,18 @@ function App() {
               <Route
                 path="/plugins/tournament/create"
                 element={canAccessTournamentPlugin ? <TournamentPluginPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
+              />
+              <Route
+                path="/plugins/tournament/leaderboard"
+                element={canAccessTournamentPlugin ? <TournamentLeaderboardPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
+              />
+              <Route
+                path="/plugins/tournament/players"
+                element={canAccessTournamentPlugin ? <TournamentPlayersPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
+              />
+              <Route
+                path="/plugins/tournament/players/:profileId"
+                element={canAccessTournamentPlugin ? <TournamentPlayerDetailPage /> : <PluginUnavailablePage pluginSlug="tournament" />}
               />
               <Route
                 path="/plugins/tournament/:tournamentId"

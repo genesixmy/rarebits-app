@@ -43,6 +43,16 @@ const normalizeSidebarItems = (sidebarItems) => {
       route: String(item?.route || '').trim(),
       icon: String(item?.icon || 'puzzle').trim(),
       order: Number.isFinite(Number(item?.order)) ? Number(item.order) : ((index + 1) * 10),
+      activeRoutes: Array.isArray(item?.activeRoutes)
+        ? item.activeRoutes
+          .map((route) => String(route || '').trim())
+          .filter(Boolean)
+        : [],
+      activeExcludes: Array.isArray(item?.activeExcludes)
+        ? item.activeExcludes
+          .map((route) => String(route || '').trim())
+          .filter(Boolean)
+        : [],
     }))
     .filter((item) => item.label && item.route)
     .sort((left, right) => {

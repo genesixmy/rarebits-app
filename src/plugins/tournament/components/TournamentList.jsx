@@ -4,6 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CalendarDays, MapPin, Users, Trophy } from 'lucide-react';
 import { format } from 'date-fns';
 import { getBracketTypeLabel } from '@/plugins/tournament/config/tournamentTemplates';
+import {
+  getTournamentCompetitionModeLabel,
+  normalizeTournamentCompetitionMode,
+  TOURNAMENT_COMPETITION_MODE,
+} from '@/plugins/tournament/config/tournamentCompetitionModes.js';
 
 const statusBadgeClass = {
   draft: 'border-slate-300 bg-slate-100 text-slate-700',
@@ -39,6 +44,11 @@ const TournamentList = ({ tournaments }) => {
       {tournaments.map((tournament) => {
         const templateName = tournament?.tournament_templates?.name || tournament?.category || 'General';
         const statusKey = String(tournament?.status || 'draft').toLowerCase();
+        const competitionMode = normalizeTournamentCompetitionMode(
+          tournament?.competition_mode,
+          TOURNAMENT_COMPETITION_MODE.INDIVIDUAL
+        );
+        const maxLabel = competitionMode === TOURNAMENT_COMPETITION_MODE.TEAM ? 'Max Teams' : 'Max Participants';
         return (
           <Link key={tournament.id} to={`/plugins/tournament/${tournament.id}`}>
             <Card className="border-primary/20 transition-all hover:border-primary/40 hover:shadow-sm">
@@ -49,6 +59,9 @@ const TournamentList = ({ tournaments }) => {
                     <CardDescription className="mt-1 flex items-center gap-2">
                       <Trophy className="h-3.5 w-3.5" />
                       {templateName}
+                      <span className="rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        {getTournamentCompetitionModeLabel(competitionMode)}
+                      </span>
                     </CardDescription>
                   </div>
                   <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${statusBadgeClass[statusKey] || statusBadgeClass.draft}`}>
@@ -68,7 +81,7 @@ const TournamentList = ({ tournaments }) => {
                   </div>
                   <div className="flex items-center gap-2">
                     <Users className="h-4 w-4 text-primary" />
-                    <span>Max {tournament.max_players}</span>
+                    <span>{maxLabel}: {tournament.max_players}</span>
                   </div>
                   <div className="font-medium text-foreground">
                     {getBracketTypeLabel(tournament.bracket_type)}
@@ -84,4 +97,3 @@ const TournamentList = ({ tournaments }) => {
 };
 
 export default TournamentList;
-

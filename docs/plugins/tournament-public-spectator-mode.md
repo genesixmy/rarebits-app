@@ -1,7 +1,7 @@
 # Tournament Public Spectator Mode (SAFETY-12)
 
-Date: 2026-03-07  
-Scope: Read-only spectator page for ongoing/completed Single Elimination tournaments.
+Date: 2026-03-10  
+Scope: Read-only spectator page for ongoing/completed Single Elimination tournaments, extended with multi-stage group visibility.
 
 ## Public Route Model
 - Public route: `/tournament/:publicCode`
@@ -20,6 +20,8 @@ Scope: Read-only spectator page for ongoing/completed Single Elimination tournam
   - `public.get_tournament_public_view(p_public_code text)`
 - RPC is `SECURITY DEFINER` and returns only spectator-safe fields:
   - tournament basic info
+  - stage list
+  - group-stage pools / members / matches
   - selected display run
   - read-only matches list
 
@@ -29,9 +31,24 @@ Selection priority is centralized in SQL:
 2. Latest `completed` run (fallback if no active run)
 3. No run state (public page shows "not available yet")
 
+## Multi-Stage Public Behavior
+- Public route remains:
+  - `/tournament/:publicCode`
+- If tournament has a `group_stage`, spectator page can show:
+  - group standings
+  - group match list
+  - qualifier preview
+- If knockout run exists, spectator page can switch to the bracket stage.
+- Default public stage selection:
+  1. knockout stage if a display run exists
+  2. otherwise group stage if available
+
 ## Public View Scope
 Included:
 - tournament name/date/venue/bracket
+- stage-aware public format info
+- group standings and group results
+- qualifier preview
 - public run status
 - grouped round/match bracket
 - winner labels for completed matches

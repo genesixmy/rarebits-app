@@ -4,11 +4,33 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
-import { useLatestTournamentBracketRun, useTournamentDetail } from '@/plugins/tournament/hooks/useTournamentPlugin';
+import {
+  useLatestTournamentBracketRun,
+  useLatestTournamentTeamBracketRun,
+  useTournamentDetail,
+  useTournamentStages,
+} from '@/plugins/tournament/hooks/useTournamentPlugin';
 import TournamentParticipantsSection from '@/plugins/tournament/components/participants/TournamentParticipantsSection';
+import TournamentTeamsSection from '@/plugins/tournament/components/teams/TournamentTeamsSection';
+import TournamentTeamGroupStageSection from '@/plugins/tournament/components/teams/TournamentTeamGroupStageSection';
+import TournamentTeamBracketSection from '@/plugins/tournament/components/teams/TournamentTeamBracketSection';
+import TournamentTeamResultsSummarySection from '@/plugins/tournament/components/teams/TournamentTeamResultsSummarySection';
 import TournamentBracketPreparationSection from '@/plugins/tournament/components/bracket/TournamentBracketPreparationSection';
+import TournamentGroupStageSection from '@/plugins/tournament/components/groups/TournamentGroupStageSection';
 import TournamentResultsSummarySection from '@/plugins/tournament/components/results/TournamentResultsSummarySection';
 import { getMatchFormatDisplayLabel } from '@/plugins/tournament/config/matchScoring';
+import { TEAM_TOURNAMENT_FOUNDATION_NOTE } from '@/plugins/tournament/config/tournamentTeams.js';
+import {
+  getTournamentCompetitionModeLabel,
+  normalizeTournamentCompetitionMode,
+  TOURNAMENT_COMPETITION_MODE,
+} from '@/plugins/tournament/config/tournamentCompetitionModes.js';
+import {
+  getTournamentStageStatusLabel,
+  getTournamentStageTypeLabel,
+  normalizeTournamentStageFlow,
+  TOURNAMENT_STAGE_FLOW,
+} from '@/plugins/tournament/config/tournamentStages';
 import { getBracketTypeLabel } from '@/plugins/tournament/config/tournamentTemplates';
 import { getDisplayTournamentStatus } from '@/plugins/tournament/config/tournamentStatus';
 import { ArrowLeft, CalendarDays, Copy, ExternalLink, Loader2, MapPin, Trophy } from 'lucide-react';
@@ -46,8 +68,26 @@ const TournamentDetailPage = () => {
     error,
   } = useTournamentDetail({ tournamentId, userId });
   const { data: latestBracketRun } = useLatestTournamentBracketRun({ tournamentId, userId });
-
-  const statusKey = getDisplayTournamentStatus(tournament, latestBracketRun);
+  const { data: latestTeamBracketRun } = useLatestTournamentTeamBracketRun({ tournamentId, userId });
+  const { data: tournamentStages, isLoading: isLoadingStages } = useTournamentStages({ tournamentId, userId });
+  const hasGroupStage = Array.isArray(tournamentStages) && tournamentStages.some((stage) => stage.stage_type === 'group_stage');
+  const groupStage = hasGroupStage
+    ? tournamentStages.find((stage) => stage.stage_type === 'group_stage') || null
+    : null;
+  const competitionMode = normalizeTournamentCompetitionMode(
+    tournament?.competition_mode,
+    TOURNAMENT_COMPETITION_MODE.INDIVIDUAL
+  );
+  const isTeamTournament = competitionMode === TOURNAMENT_COMPETITION_MODE.TEAM;
+  const stageFlow = normalizeTournamentStageFlow(
+    tournament?.settings_json?.stage_flow,
+    TOURNAMENT_STAGE_FLOW.SINGLE_ELIMINATION
+  );
+  const isTeamGroupFlow = isTeamTournament && stageFlow === TOURNAMENT_STAGE_FLOW.GROUP_TO_SINGLE_ELIMINATION;
+  const statusKey = getDisplayTournamentStatus(
+    tournament,
+    isTeamTournament ? latestTeamBracketRun : latestBracketRun
+  );
   const templateName = tournament?.tournament_templates?.name || tournament?.settings_json?.template_name || '-';
   const publicLink = tournament?.public_code
     ? `${window.location.origin}/tournament/${tournament.public_code}`
@@ -118,7 +158,7 @@ const TournamentDetailPage = () => {
                       <MapPin className="h-3.5 w-3.5 text-primary" />
                       {tournament?.venue || '-'}
                     </span>
-                    {publicLink ? (
+                    {!isTeamTournament && publicLink ? (
                       <>
                         <a
                           href={publicLink}
@@ -146,13 +186,13 @@ const TournamentDetailPage = () => {
                 </span>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 <div className="rounded-lg border bg-muted/20 p-3">
                   <p className="text-xs text-muted-foreground">Bracket</p>
                   <p className="text-sm font-semibold">{getBracketTypeLabel(tournament?.bracket_type)}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/20 p-3">
-                  <p className="text-xs text-muted-foreground">Max Participants</p>
+                  <p className="text-xs text-muted-foreground">{isTeamTournament ? 'Max Teams' : 'Max Participants'}</p>
                   <p className="text-sm font-semibold">{tournament?.max_players ?? '-'}</p>
                 </div>
                 <div className="rounded-lg border bg-muted/20 p-3">
@@ -163,16 +203,32 @@ const TournamentDetailPage = () => {
                   <p className="text-xs text-muted-foreground">Round Time</p>
                   <p className="text-sm font-semibold">{tournament?.round_time_minutes ?? '-'} min</p>
                 </div>
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <p className="text-xs text-muted-foreground">Competition Mode</p>
+                  <p className="text-sm font-semibold">{getTournamentCompetitionModeLabel(competitionMode)}</p>
+                </div>
               </div>
             </CardContent>
           </Card>
 
-          <Tabs defaultValue="participants" className="space-y-4">
+          <Tabs defaultValue={isTeamTournament ? 'teams' : 'participants'} className="space-y-4">
             <TabsList className="h-auto w-full flex-wrap justify-start gap-2 rounded-xl bg-cyan-50/70 p-2">
               <TabsTrigger value="overview" className="rounded-full">Overview</TabsTrigger>
-              <TabsTrigger value="participants" className="rounded-full">Participants</TabsTrigger>
-              <TabsTrigger value="bracket" className="rounded-full">Bracket</TabsTrigger>
-              <TabsTrigger value="results" className="rounded-full">Results</TabsTrigger>
+              {isTeamTournament ? (
+                <>
+                  <TabsTrigger value="teams" className="rounded-full">Teams</TabsTrigger>
+                  {hasGroupStage ? <TabsTrigger value="groups" className="rounded-full">Groups</TabsTrigger> : null}
+                  <TabsTrigger value="bracket" className="rounded-full">Bracket</TabsTrigger>
+                  <TabsTrigger value="results" className="rounded-full">Results</TabsTrigger>
+                </>
+              ) : (
+                <>
+                  <TabsTrigger value="participants" className="rounded-full">Participants</TabsTrigger>
+                  {hasGroupStage ? <TabsTrigger value="groups" className="rounded-full">Groups</TabsTrigger> : null}
+                  <TabsTrigger value="bracket" className="rounded-full">Bracket</TabsTrigger>
+                  <TabsTrigger value="results" className="rounded-full">Results</TabsTrigger>
+                </>
+              )}
             </TabsList>
 
             <TabsContent value="overview" className="mt-0 space-y-3">
@@ -194,33 +250,144 @@ const TournamentDetailPage = () => {
                       {JSON.stringify(tournament?.settings_json || {}, null, 2)}
                     </pre>
                   </div>
+                  <div className="rounded-lg border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Tournament Stages</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {isTeamTournament
+                            ? TEAM_TOURNAMENT_FOUNDATION_NOTE
+                            : 'G1A foundation only. Group assignment and qualification UI will be enabled in the next phase.'}
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
+                        {Array.isArray(tournamentStages) ? `${tournamentStages.length} stage` : 'Stage loading'}
+                      </span>
+                    </div>
+                    {isLoadingStages ? (
+                      <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Memuatkan stage tournament...
+                      </div>
+                    ) : (
+                      <div className="mt-3 grid gap-3 md:grid-cols-2">
+                        {(Array.isArray(tournamentStages) ? tournamentStages : []).map((stage) => (
+                          <div key={stage.id} className="rounded-lg border bg-muted/20 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm font-semibold">
+                                Stage {stage.stage_order}: {stage.name}
+                              </p>
+                              <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusClassMap[stage.status] || statusClassMap.draft}`}>
+                                {getTournamentStageStatusLabel(stage.status)}
+                              </span>
+                            </div>
+                            <p className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">
+                              {getTournamentStageTypeLabel(stage.stage_type)}
+                            </p>
+                            {isTeamTournament ? (
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                {stage.stage_type === 'group_stage'
+                                  ? 'Team group stage kini tersedia. Setup roster di tab Teams, urus pools di tab Groups, kemudian handoff ke Bracket.'
+                                  : (isTeamGroupFlow
+                                    ? 'Knockout bracket untuk team flow ini akan tersedia selepas qualifier group disahkan.'
+                                    : 'Single-elimination team engine kini tersedia. Setup roster di tab Teams, kemudian teruskan ke tab Bracket.')}
+                              </p>
+                            ) : stage.stage_type === 'group_stage' ? (
+                              <p className="mt-2 text-xs text-muted-foreground">
+                                Group pool, standings, qualification review, dan knockout handoff kini tersedia untuk organizer flow.
+                              </p>
+                            ) : null}
+                          </div>
+                        ))}
+                        {Array.isArray(tournamentStages) && tournamentStages.length === 0 ? (
+                          <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground md:col-span-2">
+                            Belum ada rekod stage untuk tournament ini.
+                          </div>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
 
-            <TabsContent value="participants" className="mt-0">
-              <TournamentParticipantsSection
-                tournamentId={tournamentId}
-                userId={userId}
-                maxPlayers={tournament?.max_players}
-              />
-            </TabsContent>
+            {isTeamTournament ? (
+              <>
+                <TabsContent value="teams" className="mt-0">
+                  <TournamentTeamsSection
+                    tournament={tournament}
+                    tournamentId={tournamentId}
+                    userId={userId}
+                    groupStage={isTeamTournament ? groupStage : null}
+                  />
+                </TabsContent>
 
-            <TabsContent value="bracket" className="mt-0">
-              <TournamentBracketPreparationSection
-                tournament={tournament}
-                tournamentId={tournamentId}
-                userId={userId}
-              />
-            </TabsContent>
+                {hasGroupStage ? (
+                  <TabsContent value="groups" className="mt-0">
+                    <TournamentTeamGroupStageSection
+                      tournament={tournament}
+                      tournamentId={tournamentId}
+                      userId={userId}
+                      groupStage={groupStage}
+                    />
+                  </TabsContent>
+                ) : null}
 
-            <TabsContent value="results" className="mt-0">
-              <TournamentResultsSummarySection
-                tournamentId={tournamentId}
-                userId={userId}
-                tournament={tournament}
-              />
-            </TabsContent>
+                <TabsContent value="bracket" className="mt-0">
+                  <TournamentTeamBracketSection
+                    tournament={tournament}
+                    tournamentId={tournamentId}
+                    userId={userId}
+                    groupManaged={isTeamGroupFlow}
+                  />
+                </TabsContent>
+
+                <TabsContent value="results" className="mt-0">
+                  <TournamentTeamResultsSummarySection
+                    tournamentId={tournamentId}
+                    userId={userId}
+                    tournament={tournament}
+                  />
+                </TabsContent>
+              </>
+            ) : (
+              <>
+                <TabsContent value="participants" className="mt-0">
+                  <TournamentParticipantsSection
+                    tournamentId={tournamentId}
+                    userId={userId}
+                    maxPlayers={tournament?.max_players}
+                  />
+                </TabsContent>
+
+                {hasGroupStage ? (
+                  <TabsContent value="groups" className="mt-0">
+                    <TournamentGroupStageSection
+                      tournament={tournament}
+                      tournamentId={tournamentId}
+                      userId={userId}
+                      groupStage={groupStage}
+                    />
+                  </TabsContent>
+                ) : null}
+
+                <TabsContent value="bracket" className="mt-0">
+                  <TournamentBracketPreparationSection
+                    tournament={tournament}
+                    tournamentId={tournamentId}
+                    userId={userId}
+                  />
+                </TabsContent>
+
+                <TabsContent value="results" className="mt-0">
+                  <TournamentResultsSummarySection
+                    tournamentId={tournamentId}
+                    userId={userId}
+                    tournament={tournament}
+                  />
+                </TabsContent>
+              </>
+            )}
           </Tabs>
         </div>
       ) : null}

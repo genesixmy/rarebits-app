@@ -9,9 +9,54 @@ import { getEnabledPluginSidebarSections } from '@/plugins/runtime/pluginRuntime
 
 const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
   const location = useLocation();
-  const isActive = (path) => {
-    if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
+  const normalizePath = (path) => {
+    const normalized = String(path || '').trim();
+    if (!normalized || normalized === '/') return '/';
+    return normalized.replace(/\/+$/, '');
+  };
+
+  const matchesRoutePattern = (pathname, pattern) => {
+    const normalizedPathname = normalizePath(pathname);
+    const normalizedPattern = normalizePath(pattern);
+
+    if (normalizedPattern === '/') {
+      return normalizedPathname === '/';
+    }
+
+    const pathSegments = normalizedPathname.split('/').filter(Boolean);
+    const patternSegments = normalizedPattern.split('/').filter(Boolean);
+
+    if (pathSegments.length !== patternSegments.length) return false;
+
+    return patternSegments.every((segment, index) => (
+      segment.startsWith(':') || segment === pathSegments[index]
+    ));
+  };
+
+  const isPrefixActive = (path) => {
+    const normalizedPath = normalizePath(path);
+    const normalizedPathname = normalizePath(location.pathname);
+    if (normalizedPath === '/') return normalizedPathname === '/';
+    return normalizedPathname === normalizedPath || normalizedPathname.startsWith(`${normalizedPath}/`);
+  };
+
+  const isExactActive = (path) => normalizePath(location.pathname) === normalizePath(path);
+
+  const isActive = ({ path, activeRoutes = null, activeExcludes = null, matchMode = 'prefix' }) => {
+    if (Array.isArray(activeExcludes) && activeExcludes.length > 0) {
+      const isExcluded = activeExcludes.some((routePattern) => matchesRoutePattern(location.pathname, routePattern));
+      if (isExcluded) return false;
+    }
+
+    if (Array.isArray(activeRoutes) && activeRoutes.length > 0) {
+      return activeRoutes.some((routePattern) => matchesRoutePattern(location.pathname, routePattern));
+    }
+
+    if (matchMode === 'exact') {
+      return isExactActive(path);
+    }
+
+    return isPrefixActive(path);
   };
 
   const coreNavItems = [
@@ -46,6 +91,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
   const pluginIconMap = {
     plus: <Plus className="w-4 h-4" />,
     trophy: <Trophy className="w-4 h-4" />,
+    users: <Users className="w-4 h-4" />,
     puzzle: <Puzzle className="w-4 h-4" />,
   };
 
@@ -55,7 +101,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
     </p>
   );
 
-  const renderNavButton = ({ path, label, icon, isChild = false, variant = 'core' }) => (
+  const renderNavButton = ({ path, label, icon, isChild = false, variant = 'core', activeRoutes = null, activeExcludes = null, matchMode = 'prefix' }) => (
     <Button
       asChild
       variant="ghost"
@@ -66,12 +112,12 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
           : "h-12 w-full justify-start gap-3 rounded-lg border border-transparent text-base transition-colors",
         variant === 'system'
           ? (
-            isActive(path)
+            isActive({ path, activeRoutes, activeExcludes, matchMode })
               ? "border-primary/30 bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-cyan-700"
               : "border-border/80 text-muted-foreground hover:border-primary/40 hover:bg-white hover:text-primary"
           )
           : (
-            isActive(path)
+            isActive({ path, activeRoutes, activeExcludes, matchMode })
               ? "border-primary/20 bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-cyan-700"
               : "text-muted-foreground hover:border-primary/40 hover:bg-white hover:text-primary"
           )
@@ -137,6 +183,9 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
                             label: item.label,
                             icon: pluginIconMap[item.icon] || pluginIconMap.puzzle,
                             isChild: true,
+                            activeRoutes: item.activeRoutes,
+                            activeExcludes: item.activeExcludes,
+                            matchMode: 'exact',
                           })}
                         </div>
                       ))}
@@ -153,6 +202,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
                 label: 'Plugin Center',
                 icon: <Puzzle className="w-5 h-5" />,
                 variant: 'system',
+                matchMode: 'exact',
               })}
             </div>
 
@@ -163,6 +213,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
                 label: 'Panduan',
                 icon: <BookOpen className="w-5 h-5" />,
                 variant: 'system',
+                matchMode: 'exact',
               })}
             </div>
           </nav>

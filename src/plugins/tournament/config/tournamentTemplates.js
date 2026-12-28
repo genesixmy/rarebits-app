@@ -69,8 +69,7 @@ export const getRecommendedBracketType = (templateSlug, maxPlayers, fallback = '
       if (players <= 8) return 'round_robin';
       return 'double_elimination';
     case 'digimon':
-      if (players <= 6) return 'round_robin';
-      return 'single_elimination';
+      return fallback;
     default:
       return fallback;
   }
@@ -79,4 +78,3 @@ export const getRecommendedBracketType = (templateSlug, maxPlayers, fallback = '
 export const getBracketTypeLabel = (value) => (
   BRACKET_TYPE_OPTIONS.find((option) => option.value === value)?.label || value || '-'
 );
-

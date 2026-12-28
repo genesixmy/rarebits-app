@@ -87,6 +87,10 @@ export const normalizePluginSidebarSection = (plugin) => {
       route: item.route,
       icon: item.icon || 'puzzle',
       order: Number.isFinite(Number(item.order)) ? Number(item.order) : ((index + 1) * 10),
+      activeRoutes: Array.isArray(item.activeRoutes) && item.activeRoutes.length > 0
+        ? item.activeRoutes
+        : [item.route],
+      activeExcludes: Array.isArray(item.activeExcludes) ? item.activeExcludes : [],
     }))
     .sort((left, right) => {
       if (left.order !== right.order) return left.order - right.order;

@@ -16,6 +16,7 @@ const CARD_HEIGHT = Object.freeze({
 const CARD_BASE_GAP = 18;
 const COLUMN_WIDTH = 290;
 const COLUMN_GAP = 32;
+const PAN_BLOCK_SELECTOR = 'button, input, select, textarea, label, a, [role="button"], [data-pan-disabled="true"]';
 
 const ParticipantRow = ({ slotLabel, seed, name, isWinner, score }) => (
   <div className={cn('grid grid-cols-[auto_1fr_auto] items-center gap-x-2 rounded-md border px-2 py-1.5', isWinner ? 'border-emerald-300 bg-emerald-50/80' : 'bg-white')}>
@@ -92,10 +93,95 @@ const BracketMatchCard = ({
       ) : null}
 
       {mode === 'organizer' && typeof renderOrganizerControls === 'function' ? (
-        <div className="mt-2 border-t border-primary/20 pt-2">
+        <div className="mt-2 border-t border-primary/20 pt-2" data-pan-disabled="true">
           {renderOrganizerControls(match)}
         </div>
       ) : null}
+    </div>
+  );
+};
+
+const PannableBracketViewport = ({ children, className }) => {
+  const viewportRef = React.useRef(null);
+  const dragStateRef = React.useRef({
+    isActive: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    startScrollLeft: 0,
+    startScrollTop: 0,
+  });
+  const [isDragging, setIsDragging] = React.useState(false);
+
+  const finishDrag = (pointerId) => {
+    const viewportNode = viewportRef.current;
+    if (viewportNode && pointerId !== null && viewportNode.hasPointerCapture?.(pointerId)) {
+      viewportNode.releasePointerCapture(pointerId);
+    }
+
+    dragStateRef.current = {
+      isActive: false,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      startScrollLeft: 0,
+      startScrollTop: 0,
+    };
+    setIsDragging(false);
+  };
+
+  const handlePointerDown = (event) => {
+    if (!event.isPrimary) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (event.target.closest(PAN_BLOCK_SELECTOR)) return;
+
+    const viewportNode = viewportRef.current;
+    if (!viewportNode) return;
+
+    dragStateRef.current = {
+      isActive: true,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startScrollLeft: viewportNode.scrollLeft,
+      startScrollTop: viewportNode.scrollTop,
+    };
+
+    viewportNode.setPointerCapture?.(event.pointerId);
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event) => {
+    const dragState = dragStateRef.current;
+    if (!dragState.isActive || dragState.pointerId !== event.pointerId) return;
+
+    const viewportNode = viewportRef.current;
+    if (!viewportNode) return;
+
+    viewportNode.scrollLeft = dragState.startScrollLeft - (event.clientX - dragState.startX);
+    viewportNode.scrollTop = dragState.startScrollTop - (event.clientY - dragState.startY);
+  };
+
+  const handlePointerUp = (event) => {
+    if (dragStateRef.current.pointerId !== event.pointerId) return;
+    finishDrag(event.pointerId);
+  };
+
+  return (
+    <div
+      ref={viewportRef}
+      className={cn(
+        'overflow-auto pb-2 select-none',
+        isDragging ? 'cursor-grabbing' : 'cursor-grab',
+        className
+      )}
+      style={{ maxHeight: '72vh', touchAction: 'none' }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+    >
+      {children}
     </div>
   );
 };
@@ -284,7 +370,7 @@ const SingleEliminationBracketView = ({
   }
 
   return (
-    <div className={cn('overflow-x-auto pb-2', className)}>
+    <PannableBracketViewport className={className}>
       <div className="flex min-w-max items-start gap-8 pr-6">
         {safeRounds.map((round) => (
           <BracketRoundColumn
@@ -299,7 +385,7 @@ const SingleEliminationBracketView = ({
           />
         ))}
       </div>
-    </div>
+    </PannableBracketViewport>
   );
 };
 
