@@ -133,6 +133,8 @@ const RESTORE_TABLE_SPECS: RestoreTableSpec[] = [
   { exportKey: "invoices", candidates: ["invoices"] },
   { exportKey: "shipment_invoices", candidates: ["shipment_invoices"] },
   { exportKey: "inventory", candidates: ["inventory", "items"] },
+  { exportKey: "product_groups", candidates: ["product_groups"] },
+  { exportKey: "product_variants", candidates: ["product_variants"] },
   { exportKey: "item_media", candidates: ["item_media"] },
   { exportKey: "invoice_items", candidates: ["invoice_items"] },
   { exportKey: "wallet_transactions", candidates: ["wallet_transactions", "transactions"] },
@@ -154,6 +156,8 @@ const DISASTER_ID_REMAP_TABLES = new Set([
   "client_addresses",
   "categories",
   "inventory",
+  "product_groups",
+  "product_variants",
   "item_media",
   "media_assets",
   "media_library",
@@ -1364,6 +1368,9 @@ const remapRowForRestore = (
   idMappings: Map<string, string>,
 ): JsonObject => {
   const walk = (value: unknown, keyName: string | null): unknown => {
+    // Attribute labels and values are free text, even when named user_id or shaped like a UUID.
+    if ((exportKey === "product_variants" && keyName === "attributes") ||
+        (exportKey === "product_groups" && keyName === "attribute_names")) return value;
     if (Array.isArray(value)) return value.map((entry) => walk(entry, null));
 
     if (value && typeof value === "object") {
@@ -1640,6 +1647,7 @@ const wipeExistingBusinessData = async (
   await deleteByUser(serviceSupabase, await findFirstExistingTable(serviceSupabase, ["platform_fee_rules"], tableExistsCache), userId);
   await deleteByUser(serviceSupabase, shipmentsTable, userId);
   await deleteByUser(serviceSupabase, customersTable, userId);
+  await deleteByUser(serviceSupabase, await findFirstExistingTable(serviceSupabase, ["product_groups"], tableExistsCache), userId);
   await deleteByUser(serviceSupabase, itemsTable, userId);
   await deleteByUser(serviceSupabase, walletsTable, userId);
 };
@@ -3528,6 +3536,8 @@ Deno.serve(async (req) => {
         // Do not carry foreign keys from the source into another account.
         const links = [
           ["inventory", "invoice_id", "invoices"],
+          ["product_variants", "group_id", "product_groups"],
+          ["product_variants", "item_id", "inventory"],
           ["invoice_items", "invoice_id", "invoices"],
           ["invoice_items", "item_id", "inventory"],
           ["invoice_adjustments", "wallet_transaction_id", "wallet_transactions"],
@@ -3654,7 +3664,7 @@ Deno.serve(async (req) => {
             signupWalletId = wallet.id;
           }
         }
-        for (const candidates of [["transactions", "wallet_transactions"], ["clients", "customers"], ["reminders"], ["catalogs"], ["shipments"]]) {
+        for (const candidates of [["transactions", "wallet_transactions"], ["clients", "customers"], ["reminders"], ["catalogs"], ["product_groups"], ["shipments"]]) {
           const table = await findFirstExistingTable(serviceSupabase, candidates, tableExistsCache);
           if (await countRowsByUser(serviceSupabase, table, userId)) {
             hasOtherRecords = true;
@@ -3679,6 +3689,13 @@ Deno.serve(async (req) => {
       if (restoreMode === "disaster" && payload.forceWipe) {
         // Missing core tables or failed exports must not replace existing business data.
         const core = ["inventory", "customers", "invoices", "invoice_items", "wallets", "wallet_transactions"];
+        // Older backups without groups still work on an empty account. Block a
+        // replacement that would silently discard group links.
+        const groupsTable = await findFirstExistingTable(serviceSupabase, ["product_groups"], tableExistsCache);
+        if (backupTables.product_groups?.length || backupTables.product_variants?.length ||
+            await countRowsByUser(serviceSupabase, groupsTable, userId)) {
+          core.push("product_groups", "product_variants");
+        }
         const incomplete = core.some(key => !resolveMetadataSourceTable(metadata, key));
         const exportFailed = Array.isArray(metadata.warnings) && metadata.warnings.some(
           warning => core.includes(toString(warning?.exportKey)),

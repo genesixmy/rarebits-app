@@ -107,6 +107,16 @@ try {
   await race(add("'gear-1'"), add("' GEAR-1 '"), /items_owner_sku_unique/);
   assert.equal(sql("SELECT count(*) FROM items WHERE sku='GEAR-1'"), '1');
   console.log('PASS concurrent automatic and manual SKUs');
+  const groupId = '50000000-0000-4000-8000-000000000001';
+  sql(auth + ` INSERT INTO product_groups(id,name,attribute_names) VALUES ('${groupId}','Demo',ARRAY['Type']);`);
+  const link = sku => `INSERT INTO product_variants(group_id,item_id,attributes)
+    SELECT '${groupId}',id,'{"Type":"DX"}' FROM items WHERE sku='${sku}';`;
+  await race(link('RB-000002'), link('RB-000003'), /product_variant_combination/);
+  sql(auth + ' DELETE FROM product_variants;');
+  await race(link('RB-000002'), "UPDATE product_groups SET attribute_names=ARRAY['Size'];", /masih mempunyai variasi/);
+  assert.equal(sql('SELECT attribute_names[1] FROM product_groups'), 'Type');
+  assert.equal(sql('SELECT count(*) FROM product_variants'), '1');
+  console.log('PASS overlapping combination inserts and group attribute edit');
 } finally {
   if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
   await db.close();

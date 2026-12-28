@@ -36,6 +36,44 @@ Gunakan UUID item sebagai identiti kekal. Selepas integrasi dibina, simpan pemet
 - Wajibkan SKU sebelum dipautkan. Mulakan dengan pratonton item yang dipilih sahaja. Padankan SKU tepat yang unik selepas normalisasi dan sahkan pemetaan secara manual. Nama dan susunan variasi tidak menentukan identiti. Rekod pemilik, kedai, ID produk, ID variasi dan ID item. Kuatkuasakan satu padanan bagi setiap variasi dan satu variasi bagi setiap item dalam kedai. Perubahan SKU tidak boleh menukar pautan secara senyap.
 - Uji 20 variasi, SKU kosong, pendua dalam borang dan antara dua sesi, SKU sama antara pemilik, edit satu variasi dan pemulihan backup. Selepas pemulihan ke akaun baharu, kekalkan pautan luar tidak aktif sehingga dipadankan semula.
 
+### Fasa 3G.6A — Struktur kumpulan di staging
+
+`product_groups` menyimpan nama, kategori, penerangan, gambar bersama dan senarai atribut mengikut turutan paparan. `product_variants` menghubungkan satu item kepada maksimum satu kumpulan pemilik yang sama. Stok, SKU, harga, gambar khusus, tempahan dan jualan masih merujuk kepada item. Item lama kekal berdiri sendiri. Memadam kumpulan hanya membuang pautan variasi. Ia tidak memadam item atau fail gambar.
+
+Panggil `create_product_group(p_group, p_variants)` dengan sesi pengguna. Contoh dua variasi untuk watak yang sama ialah
+
+```json
+{
+  "p_group": {
+    "name": "Core ID",
+    "category": "Rider",
+    "attribute_names": ["Character", "Condition", "Version"],
+    "image_urls": []
+  },
+  "p_variants": [
+    {
+      "item": {"name": "A • Loose DX", "quantity": 1, "cost_price": 10, "selling_price": 25},
+      "attributes": {"Character": "A", "Condition": "Loose", "Version": "DX"}
+    },
+    {
+      "item": {"name": "A • Boxed DX", "quantity": 1, "cost_price": 18, "selling_price": 40},
+      "attributes": {"Character": "A", "Condition": "Boxed", "Version": "DX"},
+      "image_urls": [],
+      "reservations": []
+    }
+  ]
+}
+```
+
+Hanya kombinasi yang dihantar akan didaftarkan. Setiap baris mesti melengkapkan semua atribut. Nilai pendua disemak tanpa membezakan huruf besar atau kecil dan ruang berulang. Guna atribut tambahan untuk membezakan unit terpakai yang unik. Jangan ubah set nama atribut selagi kumpulan masih mempunyai variasi. SKU boleh ditetapkan melalui `item.sku` atau dijana oleh pelayan. Hasilnya mengandungi `group_id` dan `variants` mengikut turutan input dengan `item_id` dan `sku` masing-masing.
+
+Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berlaku berasingan. Borang perlu mengekalkan fail untuk percubaan semula atau membersihkan hanya fail baharu yang tidak dirujuk jika simpan gagal.
+
+- **3G.6B** — Borang variasi dengan salin baris, pratonton kombinasi dan pilihan gambar kumpulan serta gambar khusus. Utamakan gambar khusus jika ada.
+- **3G.6C** — Paparan inventori berkumpulan secara lalai, item tunggal, buka atau tutup kumpulan dan ingat paparan pilihan.
+- **3G.6D** — Gabungkan item lama secara manual selepas pratonton. Kekalkan UUID, SKU, sejarah jualan dan baki.
+- **3G.6E** — Uji keseluruhan aliran sebelum pelancaran. Daftar produk di RareBits dahulu. Penerbitan ke Vault kekal untuk fasa integrasi berasingan.
+
 ## Langkah 3 — Buktikan kemampuan Vault sebelum automasi
 
 Laporan pemilik menyebut variasi tanpa SKU, backorder aktif pada sampel, tiada webhook keluar yang dikonfigurasi dan tiada bukti semakan stok RareBits sebelum bayaran. Sahkan status saluran jualan, kebolehan mematikan backorder per variasi, akses API tulis dan baca semula stok, had panggilan, contoh payload, tandatangan dan polisi penghantaran semula.

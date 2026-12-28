@@ -144,6 +144,8 @@ const TABLE_SPECS: Array<{
   { exportKey: "shipments", candidates: ["shipments"], filterType: "user_id" },
   { exportKey: "shipment_invoices", candidates: ["shipment_invoices"], filterType: "in", relationExportKey: "invoices", inColumn: "invoice_id" },
   { exportKey: "inventory", candidates: ["inventory", "items"], filterType: "user_id" },
+  { exportKey: "product_groups", candidates: ["product_groups"], filterType: "user_id" },
+  { exportKey: "product_variants", candidates: ["product_variants"], filterType: "user_id" },
   { exportKey: "item_media", candidates: ["item_media"], filterType: "in", relationExportKey: "inventory", inColumn: "item_id" },
   { exportKey: "media_assets", candidates: ["media_assets"], filterType: "user_id" },
   { exportKey: "media_library", candidates: ["media_library"], filterType: "user_id" },
@@ -999,6 +1001,11 @@ const collectMediaReferences = (
     });
   };
 
+  (tables.product_groups?.rows || []).forEach((row) => {
+    if (Array.isArray(row.image_urls)) {
+      row.image_urls.forEach((urlValue) => addReference(urlValue, "items", "product_groups.image_urls[]", ITEM_IMAGE_BUCKET));
+    }
+  });
   const inventoryRows = tables.inventory?.rows || [];
   inventoryRows.forEach((row) => {
     addReference(row.image_url, "items", "inventory.image_url", ITEM_IMAGE_BUCKET);

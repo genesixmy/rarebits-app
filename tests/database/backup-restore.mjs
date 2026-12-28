@@ -1,5 +1,6 @@
 // Run separately with a trusted schema-only dump as described in README.md.
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
 import { registerHooks } from 'node:module';
 import { test, after, before, beforeEach, afterEach } from 'node:test';
 import { db, initializeDatabase, owner, other } from './fixture.mjs';
@@ -24,7 +25,8 @@ beforeEach(async () => {
 // The handlers probe optional tables. Each call needs its own transaction, like PostgREST.
 afterEach(async () => db.exec(`
   RESET ROLE;
-  TRUNCATE items, invoices, wallets, clients, reminders, restore_events, business_snapshots CASCADE;
+  UPDATE profiles SET avatar_url=NULL;
+  TRUNCATE product_groups, items, invoices, wallets, clients, reminders, restore_events, business_snapshots CASCADE;
 `));
 let handler, activeUser = owner;
 globalThis.Deno = {
@@ -39,6 +41,10 @@ globalThis.testBackupClient = {
       if (bucket === 'wallet_receipts') {
         assert(key.startsWith(owner + '/') && key.endsWith('/receipt.pdf'));
         return { data: new Blob([pdf]) };
+      }
+      if (bucket === 'item_images') {
+        assert.ok(key.startsWith(owner + '/'));
+        return { data: new Blob([image]) };
       }
       assert.equal(bucket, 'avatars');
       assert.equal(key, owner + '-photo.png');
@@ -64,7 +70,8 @@ globalThis.testBackupClient = {
         uploads++;
         return { data: { path: key } };
       }
-      assert.equal(key, other + '-photo.png');
+      if (bucket === 'item_images') assert.ok(key.startsWith(other + '/'));
+      else assert.equal(key, other + '-photo.png');
       assert.deepEqual([...bytes], [...image]);
       uploads++;
       return { data: { path: key } };
@@ -387,3 +394,75 @@ for (const qty of [2, 3]) {
     assert.equal(ids.size, 2);
   });
 }
+
+test('group gallery and individual photos survive restore with owner-specific item and group IDs', async () => {
+  const photo = path => url + '/storage/v1/object/public/item_images/' + owner + '/' + path;
+  const parent = { name:'Riders', attribute_names:['Character','user_id'], image_urls:[photo('shared.png')] };
+  const variants = ['A','B'].map((name,index) => ({
+    item:{ name,quantity:1,cost_price:10,selling_price:25 },
+    attributes:{ Character:name, user_id:'Loose' },
+    image_urls:index ? [] : [photo('individual.png')],
+  }));
+  const { rows:[{ result }] } = await db.query('SELECT create_product_group($1,$2) AS result',
+    [JSON.stringify(parent),JSON.stringify(variants)]);
+  const file = await archive();
+  const preview = await parseBackupZip(file);
+  assert.equal(preview.metadata.exported_tables.product_groups.row_count,1);
+  assert.equal(preview.metadata.exported_tables.product_variants.row_count,2);
+  assert.equal(preview.media.files_count,2);
+  await switchToTarget();
+  await runRestore(file,true);
+  assert.equal(uploads,0);
+  const done = await runRestore(file,false);
+  assert.equal(done.data.failed_count,0,JSON.stringify(done.data.errors));
+  assert.equal(uploads,2);
+  assert.equal((await runRestore(file,false)).replayed,true);
+  const { rows } = await db.query(`
+    SELECT g.id, g.image_urls, v.attributes, i.id AS item_id, i.sku, m.url
+    FROM product_groups g JOIN product_variants v ON g.id=v.group_id AND g.user_id=v.user_id
+    JOIN items i ON i.id=v.item_id AND i.user_id=v.user_id
+    LEFT JOIN item_media m ON m.item_id=i.id WHERE g.user_id=$1 ORDER BY v.position
+  `, [other]);
+  assert.equal(rows.length,2);
+  for (const [index,row] of rows.entries()) {
+    assert.notEqual(row.id,result.group_id);
+    assert.notEqual(row.item_id,result.variants[index].item_id);
+    assert.equal(row.sku,result.variants[index].sku);
+    assert.deepEqual(row.attributes,variants[index].attributes);
+    assert.deepEqual(row.image_urls,[photo('shared.png').replace(owner,other)]);
+  }
+  assert.equal(rows[0].url,photo('individual.png').replace(owner,other));
+  assert.equal(rows[1].url,null);
+});
+
+test('even an empty product group protects the target from unconfirmed replacement', async () => {
+  await seedPaid();
+  const file = await archive();
+  await switchToTarget();
+  await db.query("INSERT INTO product_groups(user_id,name,attribute_names) VALUES($1,'Keep',ARRAY['Condition'])",[other]);
+  await runRestore(file,false,409);
+  assert.equal((await db.query('SELECT name FROM product_groups WHERE user_id=$1',[other])).rows[0].name,'Keep');
+});
+
+test('a pre-group archive restores standalone items but cannot replace existing groups', async () => {
+  await seedPaid();
+  const zip = await JSZip.loadAsync(await (await archive()).arrayBuffer());
+  const meta = JSON.parse(await zip.file('metadata.json').async('string'));
+  for (const key of ['product_groups','product_variants']) {
+    delete meta.exported_tables[key];
+    zip.remove('json/' + key + '.json');
+    zip.remove('csv/' + key + '.csv');
+  }
+  zip.file('metadata.json', JSON.stringify(meta));
+  const legacy = new File([await zip.generateAsync({ type:'uint8array' })], 'old.zip');
+  await switchToTarget();
+  await db.query("INSERT INTO product_groups(user_id,name,attribute_names) VALUES($1,'Keep',ARRAY['Size'])",[other]);
+  await runRestore(legacy,false,400,true);
+  assert.equal((await db.query('SELECT name FROM product_groups WHERE user_id=$1',[other])).rows[0].name,'Keep');
+  assert.equal(uploads,0);
+  await db.query('DELETE FROM product_groups WHERE user_id=$1',[other]);
+  const result = await runRestore(legacy,false);
+  assert.equal(result.data.failed_count,0);
+  assert.equal((await totals(other)).items,1);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM product_variants')).rows[0].n,0);
+});

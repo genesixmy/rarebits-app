@@ -1,6 +1,6 @@
 # Invoice database checks
 
-Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 95 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
+Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 96 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally
 
@@ -203,3 +203,12 @@ Run `inventory-sku.mjs` and `inventory-readiness.mjs` alongside the invoice and 
 - Use `inventory_sku_batch` with one to 100 distinct item IDs. Pass null confirmation to preview. Return the exact JSON plan for confirmation. A different plan must roll back all writes, including counter changes. Confirm that unrelated inventory fields, reservations and wallet entries are unchanged.
 - The generated number is tracked per owner in the non-exposed schema `rarebits_internal`. Include that schema in infrastructure backups. Account ZIPs preserve item codes. They do not include counter history. The allocator skips codes still occupied after a restore. Deleting an item or replacing a code releases the old string for manual entry. Use the item UUID for future external links.
 - On staging, real Auth and PostgREST verified concurrent auto assignment, manual collisions, separate owners and stale preview rejection. A 20-item transaction preserved all non-SKU fields and was rolled back. No automatic backfill ran.
+
+## Phase 3G.6A product groups
+
+Use the same private schema lab for `product-groups.mjs`, `inventory-sku.mjs`, `inventory-readiness.mjs`, `backup-restore.mjs` and `invoice-smoke.mjs`. Run `reservation-race.mjs` separately against its disposable local PostgreSQL cluster.
+
+- Check that 20 explicit combinations yield 20 item IDs and SKUs. Try a duplicate combination, a duplicate SKU and a missing attribute. Each rejected call must leave the entire group unsaved. Race two inserts of the same combination and an attribute rename against the first link.
+- Check owner isolation, anonymous denial and cross-owner references. Unlink one item, then delete the group. Compare inventory, holds, invoice lines, postings and wallets. Reverse the payment independently.
+- Restore a pre-group ZIP to an empty account. Reject replacement of a grouped account from an archive lacking group tables. Recover both galleries with the current handlers, verify remapped IDs, preserve arbitrary attribute labels and replay without duplication.
+- On 28 December 2026 the staging migration preserved the existing items, reservations, invoices, transactions and wallets. Two synthetic accounts exercised authenticated registration, duplicate rollback, isolation, a ZIP with media, dry run and restore without replacement. The restored 20 SKUs, prices, reserved quantity and group links matched. Both shared and individual image bytes matched after download. The tested staging functions were export v2 and account restore v4 with JWT verification enabled.

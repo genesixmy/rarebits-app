@@ -57,6 +57,8 @@ export async function installFixture(db, { beforeSku = false } = {}) {
   if (!beforeSku) {
     const skus = new URL('../../supabase/migrations/20261228000095_inventory_skus.sql', import.meta.url);
     await db.exec(readFileSync(skus, 'utf8'));
+    const groups = new URL('../../supabase/migrations/20261228000096_product_groups.sql', import.meta.url);
+    await db.exec(readFileSync(groups, 'utf8'));
   }
   await db.exec(`
     RESET search_path;
