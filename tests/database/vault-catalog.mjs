@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { vaultSchema } from './vault-fixture.mjs';
 import { readFileSync } from 'node:fs';
 import { test, before, after } from 'node:test';
 import { db, initializeDatabase } from './fixture.mjs';
@@ -7,11 +8,7 @@ const sql = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 before(async () => {
   await initializeDatabase();
   await db.exec('RESET ROLE');
-  await db.exec(sql('../../supabase/migrations/20261229000099_vault_catalog.sql'));
-  await db.exec(sql('../../supabase/migrations/20261229000100_vault_read_api.sql'));
-  await db.exec(sql('../../supabase/migrations/20261229000101_vault_management.sql'));
-  await db.exec(sql('./vault-storage-fixture.sql'));
-  await db.exec(sql('../../supabase/migrations/20261229000102_vault_gallery.sql'));
+  await db.exec(vaultSchema);
 });
 after(() => db.close());
 

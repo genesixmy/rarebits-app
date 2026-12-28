@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
+import { vaultSchema, publish, stockSnapshot, checkSnapshot } from './vault-fixture.mjs';
 import { owner, installFixture, db } from './fixture.mjs';
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'rarebit-3g1-')));
@@ -83,10 +84,17 @@ try {
   sql(setup.join('\n'));
   sql(auth + " INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Test',100);" +
     " INSERT INTO items(id,user_id,name,status,quantity,cost_price,selling_price) VALUES('" + item + "',auth.uid(),'Demo','tersedia',1,10,25);");
+  sql('RESET ROLE; ' + vaultSchema + auth + publish);
+  function verify(...expected) {
+    const snapshot = sql(auth + ' RESET ROLE; SELECT row_to_json(s) FROM (' + stockSnapshot + ') s;');
+    checkSnapshot(assert, JSON.parse(snapshot), ...expected);
+  }
+  verify('Available',1,1,0,100,0);
   const reserve = "INSERT INTO inventory_reservations(item_id,quantity_reserved) VALUES ('" + item + "',1);";
   await race(reserve, reserve, /melebihi stok/);
   assert.equal(sql('SELECT sum(quantity_reserved) FROM inventory_reservations'), '1');
-  console.log('PASS competing reservations');
+  verify('Reserved',0,1,1,100,0);
+  console.log('PASS competing reservations and Vault read');
   sql(auth + ' DELETE FROM inventory_reservations;');
   for (const id of [a, b]) {
     sql(auth + " INSERT INTO invoices(id,user_id,invoice_number,status,shipping_method,shipping_required) VALUES ('" +
@@ -96,9 +104,12 @@ try {
   const pay = id => "DO $$ BEGIN IF NOT (SELECT success FROM mark_invoice_as_paid('" + id + "',auth.uid())) THEN RAISE EXCEPTION 'Payment rejected'; END IF; END $$;";
   await race(reserve, pay(a), /Insufficient stock/);
   assert.equal(sql('SELECT count(*) FROM transactions'), '0');
+  verify('Reserved',0,1,1,100,0);
   console.log('PASS reservation blocks competing payment');
   sql(auth + ' DELETE FROM inventory_reservations;');
+  verify('Available',1,1,0,100,0);
   await race(pay(a), pay(b), /Insufficient stock/);
+  verify('Sold',0,0,0,125,1);
   assert.equal(sql("SELECT quantity, (SELECT count(*) FROM transactions WHERE type='sale'), (SELECT balance::int FROM wallets) FROM items"), '0|1|125');
   console.log('PASS two sales, only one stock debit and one wallet credit');
   const add = code => "INSERT INTO items(user_id,name,quantity,status,sku) VALUES (auth.uid(),'SKU race',1,'tersedia'," + code + ");";
