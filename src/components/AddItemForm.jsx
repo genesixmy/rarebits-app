@@ -1300,16 +1300,16 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
     return sum + qty;
   }, 0);
   const availableQuantity = Math.max(totalQuantity - totalReservedQuantity, 0);
-  const buyerCount = reservations.filter((reservation) => (parseInt(reservation.quantity, 10) || 0) > 0).length;
+  const reservationCount = reservations.filter((reservation) => (parseInt(reservation.quantity, 10) || 0) > 0).length;
 
   const draftTotalReserved = draftReservations.reduce((sum, reservation) => {
     const qty = parseInt(reservation.quantity, 10) || 0;
     return sum + qty;
   }, 0);
-  const draftBuyerCount = draftReservations.filter((reservation) => (parseInt(reservation.quantity, 10) || 0) > 0).length;
+  const draftReservationCount = draftReservations.filter((reservation) => (parseInt(reservation.quantity, 10) || 0) > 0).length;
   const isOverReservedDraft = draftTotalReserved > totalQuantity;
   const summaryReserved = isEditingReservations ? draftTotalReserved : totalReservedQuantity;
-  const summaryBuyerCount = isEditingReservations ? draftBuyerCount : buyerCount;
+  const summaryReservationCount = isEditingReservations ? draftReservationCount : reservationCount;
   const summaryAvailable = Math.max(totalQuantity - summaryReserved, 0);
   const summarySku = (formData.sku || '').trim();
   const summaryRackLocation = (formData.rackLocation || '').trim() || '-';
@@ -2096,8 +2096,8 @@ const AddItemForm = ({ item, onSave, onCancel, categories, clients, wallets, onC
                                 <div className="text-lg font-semibold">{summaryReserved} unit</div>
                               </div>
                               <div className="rounded-lg border border-slate-200/70 bg-slate-50/70 px-3 py-2 text-slate-900 dark:border-slate-500/30 dark:bg-slate-500/10 dark:text-slate-200">
-                                <div className="text-[10px] font-semibold tracking-wide text-slate-600 dark:text-slate-200/70">PEMBELI</div>
-                                <div className="text-lg font-semibold">{summaryBuyerCount}</div>
+                                <div className="text-[10px] font-semibold tracking-wide text-slate-600 dark:text-slate-200/70">TEMPAHAN</div>
+                                <div className="text-lg font-semibold">{summaryReservationCount}</div>
                               </div>
                               <div className="rounded-lg border border-emerald-200/70 bg-emerald-50/60 px-3 py-2 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200">
                                 <div className="text-[10px] font-semibold tracking-wide text-emerald-700/80 dark:text-emerald-200/80">AVAILABLE</div>

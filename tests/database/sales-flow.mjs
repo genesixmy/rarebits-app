@@ -352,8 +352,9 @@ try {
     SELECT i.id,c.id,1,'Keep this hold' FROM items i CROSS JOIN clients c RETURNING *
   `);
   await page.reload();
+  await visible('1 reserved, 1 tempahan');
   await page.getByRole('heading', { name: itemName, exact: true }).click();
-  await visible('Available 1 unit');
+  await visible('Available 1 unit', 'TEMPAHAN 1');
   await input('Harga Kos *').fill('11');
   await button('Kemas Kini').click();
   await button('Kemas Kini').waitFor({ state: 'hidden' });

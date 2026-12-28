@@ -1,5 +1,18 @@
 # Production release manifest
 
+## Phase 3G.2 staging evidence, 28 December 2026
+
+The reservation changes from `bf6bd706` were rehearsed on `rarebits-staging` with two new synthetic owners. The matching frontend ran locally against the hosted project. The production rollout remains on hold.
+
+- Captured the prior payment functions, affected business rows and account restore source privately. Five original items, five invoices, five invoice lines, six wallets and 18 transactions matched the snapshot after testing.
+- Applied only migration 93 in a transaction after checking the existing stock and function settings. As in 3F, this was direct SQL outside migration history. Deployed account restore v3 with JWT verification enabled. Export and media restore stayed at v1. Public schema lint passed.
+- A five-unit item had two holds for the same customer and one unassigned hold, totalling four units. Two competing walk-in payments for the free unit produced one RM25 credit. A stale form, an excessive hold and a cross-account edit were rejected. Reversal returned the wallet to zero. A two-unit sale for the named customer consumed only their holds. Reversal, duplicate reversal rejection and repayment reconciled.
+- Export, preview into an empty account, restore without replacement and replay used the hosted Edge Functions. Reversing the paid invoice in both accounts resulted in five units, four reserved, three distinct reservation records per account and RM0 each. No reservation IDs were shared across accounts. There were no outstanding restore locks or stock discrepancies. This run used synthetic records without receipt attachments. See 3F for media coverage.
+- The staging bootstrap lacked the authenticated grant on `get_user_tags()`. After checking the owner filter, restored the existing migration 13 grant on staging. The owner's tag was visible only to that owner. Anonymous calls were rejected.
+- Edge verified desktop editing and a 390 × 844 viewport with a concurrent reservation change. The form reported the conflict and preserved the newer data. The inventory card and editor now count reservations since a customer may have multiple holds. A physical phone remains a separate check.
+
+Keep the matching web build, migration and account restore handler together. Follow the [release checklist](PRODUCTION_GO_LIVE_SIGNOFF.md) before promotion.
+
 ## Phase 3F staging evidence, 27 December 2026
 
 Candidate 0.1.3 is prepared on `develop`. Hostinger and `main` remain on 0.1.2 at `1968824b`. All eight HTML routes and 63 assets matched the previous ZIP. The three expected headers passed and the installer returned 403.

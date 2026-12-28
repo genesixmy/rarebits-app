@@ -67,12 +67,12 @@ const ItemCard = ({
     };
   });
   const reservedQuantity = normalizedReservations.reduce((sum, reservation) => sum + reservation.quantity, 0);
-  const buyerCount = normalizedReservations.filter(reservation => reservation.quantity > 0).length;
+  const reservationCount = normalizedReservations.filter(reservation => reservation.quantity > 0).length;
   const availableQuantity = Math.max(totalQuantity - reservedQuantity, 0);
   const isReservedItem = item.status === 'reserved' || reservedQuantity > 0;
-  const singleBuyerName = buyerCount === 1 ? normalizedReservations.find(reservation => reservation.quantity > 0)?.customerName : '';
+  const singleBuyerName = reservationCount === 1 ? normalizedReservations.find(reservation => reservation.quantity > 0)?.customerName : '';
   const reservationSummary = reservedQuantity > 0
-    ? `Reserved: ${reservedQuantity} unit${buyerCount > 0 ? `, ${buyerCount} pembeli` : ''}`
+    ? `Reserved: ${reservedQuantity} unit${reservationCount > 0 ? `, ${reservationCount} tempahan` : ''}`
     : '';
   const reservationTooltip = normalizedReservations
     .filter(reservation => reservation.quantity > 0)
@@ -255,7 +255,7 @@ const ItemCard = ({
               ) : null}
             </div>
             <div className="text-xs text-muted-foreground">
-              {totalQuantity} unit{reservedQuantity > 0 ? ` (${reservedQuantity} reserved, ${buyerCount} pembeli)` : ''} • {availableQuantity} tersedia
+              {totalQuantity} unit{reservedQuantity > 0 ? ` (${reservedQuantity} reserved, ${reservationCount} tempahan)` : ''} • {availableQuantity} tersedia
             </div>
             {isReservedItem && reservedQuantity > 0 && (
               <div
