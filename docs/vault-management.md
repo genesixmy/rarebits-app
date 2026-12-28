@@ -1,0 +1,26 @@
+# Vault 4C.6 — Pengurusan penjual
+
+## Ujian pengguna
+
+Gunakan build staging dengan VITE_VAULT_PLUGIN=true dan URL serta kunci anon rarebits-staging. Build biasa tidak menyenaraikan plugin ini. Kekalkan CLI staging dalam direktori berasingan kerana pautan utama repo menghala ke production. Jangan simpan service role dalam aplikasi.
+
+1. Log masuk sebagai penjual ujian. Buka Plugin Center, hidupkan Vault Integration dan pilih Buka Plugin.
+2. Pilih Sediakan kedai. Semak status Draf. Tiada penerbitan automatik. Urus katalog melalui menu Vault atau /plugins/vault.
+3. Cari nama, SKU atau atribut. Pilih variasi dalam halaman semasa, maksimum 40. Menukar halaman, carian atau penapis membatalkan pilihan. Jana SKU dalam Inventori jika perlu.
+4. Buka Pratonton. Semak penerangan dan atribut supaya tiada maklumat peribadi. Harga kosong mengikuti harga inventori termasuk perubahan akan datang. Harga khas disimpan dalam sen MYR bagi variasi itu sahaja. Gambar masih belum dihantar oleh [API katalog](vault-api.md).
+5. Sahkan penerbitan. Semasa draf atau jeda, variasi yang diluluskan masih tertutup. Aktifkan kedai untuk membuka akses melalui API staging. Aktivasi ini tidak menerbitkan laman Hostinger.
+6. Tukar penerangan di inventori dan muat semula. Variasi terjejas disembunyikan sehingga diluluskan semula. Status stok dikira berasingan daripada kelulusan. Item yang ditempah sepenuhnya masih boleh dipaparkan dengan baki sifar. Tiada checkout dalam fasa ini.
+7. Untuk menyembunyikan pilihan tertentu, pilih hanya variasi yang sudah diluluskan atau perlu semakan dan tekan Tarik balik. Untuk menyekat semua bacaan katalog, pilih Jeda kedai. Mematikan plugin di Plugin Center hanya menutup pengurusan dalaman. Aktifkan semula untuk mengurus kedai.
+
+## Seni bina
+
+[Migration 101](../supabase/migrations/20261229000101_vault_management.sql) berkongsi unjuran kandungan dengan pembaca 99/100. Paparan menggunakan vault_inventory_v1 untuk kiraan, carian dan pratonton. vault_manage_v1 menyediakan create, activate, pause, publish dan unpublish. Kedua-dua RPC memerlukan authenticated dan memadankan p_owner dengan auth.uid(). ID penjual daripada aplikasi berfungsi sebagai semakan akaun semasa. Metadata plugin tidak memberi kuasa database.
+
+Semua tindakan selain create mengunci baris kedai dan memeriksa versi updated_at yang dihantar semula sebagai rentetan asal. Semasa publish, pangkalan data mengesahkan semula kandungan, pemilikan dan harga. Jika satu baris gagal, seluruh pilihan dibatalkan. Tiada mutasi inventori, invois, pelanggan atau wallet oleh kedua-dua RPC. Katalog awam hanya menggunakan laluan baca sedia ada. Untuk mengundur UI, matikan flag build. Jeda kedai secara berasingan jika bacaan awam perlu dihentikan.
+
+## Ujian
+
+- Dari akar projek jalankan `node --test tests/vault-offers.test.js`, `npm test`, `npm run lint:security` dan `npm run build` dengan konfigurasi staging. Jalankan semakan keselamatan pada direktori hasil build sebenar.
+- Dari [makmal PostgreSQL](../tests/database/README.md) jalankan `node --test <laluan-mutlak-ke-vault-catalog.mjs>`. Runner memuatkan 99 hingga 101. [Probe 101](../tests/database/vault-management.sql) memerlukan dua identiti rekaan dalam transaksi yang dibatalkan. Jangan jalankan terhadap akaun sebenar.
+- Staging menerima migration 101 melalui transaksi SQL terus selepas backup logik, ujian pemulihan jadual items ke kluster sementara dan simulasi rollback. Tiada migration production atau perubahan Hostinger. 4C.3B masih diperlukan sebelum menyambungkan Preview Vault.
+- Edge desktop dan paparan 390 × 844 lulus dengan dua variasi rekaan. Ujian menyemak harga khas RM90.40, stok ditempah, ID produk yang dikongsi, nyahaktif pengurusan dengan API masih tersedia, jeda dengan respons 404 dan penarikan satu variasi mengikut SKU. Akaun ujian sementara dibuang. Selepas ujian, 12 akaun, 106 item, 13 tempahan, 17 invois, 13 wallet dan kosong kedai serta listing Vault.

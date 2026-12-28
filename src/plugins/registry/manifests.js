@@ -2,6 +2,22 @@ import { PLUGIN_STATUS } from '@/plugins/shared/pluginLifecycle';
 
 export const rawPluginManifests = [
   {
+    id: 'vault',
+    slug: 'vault',
+    name: 'Vault Integration',
+    description: 'Pilih variasi inventori, tetapkan harga laman web dan kawal penerbitan katalog Vault.',
+    route: '/plugins/vault',
+    version: '0.1.0',
+    status: import.meta.env.VITE_VAULT_PLUGIN === 'true' ? PLUGIN_STATUS.ENABLED : PLUGIN_STATUS.DISABLED,
+    requiresSetup: true,
+    capabilities: ['Pratonton dan harga setiap variasi', 'Status stok dan tempahan', 'Terbit, tarik balik dan jeda kedai'],
+    category: 'operations',
+    featureFlags: { defaultOff: true },
+    sidebarSectionLabel: 'Vault',
+    sidebarSectionOrder: 90,
+    sidebarItems: [{ label: 'Urus Katalog', route: '/plugins/vault', icon: 'store', order: 10 }],
+  },
+  {
     id: 'tournament',
     slug: 'tournament',
     name: 'Tournament Manager',

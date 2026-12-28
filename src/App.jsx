@@ -56,6 +56,7 @@ const CatalogCreatePage = React.lazy(() => import('@/components/catalogs/Catalog
 const CatalogPublicPage = React.lazy(() => import('@/components/catalogs/CatalogPublicPage'));
 const KnowledgeBasePage = React.lazy(() => import('@/components/KnowledgeBasePage'));
 const PluginsPage = React.lazy(() => import('@/components/plugins/PluginsPage'));
+const VaultPage = React.lazy(() => import('@/plugins/vault/VaultPage'));
 const TournamentPluginPage = React.lazy(() => import('@/components/plugins/TournamentPluginPage'));
 const TournamentDetailPage = React.lazy(() => import('@/plugins/tournament/pages/TournamentDetailPage'));
 const TournamentPublicPage = React.lazy(() => import('@/plugins/tournament/pages/TournamentPublicPage'));
@@ -1255,6 +1256,7 @@ function App() {
       '/wallet/receipts': 'Resit Wallet',
       '/knowledge-base': 'Panduan',
       '/plugins': 'Plugin Center',
+      '/plugins/vault': 'Vault Integration',
       '/settings': 'Tetapan',
       '/reminders': 'Peringatan',
     }[location.pathname] || 'Papan Pemuka';
@@ -1409,6 +1411,9 @@ function App() {
               <Route path="/wallet/receipts" element={<WalletReceiptsPage />} />
               <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
               <Route path="/plugins" element={<PluginsPage />} />
+              <Route path="/plugins/vault" element={canManage('vault')
+                ? <VaultPage key={user.id} owner={user.id} />
+                : <PluginUnavailablePage pluginSlug="vault" />} />
               <Route
                 path="/plugins/tournament"
                 element={canAccessTournamentPlugin ? <TournamentPluginPage /> : <PluginUnavailablePage pluginSlug="tournament" />}

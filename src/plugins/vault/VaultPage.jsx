@@ -1,0 +1,215 @@
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Store, Search, RefreshCw, Check, Pause, Play, Eye } from 'lucide-react';
+import { supabase } from '@/lib/customSupabaseClient';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
+} from '@/components/ui/alert-dialog';
+import { prepare, priceInput, sen, stockLabels } from './offers';
+
+const states = { new: 'Belum disediakan', draft: 'Draf', active: 'Aktif', paused: 'Dijeda' };
+const stages = { ready: 'Diluluskan', hidden: 'Tersembunyi', review: 'Perlu semakan' };
+const actions = {
+  create: ['Sediakan kedai', 'Kedai bermula dalam mod draf. Tiada produk akan diterbitkan secara automatik.'],
+  activate: ['Aktifkan kedai', 'Semua variasi yang diluluskan akan tersedia melalui API Vault.'],
+  pause: ['Jeda kedai', 'Katalog tidak boleh diakses melalui API sehingga kedai diaktifkan semula. Semua pilihan disimpan.'],
+  unpublish: ['Tarik balik', 'Variasi berikut akan disembunyikan. Stok dan harga inventori kekal.'],
+  publish: ['Sahkan penerbitan', 'Semak nama, penerangan dan atribut yang akan dipaparkan. Pastikan tiada maklumat peribadi.'],
+};
+const money = amount => amount ? 'RM ' + priceInput(amount) : 'Tiada harga';
+const variant = row => Object.entries(row.content.attributes).map(([k,v]) => k + ' · ' + v).join('  /  ');
+const input = 'h-10 rounded-xl border bg-background px-3 text-sm';
+
+function Confirmation({ dialog, busy, close, save }) {
+  const { action, rows, version, state } = dialog;
+  const [prices, setPrices] = useState(rows.map(row => priceInput(row.override_sen)));
+  const offers = rows.map((row, i) => action === 'publish' ? prepare(row, prices[i]) : { item_id: row.item_id });
+  return (
+    <AlertDialog open onOpenChange={open => { if (!open && !busy) close(); }}>
+      <AlertDialogContent className="max-h-[90dvh] w-[94vw] max-w-xl grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-2xl p-5">
+        <header>
+          <AlertDialogTitle>{action === 'publish' ? 'Pratonton Vault' : actions[action][0]}</AlertDialogTitle>
+          <AlertDialogDescription className="mt-2">
+            {actions[action][1]} {action === 'publish' && (state === 'active'
+              ? 'Kedai aktif. Perubahan berkuat kuasa serta-merta.'
+              : 'Produk hanya kelihatan selepas kedai diaktifkan.')}
+          </AlertDialogDescription>
+        </header>
+        <div className="min-h-0 space-y-3 overflow-y-auto">
+          {rows.map((row, i) => (
+            <article key={row.item_id} className="space-y-2 break-words rounded-xl border p-4 text-sm">
+              <p className="text-xs text-muted-foreground">SKU dalaman · {row.sku || 'Tiada SKU'}</p>
+              <h3 className="font-semibold">{row.content.name}</h3>
+              {variant(row) && <p>{variant(row)}</p>}
+              {action === 'publish' && <>
+                <p className="whitespace-pre-wrap text-muted-foreground">{row.content.description}</p>
+                <div className="flex flex-wrap justify-between gap-2 font-semibold text-teal-700 dark:text-teal-300">
+                  <span>{stockLabels[row.availability]} · {row.available} unit bebas</span>
+                  <span>{money(sen(prices[i].trim() || row.base_price))}</span>
+                </div>
+                <label className="block border-t pt-3">Harga Vault (RM)
+                  <input className={input + ' mt-1 w-full'} inputMode="decimal" disabled={busy}
+                    placeholder="Ikut harga inventori" value={prices[i]}
+                    onChange={e => setPrices(prices.map((p,j) => i === j ? e.target.value : p))} />
+                </label>
+                <p className="text-xs text-muted-foreground">Kosongkan untuk ikut harga inventori ({money(sen(row.base_price))}).</p>
+                {!offers[i] && <p role="alert" className="text-destructive">{!row.sku ? 'Jana SKU di Inventori dahulu.' : 'Semak nama dan harga. Masukkan harga positif dengan maksimum dua tempat perpuluhan.'}</p>}
+              </>}
+            </article>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <AlertDialogCancel disabled={busy} className="mt-0">Batal</AlertDialogCancel>
+          <Button disabled={busy || offers.some(o => !o)} onClick={() => save(action, version, offers)}>
+            {busy ? 'Menyimpan…' : actions[action][0]}
+          </Button>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export default function VaultPage({ owner }) {
+  const [term, setTerm] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState([]);
+  const [dialog, setDialog] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ['vault', owner, search, filter, page],
+    queryFn: async () => {
+      const result = await supabase.rpc('vault_inventory_v1', {
+        p_owner: owner, p_search: search, p_filter: filter, p_page: page,
+      });
+      if (result.error || !result.data) throw Error('Vault unavailable');
+      return result.data;
+    },
+    retry: false,
+    gcTime: 0,
+    refetchInterval: dialog ? false : 30000,
+    refetchOnWindowFocus: !dialog,
+  });
+
+  function navigate(next, index = 0) {
+    setSelected([]);
+    setFilter(next);
+    setPage(index);
+    setNotice('');
+  }
+
+  async function save(action, version, offers) {
+    setBusy(true);
+    try {
+      const { error } = await supabase.rpc('vault_manage_v1', {
+        p_owner: owner, p_action: action, p_version: version ?? null, p_items: offers,
+      });
+      if (error) throw error;
+      setNotice('Perubahan disimpan.');
+    } catch (e) {
+      setNotice(e.message?.includes('VAULT_STALE') ? 'Rekod telah berubah. Semak pratonton baharu.'
+        : 'Simpanan tidak dapat disahkan. Semak status terkini sebelum mencuba lagi.');
+    } finally {
+      setSelected([]);
+      setDialog(null);
+      await refetch();
+      setBusy(false);
+    }
+  }
+
+  if (isError) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
+  if (!data) return <p role="status">Memuatkan katalog Vault…</p>;
+  const { state, items, ready, total, review, matches } = data;
+  const active = state === 'active';
+  const storeAction = state === 'new' ? 'create' : active ? 'pause' : 'activate';
+  const chosen = items.filter(row => selected.includes(row.item_id));
+  const ask = (action, rows = []) => setDialog({ action, rows, state, version: data.version });
+  const counts = { all: total, ready, review, hidden: total - ready - review };
+  const labels = { all: 'Semua', ...stages, ready: active ? 'Diterbitkan' : 'Diluluskan' };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      <section className="rounded-2xl border bg-card p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="rounded-2xl bg-primary/10 p-3 text-primary"><Store /></span>
+            <div><h1 className="text-2xl font-bold">Katalog Vault</h1>
+              <p className="text-sm text-muted-foreground">Kedai · <strong className={active ? 'text-emerald-600' : ''}>{states[state]}</strong></p>
+            </div>
+          </div>
+          <Button disabled={busy} variant={active ? 'outline' : 'default'} onClick={() => ask(storeAction)}>
+            {active ? <Pause size={16} /> : <Play size={16} />}<span className="ml-2">{actions[storeAction][0]}</span>
+          </Button>
+        </div>
+        <p className="mt-4 text-sm text-muted-foreground">{state === 'new'
+          ? 'Sediakan kedai untuk memilih produk dan variasi daripada inventori RareBits.'
+          : active ? 'Katalog dibuka melalui API. Jeda kedai untuk menghentikan akses awam.'
+          : 'Katalog ditutup. Anda masih boleh menyemak harga dan meluluskan variasi.'}</p>
+        {data.public_id && <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">Tetapan sambungan</summary>
+          <p className="mt-2 break-all">ID kedai awam · <code>{data.public_id}</code></p>
+          <p className="mt-1 text-muted-foreground">Menutup plugin hanya menyembunyikan pengurusan. Suis kedai mengawal akses API.</p>
+        </details>}
+      </section>
+      {notice && <p role="status" className="rounded-xl border bg-muted p-3 text-sm">{notice}</p>}
+      {state !== 'new' && <>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {Object.entries(counts).map(([key,value]) => <button key={key} aria-pressed={filter === key}
+            className={'rounded-xl border p-3 text-left ' + (filter === key ? 'border-primary bg-primary/10' : 'bg-card')}
+            onClick={() => navigate(key)}>
+            <span className="block text-sm">{labels[key]}</span>
+            <strong className="text-xl tabular-nums">{value}</strong>
+          </button>)}
+        </div>
+        <form className="flex gap-2" onSubmit={event => { event.preventDefault(); setSearch(term.trim()); navigate(filter); }}>
+          <input className={input + ' min-w-0 flex-1'} aria-label="Cari produk" type="search" maxLength={100}
+            placeholder="Nama, SKU atau variasi" value={term} onChange={e => { setTerm(e.target.value); if (!e.target.value) { setSearch(''); navigate(filter); } }} />
+          <Button type="submit" aria-label="Cari"><Search size={18} /></Button>
+          <Button type="button" variant="outline" aria-label="Muat semula" onClick={() => refetch()} disabled={isFetching}>
+            <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} />
+          </Button>
+        </form>
+        <section className="divide-y rounded-2xl border bg-card">
+          {items.length ? <div className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+            <label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="h-4 w-4" checked={chosen.length === items.length}
+              onChange={e => setSelected(e.target.checked ? items.map(r => r.item_id) : [])} /> Pilih halaman ini</label>
+            <span className="text-muted-foreground">{matches} variasi</span>
+          </div> : <p className="p-8 text-center text-sm text-muted-foreground">Tiada variasi untuk paparan ini.</p>}
+          {items.map(row => (
+            <label key={row.item_id} className={'flex cursor-pointer items-start gap-3 p-4 hover:bg-muted/50 ' + (selected.includes(row.item_id) ? 'bg-primary/5' : '')}>
+              <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={selected.includes(row.item_id)}
+                onChange={e => setSelected(e.target.checked ? [...selected,row.item_id] : selected.filter(id => id !== row.item_id))} />
+              <div className="grid min-w-0 flex-1 grid-cols-2 items-center gap-3 text-sm md:grid-cols-[2fr_1fr_1fr]">
+                <div className="col-span-2 min-w-0 break-words md:col-span-1">
+                  <strong>{row.content.name}</strong>
+                  {variant(row) && <p>{variant(row)}</p>}
+                  <p className="text-xs text-muted-foreground">{row.sku || 'Tiada SKU'}{row.item_name !== row.content.name && ' · ' + row.item_name}</p>
+                </div>
+                <div><p className="font-semibold tabular-nums">{money(row.override_sen ?? sen(row.base_price))}</p>
+                  <p className="text-xs text-muted-foreground">{row.override_sen ? 'Harga Vault' : 'Ikut inventori'}</p>
+                </div>
+                <div className="text-right">
+                  <span className={'inline-block rounded-full px-2 py-1 text-xs font-medium ' + (row.stage === 'ready' ? 'bg-emerald-100 text-emerald-900' : row.stage === 'review' ? 'bg-amber-100 text-amber-900' : 'bg-muted text-muted-foreground')}>{labels[row.stage]}</span>
+                  <p className="mt-1 text-xs">{stockLabels[row.availability]} · {row.available} bebas</p>
+                </div>
+              </div>
+            </label>
+          ))}
+        </section>
+        {(page > 0 || matches > 40) && <div className="flex items-center justify-between">
+          <Button variant="outline" disabled={!page} onClick={() => navigate(filter,page-1)}>Kembali</Button>
+          <span>{page+1}</span>
+          <Button variant="outline" disabled={(page+1)*40 >= matches} onClick={() => navigate(filter,page+1)}>Seterusnya</Button>
+        </div>}
+        {!!chosen.length && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-lg">
+          <span className="mr-auto flex items-center gap-1 text-sm"><Check size={16} />{chosen.length} dipilih</span>
+          {chosen.every(row => row.stage !== 'hidden') && <Button variant="outline" disabled={busy} onClick={() => ask('unpublish',chosen)}>Tarik balik</Button>}
+          <Button disabled={busy} onClick={() => ask('publish',chosen)}><Eye className="mr-2 h-4 w-4" />Pratonton</Button>
+        </div>}
+      </>}
+      {dialog && <Confirmation dialog={dialog} busy={busy} close={() => setDialog(null)} save={save} />}
+    </div>
+  );
+}

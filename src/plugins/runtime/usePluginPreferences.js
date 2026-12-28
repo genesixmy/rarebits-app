@@ -28,7 +28,13 @@ export function usePluginPreferences(enabled = true) {
   });
 
   const ready = !!data && !isError;
-  const canManage = slug => ready && canConfigure(slug) && data[field(slug)] !== false;
+  const canManage = slug => {
+    if (!ready || !canConfigure(slug)) return false;
+    const preference = data[field(slug)];
+    return getPluginAccessState(slug).plugin.featureFlags?.defaultOff
+      ? preference === true
+      : preference !== false;
+  };
   const save = async (slug, active) => {
     if (!ready || !canConfigure(slug)) throw new Error('Plugin unavailable');
     const key = field(slug);

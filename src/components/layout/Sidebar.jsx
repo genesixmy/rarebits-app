@@ -4,7 +4,7 @@ import { version } from '../../../package.json';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { Home, Package, Receipt, Settings, Users, Wallet, FileText, Link2, Bell, Paperclip, BookOpen, Puzzle, Trophy, Plus } from 'lucide-react';
+import { Home, Package, Receipt, Settings, Users, Wallet, FileText, Link2, Bell, Paperclip, BookOpen, Puzzle, Trophy, Plus, Store } from 'lucide-react';
 import { getEnabledPluginSidebarSections } from '@/plugins/runtime/pluginRuntime';
 
 const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
@@ -44,6 +44,7 @@ const Sidebar = ({ isSidebarOpen, setSidebarOpen }) => {
   const showPluginSections = pluginSidebarSections.length > 0;
 
   const pluginIconMap = {
+    store: <Store className="w-4 h-4" />,
     plus: <Plus className="w-4 h-4" />,
     trophy: <Trophy className="w-4 h-4" />,
     puzzle: <Puzzle className="w-4 h-4" />,
