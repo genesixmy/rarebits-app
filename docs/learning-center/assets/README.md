@@ -12,7 +12,7 @@ Folder ini untuk screenshot sebenar Learning Center.
 6. `06-wallet-receipts.png` — Sediakan tangkap layar wallet account + halaman Senarai Resit Wallet.
 7. `07-reminder-calendar.png` — Sediakan tangkap layar view reminder mode list dan calendar.
 8. `08-catalog-public.png` — Sediakan tangkap layar halaman create katalog dan public katalog.
-9. `09-settings-tabs.png` — Sediakan tangkap layar tab Tetapan (Profil Akaun, Profil Perniagaan, Kategori, Caj Platform, Invois & Resit, Keselamatan Data).
+9. `09-settings-tabs.png` — Sediakan tangkap layar tab Tetapan (Profil Akaun, Profil Perniagaan, Kategori, Caj Platform, Penghantaran, Invois & Resit, Keselamatan Data).
 10. `10-backup-restore.png` — Sediakan tangkap layar Data Safety dan panel hasil restore.
 11. `11-faq-debug-flow.png` — Sediakan tangkap layar contoh ralat + langkah semak.
 12. `00-quick-start-main.png` — Sediakan tangkap layar dashboard selepas setup asas siap.

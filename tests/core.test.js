@@ -1,3 +1,4 @@
+import { parseShippingDraft, readSen, shippingDraft, shippingQuote } from '../src/lib/shippingPolicy.js';
 import { itemReference } from '../src/lib/invoices/itemReference.js';
 import { planExistingGroup } from '../src/lib/existingGroup.js';
 import { inventoryRows, fetchVariantIndex, variantMatches } from '../src/lib/inventoryGroups.js';
@@ -36,6 +37,62 @@ test('negative overrides fall back to the original fee and invalid fees contribu
   assert.equal(getInvoicePlatformFeeTotal({
     invoice_fees: [{ amount: 3, amount_override: -1 }, { amount: -2 }, { amount: 'invalid' }],
   }), 3);
+});
+
+test('shipping inputs use integer sen and reject ambiguous or excessive amounts', () => {
+  assert.equal(readSen('14,50'), 1450);
+  assert.equal(readSen(' 0.01 '), 1);
+  assert.equal(readSen('9999.00', 999900), 999900);
+  for (const bad of ['', '-1', '2.501', '1,000.00', '0.001', '1e2', '9999.01', 'RM5']) {
+    assert.equal(readSen(bad, 999900), null);
+  }
+});
+
+test('unconfigured, unknown, disabled and zero-price zones are distinct', () => {
+  const draft = shippingDraft();
+  assert.equal(shippingQuote(null, 'sabah', 1000), null);
+  draft.zones.sabah.enabled = true;
+  assert.equal(parseShippingDraft(draft).policy, null);
+  draft.zones.sabah.rate = '0.00';
+  draft.zones.labuan.rate = '16.50';
+  const { policy } = parseShippingDraft(draft);
+  assert.deepEqual(shippingQuote(policy, 'sabah', 1000), { feeSen: 0, reason: 'flat' });
+  for (const zone of ['labuan', 'other', 'pickup', 'constructor']) {
+    assert.equal(shippingQuote(policy, zone, 1000), null);
+  }
+  assert.equal(shippingDraft(policy).zones.labuan.rate, '16.50');
+  assert.equal(shippingQuote({ ...policy, version: 2 }, 'sabah', 1000), null);
+});
+
+test('only eligible active destinations qualify strictly above the subtotal threshold', () => {
+  const draft = shippingDraft();
+  draft.zones.peninsula = { enabled: true, rate: '8', free: true };
+  draft.zones.sarawak = { enabled: true, rate: '14,50', free: false };
+  draft.pickup = true;
+  draft.freeEnabled = true;
+  draft.above = '150';
+  const { policy } = parseShippingDraft(draft);
+  assert.deepEqual(parseShippingDraft(shippingDraft(policy)).policy, policy);
+  for (const subtotal of [0, 14999, 15000]) assert.equal(shippingQuote(policy, 'peninsula', subtotal).feeSen, 800);
+  assert.deepEqual(shippingQuote(policy, 'peninsula', 15001), { feeSen: 0, reason: 'promotion' });
+  assert.equal(shippingQuote(policy, 'sarawak', 15001).feeSen, 1450);
+  assert.equal(shippingQuote({ ...policy, freeEnabled: false }, 'peninsula', 18000).feeSen, 800);
+  assert.deepEqual(shippingQuote(policy, 'pickup', 15001), { feeSen: 0, reason: 'pickup' });
+  for (const bad of [-1, NaN, 0.5, '100']) assert.equal(shippingQuote(policy, 'peninsula', bad), null);
+});
+
+test('a promotion needs a threshold and at least one eligible active zone', () => {
+  const draft = shippingDraft();
+  draft.freeEnabled = true;
+  draft.zones.labuan.free = true;
+  assert.ok(parseShippingDraft(draft).errors.above);
+  draft.above = '100';
+  assert.ok(parseShippingDraft(draft).errors.free);
+  draft.zones.labuan.enabled = true;
+  draft.zones.labuan.rate = '9999.01';
+  assert.ok(parseShippingDraft(draft).errors.labuan);
+  draft.zones.labuan.rate = '15';
+  assert.ok(parseShippingDraft(draft).policy);
 });
 
 test('pending shipping excludes walk-ins and only counts paid deliveries still awaiting dispatch', () => {

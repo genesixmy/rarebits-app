@@ -1,3 +1,5 @@
+import { useInvoiceSettings } from '@/hooks/useInvoiceSettings';
+import { SHIPPING_ZONES, shippingQuote, validShippingPolicy } from '@/lib/shippingPolicy';
 import { itemReference } from '@/lib/invoices/itemReference';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -206,6 +208,7 @@ const InvoiceFormPage = () => {
   const [feeOverrideInput, setFeeOverrideInput] = useState('');
   const [shippingMethod, setShippingMethod] = useState(SHIPPING_METHODS.WALK_IN);
   const [courierPaymentMode, setCourierPaymentMode] = useState(COURIER_PAYMENT_MODES.SELLER);
+  const [shippingZone, setShippingZone] = useState('');
   const [shippingChargedInput, setShippingChargedInput] = useState('0.00');
   const [shippingChargedError, setShippingChargedError] = useState('');
   const [invoicePlatform, setInvoicePlatform] = useState('Manual');
@@ -236,6 +239,9 @@ const InvoiceFormPage = () => {
   });
 
   const userId = authData?.session?.user?.id;
+  const { settings, loadError: ratesError } = useInvoiceSettings(userId);
+  const policy = validShippingPolicy(settings.shipping_policy) ? settings.shipping_policy : null;
+  const rateZones = Object.entries(SHIPPING_ZONES).filter(([key]) => policy?.zones[key].enabled);
 
   // Fetch configured platform fee rules for the user.
   const { data: platformFeeRules = [] } = useQuery({
@@ -398,6 +404,8 @@ const InvoiceFormPage = () => {
     if (existingInvoice) {
       setSelectedClientId(existingInvoice.client_id);
       setNotes(existingInvoice.notes || '');
+      // Keep historical charges until the seller explicitly selects a zone.
+      setShippingZone('');
       setShippingMethod(resolveShippingMethodForInvoice(existingInvoice));
       setCourierPaymentMode(resolveCourierPaymentModeForInvoice(existingInvoice));
       setShippingChargedInput(roundCurrencyAmount(existingInvoice.shipping_charged || 0).toFixed(2));
@@ -710,9 +718,14 @@ const InvoiceFormPage = () => {
   ), 0);
 
   const normalizedCourierPaymentMode = normalizeCourierPaymentMode(courierPaymentMode);
+  const automaticRate = !!shippingZone && shippingMethod === SHIPPING_METHODS.COURIER &&
+    normalizedCourierPaymentMode === COURIER_PAYMENT_MODES.SELLER;
+  const quote = automaticRate ? shippingQuote(policy, shippingZone, Math.round(subtotal * 100)) : null;
+  const missingRate = automaticRate && (!quote || ratesError);
+  const chargeInput = quote ? (quote.feeSen / 100).toFixed(2) : shippingChargedInput;
   const shippingCharged = normalizedCourierPaymentMode === COURIER_PAYMENT_MODES.PLATFORM
     ? 0
-    : roundCurrencyAmount(shippingChargedInput);
+    : roundCurrencyAmount(chargeInput);
   const deliveryRequired = isDeliveryRequired({
     shippingMethod,
     shippingCharged,
@@ -1002,12 +1015,13 @@ const InvoiceFormPage = () => {
         'Caj pos akan diset kepada 0 dan info penghantaran akan disembunyikan. Teruskan?'
       );
       if (!confirmed) return;
-      setShippingChargedInput('0.00');
-      setShippingChargedError('');
     }
 
     setShippingMethod(nextMethod);
     if (nextMethod !== SHIPPING_METHODS.COURIER) {
+      setShippingZone('');
+      setShippingChargedInput('0.00');
+      setShippingChargedError('');
       setCourierPaymentMode(COURIER_PAYMENT_MODES.SELLER);
     }
   };
@@ -1027,11 +1041,13 @@ const InvoiceFormPage = () => {
     setShippingChargedError('');
 
     if (nextMode === COURIER_PAYMENT_MODES.PLATFORM) {
+      setShippingZone('');
       setShippingChargedInput('0.00');
     }
   };
 
   const handleShippingChargedBlur = () => {
+    if (automaticRate) return;
     if (normalizedCourierPaymentMode === COURIER_PAYMENT_MODES.PLATFORM) {
       setShippingChargedInput('0.00');
       setShippingChargedError('');
@@ -1527,10 +1543,14 @@ const InvoiceFormPage = () => {
       return;
     }
 
+    if (missingRate) {
+      toast.error('Kadar tidak tersedia. Pilih kawasan lain atau masukkan caj manual.');
+      return;
+    }
     const selectedMode = normalizeCourierPaymentMode(courierPaymentMode);
     const normalizedShipping = selectedMode === COURIER_PAYMENT_MODES.PLATFORM
       ? { ok: true, value: 0, display: '0.00' }
-      : normalizeShippingChargedInput(shippingChargedInput);
+      : normalizeShippingChargedInput(chargeInput);
     if (!normalizedShipping.ok) {
       setShippingChargedError(normalizedShipping.message);
       toast.error(normalizedShipping.message);
@@ -1800,19 +1820,43 @@ const InvoiceFormPage = () => {
                     </div>
                   ) : (
                     <>
-                      <label className="block text-sm font-medium">Caj Pos Dikutip (RM)</label>
+                      {(rateZones.length > 0 || automaticRate) && (
+                        <>
+                          <label htmlFor="shipping-zone" className="block text-sm font-medium">Kawasan penghantaran</label>
+                          <Select id="shipping-zone" value={shippingZone} onChange={event => {
+                            if (!event.target.value && quote) setShippingChargedInput(chargeInput);
+                            setShippingZone(event.target.value);
+                            setShippingChargedError('');
+                          }}>
+                            <option value="">Caj manual</option>
+                            {rateZones.map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+                            {missingRate && !rateZones.some(([key]) => key === shippingZone) &&
+                              <option value={shippingZone} disabled>Kawasan tidak aktif</option>}
+                          </Select>
+                        </>
+                      )}
+                      <label htmlFor="shipping-charge" className="block text-sm font-medium">Caj Pos Dikutip (RM)</label>
                       <Input
                         type="text"
                         inputMode="decimal"
                         placeholder="0.00"
-                        value={shippingChargedInput}
+                        id="shipping-charge"
+                        value={chargeInput}
                         onChange={(event) => {
+                          setShippingZone('');
                           setShippingChargedInput(event.target.value);
                           if (shippingChargedError) setShippingChargedError('');
                         }}
                         onBlur={handleShippingChargedBlur}
                         className="h-10"
                       />
+                      {missingRate ? (
+                        <p role="alert" className="text-xs text-red-600">Pilih kawasan lain atau masukkan caj manual.</p>
+                      ) : quote && (
+                        <p className="text-xs text-cyan-800" role="status">
+                          {quote.reason === 'promotion' ? 'Pos percuma' : 'Kadar tetap'} · Caj dikira semula apabila jumlah barang berubah. Sunting amaun untuk caj manual.
+                        </p>
+                      )}
                       {shippingChargedError && (
                         <p className="text-xs text-red-600">{shippingChargedError}</p>
                       )}
@@ -1822,7 +1866,8 @@ const InvoiceFormPage = () => {
                   <p className="text-xs text-muted-foreground">
                     {normalizedCourierPaymentMode === COURIER_PAYMENT_MODES.PLATFORM
                       ? 'Penghantaran tetap perlu diurus (tracking/status), tetapi aliran tunai pos dikecualikan.'
-                      : 'Masukkan caj pos yang dibayar pembeli (jika ada).'}
+                      : quote ? null : ratesError ? 'Kadar gagal dimuatkan. Gunakan caj manual.'
+                      : 'Masukkan caj pos yang dibayar pembeli. Urus kadar di Tetapan → Penghantaran.'}
                   </p>
                   <div className="rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
                     Butiran Delivery (courier/tracking/status) boleh diurus selepas invois disimpan di halaman butiran invois.
