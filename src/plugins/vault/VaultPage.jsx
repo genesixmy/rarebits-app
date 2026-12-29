@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
+import { useSearchParams } from 'react-router-dom';
+import WebsiteEditor from './WebsiteEditor';
 import Gallery from './Gallery';
 import { BulkPrice, OfferGroup, Thumbnail } from './CatalogControls';
 import { fetchVariantIndex } from '@/lib/inventoryGroups';
@@ -88,6 +90,9 @@ function Confirmation({ dialog, busy, close, save }) {
 }
 
 export default function VaultPage({ owner }) {
+  const [params, setParams] = useSearchParams();
+  const website = params.get('tab') === 'website';
+  const [visited, setVisited] = useState(website);
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(0);
@@ -139,7 +144,7 @@ export default function VaultPage({ owner }) {
     }
   }
 
-  if (isError) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
+  if (isError && !data) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
   if (!data) return <p role="status">Memuatkan katalog Vault…</p>;
   const { state, buckets, ready, total, review, matches } = data;
   const current = Math.min(page, Math.max(0, Math.ceil(buckets.length / 40) - 1));
@@ -159,7 +164,7 @@ export default function VaultPage({ owner }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="rounded-2xl bg-primary/10 p-3 text-primary"><Store /></span>
-            <div><h1 className="text-2xl font-bold">Katalog Vault</h1>
+            <div><h1 className="text-2xl font-bold">Pengurusan Vault</h1>
               <p className="text-sm text-muted-foreground">Kedai · <strong className={active ? 'text-emerald-600' : ''}>{states[state]}</strong></p>
             </div>
           </div>
@@ -178,6 +183,15 @@ export default function VaultPage({ owner }) {
       </section>
       {notice && <p role="status" className="rounded-xl border bg-muted p-3 text-sm">{notice}</p>}
       {state !== 'new' && <>
+        <nav aria-label="Pengurusan Vault" className="flex gap-2">
+          <Button variant={website ? 'outline' : 'default'} aria-pressed={!website}
+            onClick={() => setParams({})}>Katalog</Button>
+          <Button variant={website ? 'default' : 'outline'} aria-pressed={website}
+            onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Website</Button>
+        </nav>
+        {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} visible={website} /></div>}
+      </>}
+      {state !== 'new' && !website && <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {Object.entries(counts).map(([key,value]) => <button key={key} aria-pressed={filter === key}
             className={'rounded-xl border p-3 text-left ' + (filter === key ? 'border-primary bg-primary/10' : 'bg-card')}

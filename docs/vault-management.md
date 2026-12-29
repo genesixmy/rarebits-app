@@ -1,5 +1,24 @@
 # Vault 4C.6 — Pengurusan penjual
 
+## Draf website 4G.4C
+
+Buka **Vault → Katalog & Website → Website** di `/plugins/vault?tab=website`. Jika kedai belum disediakan, pilih **Sediakan kedai** terlebih dahulu. Kedai boleh kekal Draf atau Dijeda semasa menyunting.
+
+1. Semak nama dan logo dalam **Tetapan → Profil Perniagaan**. Kosongkan nama paparan khas supaya draf mengikut nama perniagaan. Logo menggunakan fail milik penjual. Pilihan telefon, e-mel dan alamat dimatikan pada awalnya. Semak semula pilihan ini apabila profil berubah.
+2. Tambah slogan, tajuk, penerangan dan teks butang ke katalog. Pilih sehingga tiga produk untuk banner dan gunakan anak panah untuk mengubah susunan. Setiap kumpulan variasi menggunakan satu tempat. Hanya gambar yang diluluskan digunakan.
+3. Semak ringkasan [kadar penghantaran](shipping-policy.md). Pintasan ke profil dan penghantaran membuka tab baharu. Kembali ke tab website untuk memuatkan nilai terkini. Kadar penghantaran dan butiran hubungan tidak disalin ke draf.
+4. Sediakan sehingga sepuluh pasangan soalan dan jawapan serta polisi kedai mengikut keperluan. Semak pratonton, klik **Simpan draf** dan buka semula halaman. Simpan sebelum beralih ke menu lain. Tab Katalog dan Website mengekalkan suntingan sepanjang halaman Vault masih dibuka.
+5. Jika kelulusan terakhir untuk sesuatu produk dibatalkan, buang pilihan itu atau luluskan semula produk sebelum menyimpan. Jika tab lain telah menyimpan versi baharu, salin dahulu suntingan yang ingin dikekalkan sebelum memilih **Buang suntingan**.
+
+### Sempadan dan ujian
+
+[Migration 107](../supabase/migrations/20261229000107_vault_website_drafts.sql) memerlukan struktur Vault 99–102. Pasang selepas 106 untuk ringkasan penghantaran. Gunakan projek staging yang disahkan. `vault_website_v1` mengikat permintaan kepada `auth.uid()`, mengunci kedai semasa menyimpan dan memeriksa versi draf serta kelulusan produk. Kunci produk dalaman, laluan gambar dan respons RPC penjual dilarang pada API awam. Versi draf berasingan daripada versi katalog.
+
+Pratonton ini hanya untuk penjual. Tindakan **Aktifkan kedai** dan **Jeda kedai** mengawal akses katalog. Tiada penerbitan draf, penyambungan tema Vault atau perubahan checkout dalam 4G.4C. Mematikan plugin mengekalkan draf. Sandaran tetapan invois tidak merangkumi jadual draf dalaman.
+
+- Uji logik dengan `node --test tests/vault-website.test.js tests/vault-inventory.test.js tests/vault-offers.test.js`.
+- Gunakan [makmal PostgreSQL](../tests/database/README.md) untuk menjalankan `tests/database/vault-website.mjs` dan `tests/database/vault-catalog.mjs`. Semak pemisahan pemilik, input tidak sah, perubahan kelulusan dan konflik versi.
+
 ## Ujian pengguna
 
 Gunakan build staging dengan VITE_VAULT_PLUGIN=true dan URL serta kunci anon rarebits-staging. Build biasa tidak menyenaraikan plugin ini. Kekalkan CLI staging dalam direktori berasingan kerana pautan utama repo menghala ke production. Jangan simpan service role dalam aplikasi.
