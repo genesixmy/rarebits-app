@@ -1,0 +1,31 @@
+# 4F — Pelanggan dan jemputan Vault
+
+29 Disember 2026 · [Migration 105](../supabase/migrations/20261229000105_vault_buyers.sql) dipasang pada rarebits-staging selepas [4E](vault-orders.md). Identiti pembeli dalam ujian ialah rekaan. [Adapter Auth](../supabase/functions/vault-buyer/handler.ts) hanya diuji secara tempatan. Tiada projek Auth pembeli dicipta, Edge Function baharu diterbitkan, jemputan dihantar atau perubahan pada Hostinger dan production.
+
+## Hubungan akaun
+
+- Akaun RareBits kekal untuk penjual. Pelanggan biasa boleh terus membeli tanpa mendaftar di Vault. Penciptaan pelanggan dalam RareBits tidak membuka akaun Vault.
+- Identiti pembeli ditentukan oleh kedai, penerbit identiti Auth dan ID pengguna yang disahkan server. Pendaftaran baharu boleh mencipta rekod dalam senarai pelanggan kedai sahaja. Tiada profil penjual, akaun Auth RareBits, wallet atau salinan alamat baharu dicipta oleh fungsi ini.
+- Padanan mengabaikan ruang di hujung e-mel serta perbezaan huruf besar dan kecil. Format telefon mudah alih Malaysia seperti 012-345 6789 dan +60123456789 dipadankan. Gunakan format antarabangsa dengan tanda tambah untuk negara lain. Nama tidak menentukan identiti.
+- Jika ada rekod dengan telefon atau e-mel yang sama, hentikan penciptaan dan minta pengesahan. Untuk rekod sedia ada, gunakan jemputan penjual serta bukti pemilikan destinasi yang sama. Jika beberapa pelanggan sepadan, semak secara manual. Sistem tidak menggabung atau menulis ganti butiran pelanggan secara senyap. Dua orang dengan maklumat hubungan berbeza tidak dapat dikenal pasti sebagai orang yang sama melalui kaedah ini.
+- Apabila 30 hari tamat, jemputan luput. Rekod pelanggan, transaksi dan invois kekal. Database menyemak masa luput setiap kali token digunakan. Digest tamat boleh digantikan atau dibatalkan. Tiada akaun pembeli sementara atau kata laluan rawak.
+
+## Kontrak integrasi
+
+1. **Penjual** menggunakan sesi RareBits miliknya dan fungsi `vault_invite_v1(p_client, p_action, p_channel, p_contact)`. Tindakan `issue` memerlukan kedai aktif dan satu destinasi unik di rekod pelanggan itu. Gunakan `phone` atau `email`. Token hanya dipulangkan semasa dijana. Database menyimpan hash. Tindakan `status` tidak memaparkan token. Menjana semula menggantikan token lama. Tindakan `revoke` membatalkan jemputan yang belum diterima.
+2. **Laman Vault akan datang** perlu menggunakan URL HTTPS tetap dengan fragment `#invite=<token>` dalam konteks kedai yang betul. Baca sekali, bersihkan fragment dengan history.replaceState dan elakkan log, analitik atau simpanan kekal. Jangan aktifkan akaun melalui GET atau pratayang WhatsApp. Selepas pengguna bersetuju dan log masuk, hantar token melalui badan POST. Tiada penghantaran WhatsApp automatik dalam 4F.
+3. **Identiti pembeli** perlu projek Supabase Auth berasingan dengan pengesahan e-mel atau telefon. Tetapkan VAULT_BUYER_TEST_AUTH_REF dan VAULT_BUYER_TEST_PUBLIC_KEY dalam persekitaran server staging selepas projek tersedia. Adapter memanggil [Supabase Auth untuk mendapatkan pengguna sah](https://supabase.com/docs/reference/javascript/auth-getuser) dan menyemak [pengesahan setiap saluran](https://supabase.com/docs/guides/auth/users). Ia menolak projek penjual yang sama, sesi anonim dan medan identiti yang dibekalkan dalam borang. Jangan terima ID daripada user_metadata.
+4. **Permintaan pembeli** menggunakan POST JSON dengan Authorization Bearer sesi projek pembeli. Medan `store` ialah UUID kedai awam. Hantar `action=register` bersama `name`, `action=accept` bersama `token`, atau `action=orders` tanpa medan tambahan. Adapter hanya menerima origin localhost dan 127.0.0.1 pada port 3000 untuk ujian pelayar. Jika mendapat status 409, semak rekod tersebut dan elakkan penciptaan rekod kedua.
+5. **Server checkout** mesti memastikan sesi pembeli memiliki troli sebelum memanggil `vault_buyer_orders_v1(p_store,p_issuer,p_subject,p_request)` melalui service role. Gunakan ID permintaan yang disimpan di server selepas create dan sebelum bind sesi Stripe. Pesanan yang telah dipautkan tidak boleh ditukar kepada pembeli lain. Tanpa p_request, fungsi hanya memulangkan sehingga 50 ringkasan pesanan Vault terkini pembeli itu. Invois walk-in terdahulu tidak dikongsi.
+6. **Pembayaran** memautkan client_id pada invois selepas operasi jualan dalam transaksi yang sama. Langkah ini memastikan tempahan manual pembeli yang sama tidak terambil. Pesanan tetamu kekal disokong. Tiada perubahan pada manifest, suis pengurusan atau struktur navigasi plugin.
+
+## Sebelum sambungan sebenar
+
+Sahkan pengasingan Network Preview 4C.3B, projek Auth pembeli berasingan, keperluan OTP dan URL pulang. Sahkan JWT projek luar melalui server pembeli walaupun gateway RareBits tidak mengenali penerbit itu. Uji sesi sah, luput, ditarik balik dan projek salah. Tetapkan had permintaan, perlindungan log dan senarai origin sebelum membuka laluan. Lengkapkan UI jemputan dan pengesahan identiti bagi checkout. Jangan hidupkan sambungan production sehingga pemulihan pautan akaun dan sejarah pesanan merentas projek disahkan.
+
+## Bukti ujian
+
+- Backup logik pra-4F disahkan dan tujuh jadual dipulihkan dalam kluster sementara. Kiraan ialah 106 item, 13 tempahan, 17 invois, 13 wallet, 10 pelanggan, satu telefon dan satu alamat.
+- Migration 105 diuji dalam transaksi ROLLBACK dahulu. SHA-256 semasa pemasangan ialah `ffa0affd11916c780dbacdc3ca01ed73261e875c5726a62571b5816fe4ce82ce`.
+- Dalam [makmal skema](../tests/database/README.md), jalankan vault-buyers.mjs dan vault-orders.mjs bersama suite stok, katalog, produk dan invois. Semua 74 ujian lulus. Runner reservation-race.mjs mengesahkan pemprosesan serentak dengan sesi PostgreSQL yang bertindih. Satu token hanya meluluskan satu tuntutan. Ujian Deno menggunakan respons Auth rekaan.
+- HTTPS staging menggunakan satu penjual rekaan dan dua subjek ujian. Jemputan dibatalkan, bukti salah, penggunaan berulang dan akses pelayar terus ke RPC server ditolak. Pembeli A melihat satu pesanan berbayar, pembeli B tiada pesanan. Invois dipautkan dengan tempahan manual kekal. Selepas pembersihan, kiraan asal pulih dan tiada identiti pembeli, jemputan, pesanan atau acara tertinggal.

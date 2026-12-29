@@ -29,3 +29,23 @@ export async function orderRaces({ sql, overlap, auth, item }) {
   assert.equal(state(),'125|0|2|1|0');
   console.log('PASS competing Vault payment and refund events post once each');
 }
+
+// Serialize two new website registrations and two claims for one invitation.
+export async function buyerRaces({ sql, overlap, auth }) {
+  sql(readFileSync(new URL('../../supabase/migrations/20261229000105_vault_buyers.sql', import.meta.url),'utf8'));
+  const shop=sql('SELECT public_id FROM rarebits_internal.vault_stores');
+  const run=(subject,expected,token=null)=>`SET ROLE service_role; DO $$ BEGIN
+    IF public.vault_buyer_v1('${shop}','staging','${subject}','Example',
+         '${token ? 'counter' : 'new'}@example.invalid',NULL,${token ? "'"+token+"'" : 'NULL'})->>'state'
+       IS DISTINCT FROM '${expected}' THEN RAISE EXCEPTION 'unexpected buyer state'; END IF;
+    END $$;`;
+  await overlap(run('A','linked'),[[run('B','verification_required')],[run('A','linked')]]);
+  assert.equal(sql("SELECT count(*) FROM clients WHERE email='new@example.invalid'"),'1');
+  const client=sql(auth+"INSERT INTO clients(user_id,name,email) VALUES(auth.uid(),'Walk-in','counter@example.invalid') RETURNING id;");
+  const token=sql(auth+`SELECT public.vault_invite_v1('${client}','issue','email','counter@example.invalid')->>'token';`);
+  assert.match(token,/^[a-f0-9]{64}$/);
+  await overlap(run('C','linked',token),[[run('D','linked',token),/Invitation unavailable/]]);
+  assert.equal(sql("SELECT count(*) FROM rarebits_internal.vault_buyers"),'2');
+  assert.equal(sql('SELECT count(*) FROM rarebits_internal.vault_invites'),'0');
+  console.log('PASS concurrent registration and single-winner invitation claims');
+}

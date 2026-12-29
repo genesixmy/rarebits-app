@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { db, initializeDatabase } from './fixture.mjs';
-import { vaultSchema, publish, stockSnapshot, checkSnapshot } from './vault-fixture.mjs';
-import { readFileSync } from 'node:fs';
+import { vaultOrderSchema, publish, stockSnapshot, checkSnapshot } from './vault-fixture.mjs';
 
 before(async () => {
   await initializeDatabase();
-  await db.exec('RESET ROLE; ' + vaultSchema + readFileSync(new URL('../../supabase/migrations/20261229000104_vault_orders.sql',import.meta.url),'utf8'));
+  await db.exec('RESET ROLE; ' + vaultOrderSchema);
   // Model a PostgREST service call with no seller JWT.
   await db.exec(`CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
     $$ SELECT current_setting('role') $$;
@@ -36,7 +35,7 @@ async function snapshot(...expected) {
   await db.exec("RESET request.jwt.claim.sub; SET ROLE service_role");
 }
 
-function scenario(title,run,shipping=0) {
+function scenario(title,run,shipping=0,beforeBind=null) {
   test(title,async()=>{
     await db.exec('BEGIN');
     try {
@@ -57,6 +56,7 @@ function scenario(title,run,shipping=0) {
       assert.equal(order.amount_sen,3100+shipping);
       assert.deepEqual(await act('create',details),order);
       paid={kind:'paid',order_id:order.order_id,session_id:session,payment_id:'pi_Test1',currency:'MYR',amount_sen:order.amount_sen};
+      if (beforeBind) await beforeBind();
       const bind={order_id:order.order_id,session_id:session,amount_sen:order.amount_sen,currency:'MYR',expires_at:Math.floor(Date.now()/1000)+1800};
       await reject(()=>act('bind',{...bind,session_id:'cs_live_invalid'}),/invalid test session/);
       const bound=await act('bind',bind);
@@ -132,4 +132,34 @@ scenario('Failed accounting rolls back event and holds, the same event can be re
   const stale={kind:'expired',order_id:order.order_id,session_id:session};
   assert.equal((await event('old',stale)).state,'paid');
   await snapshot('Reserved',0,1,1,131,1);
+});
+
+scenario('Paid Vault invoice links after posting, leaving the same buyer\'s manual hold intact', async()=>{
+  const list=subject=>one('SELECT vault_buyer_orders_v1($1,$2,$3) data',[shop,'buyer-staging',subject]);
+  await reject(()=>one('SELECT vault_buyer_orders_v1($1,$2,$3,$4) data',[shop,'buyer-staging','A',request]),/unavailable/);
+  assert.equal((await list('A')).orders[0].state,'held');
+  const sale=await event('buyerPaid');
+  const receipt=(await list('A')).orders[0];
+  assert.equal(receipt.order_id,order.order_id);
+  assert.equal(receipt.state,'paid');
+  assert.deepEqual(Object.keys(receipt).sort(),['created_at','currency','method','order_id','refunded_sen','state','total_sen']);
+  assert.deepEqual(await list('B'),{orders:[]});
+  await snapshot('Reserved',0,1,1,131,1);
+  await db.exec('RESET ROLE');
+  assert.equal(await one(`SELECT EXISTS (
+    SELECT FROM invoices i JOIN clients c ON c.id=i.client_id
+    JOIN inventory_reservations r ON r.customer_id=c.id
+    WHERE i.id=$1 AND i.status='paid' AND c.email='a@example.invalid'
+    AND r.quantity_reserved=1 AND r.note='manual'
+  ) data`,[sale.invoice_id]),true);
+},0,async()=>{
+  for(const subject of ['A','B']) {
+    await one('SELECT vault_buyer_v1($1,$2,$3,$4,$5) data',[shop,'buyer-staging',subject,subject,subject+'@example.invalid']);
+  }
+  await db.exec(`RESET ROLE; UPDATE inventory_reservations SET
+    customer_id=(SELECT id FROM clients WHERE email='a@example.invalid'),note='manual' WHERE note IS NULL;
+    SET ROLE service_role;`);
+  const attach=subject=>one('SELECT vault_buyer_orders_v1($1,$2,$3,$4) data',[shop,'buyer-staging',subject,request]);
+  assert.deepEqual(await attach('A'),{state:'attached'});
+  await reject(()=>attach('B'),/unavailable/);
 });

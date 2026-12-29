@@ -12,6 +12,12 @@ export const vaultSchema = [
   '../../supabase/migrations/20261229000103_vault_checkout_holds.sql',
 ].map(sql).join('\n');
 
+export const vaultOrderSchema = [
+  vaultSchema,
+  sql('../../supabase/migrations/20261229000104_vault_orders.sql'),
+  sql('../../supabase/migrations/20261229000105_vault_buyers.sql'),
+].join('\n');
+
 // Call as the seller on an empty fixture with one inventory item.
 export const publish = `
   SELECT public.vault_manage_v1(auth.uid(),'create');

@@ -7,6 +7,8 @@ For [4E orders and payment events](../../docs/vault-orders.md), add `vault-order
 
 Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 97 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
+For [4F buyer identities](../../docs/vault-buyers.md), include `vault-buyers.mjs` and `vault-orders.mjs`. Run `reservation-race.mjs` separately for concurrent signups and claims. From the repository root run `deno test --no-lock --node-modules-dir=none tests/vault-buyer.test.ts` for the simulated Auth boundary.
+
 ## Reproduce locally
 
 Use Node 24. Export a trusted **schema-only** copy of the development project's public schema to a private temporary folder. Do not commit the dump. The checked-in initial schema migration and production_dump.sql were empty at baseline. Neither can provision the original tables.

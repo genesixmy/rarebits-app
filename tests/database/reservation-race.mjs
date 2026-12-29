@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
-import { orderRaces } from './vault-order-race.mjs';
+import { orderRaces, buyerRaces } from './vault-order-race.mjs';
 import { checkoutRaces } from './vault-checkout.mjs';
 import { vaultSchema, publish, stockSnapshot, checkSnapshot } from './vault-fixture.mjs';
 import { owner, installFixture, db } from './fixture.mjs';
@@ -152,6 +152,7 @@ try {
   assert.equal(sql("SELECT count(*) FROM product_variants v JOIN items i ON v.item_id=i.id WHERE i.sku='GEAR-1'"), '1');
   console.log('PASS concurrent grouping of the same standalone item');
   await orderRaces({ sql, overlap, auth, item });
+  await buyerRaces({ sql, overlap, auth });
 } finally {
   if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
   await db.close();
