@@ -11,9 +11,16 @@ Tetapan ini dimiliki oleh penjual. [Panduan Tetapan](learning-center/09-tetapan-
 - `freeEnabled` mengaktifkan promosi untuk kawasan layak sahaja. Gunakan perbandingan ketat `subtotalSen > aboveSen` sebelum caj pos dan cukai. `pickup` membolehkan pilihan ambil sendiri pada harga RM0.
 - [Pengiraan bersama](../src/lib/shippingPolicy.js) memulangkan sebut harga atau `null` jika tiada perkhidmatan yang sah. Pilihan manual pada invois membolehkan penjual menetapkan caj sendiri. Invois terus menyimpan amaun akhir melalui `shipping_charged`. Kadar kawasan tidak dipilih secara automatik ketika menyunting draf lama.
 
-## Integrasi seterusnya
+## Checkout Vault 4G.4E
 
-Pada 4G.4B hanya RareBits menggunakan kadar ini. Paparan promosi Vault masih menggunakan profil contoh. Untuk checkout, backend perlu mendapatkan pemilik daripada kedai yang telah disahkan dan membaca medan polisi miliknya sahaja. Hadkan data awam kepada pilihan penghantaran yang aktif. Kira semula amaun berdasarkan destinasi dan baris tempahan yang disahkan sebelum memanggil `vault_order_v1`. Jangan terima kos yang dihantar oleh pelayar atau anggap kawasan tidak aktif sebagai penghantaran percuma.
+[Migration 109](../supabase/migrations/20261230000109_vault_checkout_quotes.sql) menambah `vault_checkout_quote_v1` untuk pelayan staging. Pasang selepas migration 108 dan sebelum menggunakan versi Vault-App ini. Permintaan menggunakan ID kedai yang ditetapkan oleh pelayan dan ID tempahan yang terikat pada sesi tab. Fungsi menyemak tempahan melalui `vault_checkout_v1`, menjumlahkan kuantiti dan harga dalam sen daripada troli terkunci, kemudian membaca polisi milik penjual kedai aktif. Ia mengembalikan jumlah kecil, caj, jumlah akhir dan kelayakan promosi mengikut kaedah yang tersedia. Pemasa menggunakan beza masa tamat dan masa semasa pangkalan data.
+
+- Pelanggan memilih negeri untuk penghantaran atau memilih ambil sendiri. Sabah, Sarawak dan Labuan mempunyai kadar masing-masing. Negeri serta wilayah lain di Semenanjung menggunakan kadar Semenanjung.
+- Caj RM0 hanya tersedia jika penjual mengaktifkan kaedah berkadar sifar, ambil sendiri atau promosi yang layak. Ketiadaan tetapan tidak memberi penghantaran percuma.
+- Menekan **Semak pesanan** memuatkan semula kadar. Jika kadar berubah, semak semula jumlah baharu. Tempahan tidak dipanjangkan.
+- Portal staging hanya menyemak medan pembeli dalam memori tab. Ia tidak menulis pesanan atau mencipta akaun. Maklumat ini belum disahkan oleh pembekal identiti. Sebelum pembayaran, backend perlu mengesahkan pembeli dan destinasi serta mengira semula caj daripada polisi semasa dalam transaksi pesanan. Jangan terima caj daripada pelayar.
+
+Dalam [makmal PostgreSQL](../tests/database/README.md), jalankan `tests/database/vault-quotes.mjs` bersama `tests/database/vault-orders.mjs`. Ujian membandingkan pengiraan dengan `shippingQuote` pada harga di bawah, tepat dan melebihi ambang serta menyemak kedai tanpa kadar, kedai dijeda, akses dan pembatalan.
 
 ## Pelaksanaan
 
