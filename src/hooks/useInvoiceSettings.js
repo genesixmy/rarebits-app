@@ -14,7 +14,7 @@ export const DEFAULT_INVOICE_SETTINGS = {
   show_marketplace_links: true,
   fax: '',
   logo_url: '',
-  show_logo: true,
+  show_logo: false,
   show_logo_a4: true,
   show_logo_thermal: false,
   show_logo_paperang: false,
@@ -108,8 +108,9 @@ export const useInvoiceSettings = (userIdProp) => {
         throw error;
       }
 
-      return normalizeInvoiceSettings(data);
+      return data;
     },
+    select: normalizeInvoiceSettings,
     enabled: !!userId,
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -131,36 +132,39 @@ export const useInvoiceSettings = (userIdProp) => {
         .select('*')
         .single();
 
-      let { data, error } = await executeUpsert(upsertPayload);
-
-      // Backward-compatible fallback for environments where migration adding
-      // invoice_settings.qr_mode has not been applied yet.
-      if (isMissingQrModeColumnError(error)) {
-        const { qr_mode: _qrMode, ...legacyPayload } = upsertPayload;
-        if (upsertPayload.qr_mode === 'none') {
-          legacyPayload.qr_url = null;
-          legacyPayload.qr_enabled_a4 = false;
-          legacyPayload.qr_enabled_thermal = false;
-          legacyPayload.qr_enabled_paperang = false;
-        }
-        ({ data, error } = await executeUpsert(legacyPayload));
+      // select('*') tells us which columns are actually present. Older databases
+      // lack qr_mode. A new account may have no row yet, so keep the first-save fallback.
+      const row = queryClient.getQueryData(['invoice-settings', userId]);
+      const legacy = row && !Object.hasOwn(row, 'qr_mode') && Object.hasOwn(upsertPayload, 'qr_mode');
+      const result = legacy ? null : await executeUpsert(upsertPayload);
+      if (result && !isMissingQrModeColumnError(result.error)) {
+        if (result.error) throw result.error;
+        return result.data;
       }
-
+      const { qr_mode: mode, ...legacyPayload } = upsertPayload;
+      if (mode === 'none') {
+        legacyPayload.qr_url = null;
+        legacyPayload.qr_enabled_a4 = false;
+        legacyPayload.qr_enabled_thermal = false;
+        legacyPayload.qr_enabled_paperang = false;
+      }
+      const { data, error } = await executeUpsert(legacyPayload);
       if (error) throw error;
-      return normalizeInvoiceSettings(data);
+      return data;
     },
     onSuccess: (data) => {
       queryClient.setQueryData(['invoice-settings', userId], data);
     },
   });
 
-  const saveSettings = async (payload) => saveSettingsMutation.mutateAsync(payload);
+  const saveSettings = async (payload) => normalizeInvoiceSettings(await saveSettingsMutation.mutateAsync(payload));
 
   return {
     settings: invoiceSettingsQuery.data || DEFAULT_INVOICE_SETTINGS,
     isLoading: invoiceSettingsQuery.isLoading,
     isFetching: invoiceSettingsQuery.isFetching,
     isSaving: saveSettingsMutation.isPending,
+    loadError: invoiceSettingsQuery.error,
     error: invoiceSettingsQuery.error || saveSettingsMutation.error,
     saveSettings,
     refetch: invoiceSettingsQuery.refetch,

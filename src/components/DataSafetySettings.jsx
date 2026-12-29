@@ -225,7 +225,7 @@ const DataSafetySettings = () => {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Archive className="h-5 w-5 text-primary" />
-          Data Safety
+          Keselamatan Data
         </CardTitle>
         <CardDescription>
           Muat turun salinan penuh data perniagaan dalam format ZIP (CSV + JSON).

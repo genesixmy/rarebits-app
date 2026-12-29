@@ -1,70 +1,38 @@
 # 09 - Tetapan Sistem
 
-## Tujuan Modul Tetapan
+## Profil Akaun
 
-Tetapan memastikan Rarebits ikut identiti bisnes dan aliran operasi anda.
+Urus nama pengguna, avatar dan kata laluan. Alamat e-mel log masuk dipaparkan di sini. Anda boleh menggunakan e-mel lain untuk urusan perniagaan.
 
-Tab utama:
-1. Profil
-2. Kategori
-3. Platform Fee
-4. Brand (Invoice Settings)
-5. Data Safety
+## Profil Perniagaan
 
-## 1) Profil
+Buka **Tetapan > Profil Perniagaan** untuk mengurus maklumat yang sebelum ini berada di tab Brand. Jika anda pernah menyimpan maklumat ini, semak nilai sedia ada. Anda tidak perlu mengisinya semula.
 
-Kegunaan:
-- Kemas kini identiti pengguna.
-- Urus avatar/maklumat asas akaun.
+1. Semak nama, nombor pendaftaran, telefon, e-mel, laman web, faks dan alamat perniagaan.
+2. Pilih logo PNG atau JPG dan semak pratonton. Untuk membuang logo, pilih **Buang logo**.
+3. Masukkan pautan penuh kedai marketplace yang digunakan.
+4. Pilih sama ada mahu memaparkan logo dan ikon marketplace pada katalog awam.
+5. Tekan **Simpan profil**. Pilih **Batalkan perubahan** untuk kembali kepada nilai terakhir yang disimpan.
 
-Amalan:
-- Pastikan maklumat profil sentiasa up to date.
+Katalog aktif boleh memaparkan nama, nombor telefon dan laman web kedai. Gunakan butiran yang sesuai dikongsi dengan pembeli. Pilihan logo katalog dan logo cetakan adalah berasingan.
 
-## 2) Kategori
+## Kategori
 
-Kegunaan:
-- Kategori item untuk inventori dan analitik.
+Susun kategori untuk inventori dan analitik. Semak ejaan sebelum menambah kategori baharu supaya satu jenis item tidak direkodkan dua kali.
 
-Amalan:
-- Gunakan set kategori stabil.
-- Elak duplicate category dengan ejaan berbeza.
+## Caj Platform
 
-## 3) Platform Fee Settings
+Cipta peraturan caj yang boleh dipilih dalam invois. Pilih nama, jenis caj (peratus atau amaun tetap), asas pengiraan (jumlah item, caj pos pelanggan atau jumlah kutipan) dan status aktif. Caj platform berbeza daripada kadar penghantaran yang dikenakan kepada pembeli.
 
-Kegunaan:
-- Cipta rule caj platform yang boleh dipilih dalam invois.
+## Invois & Resit
 
-Konfigurasi rule:
-1. Nama rule
-2. Jenis fee (`percentage` atau `flat`)
-3. Base kiraan (`item_subtotal`, `shipping_charged`, `total_collected`)
-4. Aktif/tidak aktif
+Ringkasan menunjukkan profil perniagaan yang sudah disimpan. Pilih **Urus Profil Perniagaan** untuk menyunting butiran syarikat. Draf kedua-dua tab kekal semasa bertukar tab dalam halaman Tetapan. Simpan setiap tab sebelum meninggalkan halaman atau memuatkannya semula.
 
-Amalan:
-- Simpan rule yang masih digunakan sahaja.
+1. Pilih paparan logo dan butiran cetakan untuk A4, Thermal dan Paperang.
+2. Pilih kandungan QR dan pautan katalog jika diperlukan.
+3. Semak nota kaki. Nota ini juga boleh dipaparkan pada katalog aktif.
+4. Pilih **Simpan tetapan cetakan** dan semak hasil cetakan.
 
-## 4) Invoice Settings (Brand)
+## Keselamatan Data
 
-Kegunaan:
-- Tetapan paparan invois untuk A4/thermal/paperang.
-
-Elemen biasa:
-1. Nama syarikat dan maklumat hubungan.
-2. Logo.
-3. Marketplace links.
-4. QR settings.
-5. Pilihan papar/hidden untuk setiap mode cetak.
-
-Amalan:
-- Uji cetak sebenar selepas ubah style.
-- Kekalkan format ringkas dan mudah dibaca.
-
-## 5) Data Safety
-
-Kegunaan:
-- Muat turun backup penuh.
-- Semak rekod backup terkini.
-- Akses flow restore (rujuk modul Data Safety khusus).
-
-Amalan:
-- Backup berkala walaupun operasi kecil.
+Muat turun sandaran, semak rekod sandaran terkini atau buka panduan pemulihan. Buat sandaran berkala walaupun operasi masih kecil.

@@ -150,7 +150,7 @@ const ProfileSettings = ({ user, onUpdateProfile }) => {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Profil Awam</CardTitle>
+          <CardTitle>Profil Akaun</CardTitle>
           <CardDescription>Kemas kini nama pengguna dan avatar anda.</CardDescription>
         </CardHeader>
         <CardContent>

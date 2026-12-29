@@ -169,10 +169,10 @@ export const KNOWLEDGE_BASE_ARTICLES = [
     level: 'module',
     duration: '14 min',
     tags: ['tetapan', 'brand', 'kategori', 'platform fee'],
-    summary: 'Konfigurasi profil, kategori, invoice branding, dan platform fee rules.',
-    highlights: ['Profil', 'Kategori', 'Platform fee', 'Brand invois', 'Data safety'],
+    summary: 'Urus profil akaun, profil perniagaan, kategori, caj platform dan cetakan.',
+    highlights: ['Profil Akaun', 'Profil Perniagaan', 'Kategori', 'Caj Platform', 'Invois & Resit', 'Keselamatan Data'],
     steps: [
-      'Kemas kini profil dan identiti brand.',
+      'Isi maklumat syarikat dan logo dalam Profil Perniagaan.',
       'Stabilkan senarai kategori untuk konsistensi.',
       'Bina fee rules aktif yang benar-benar digunakan.',
       'Semak tetapan print untuk A4/thermal/paperang.',

@@ -13,8 +13,8 @@ Dalam 15 minit, anda akan:
 
 ## Minit 0-3: Setup Minimum
 
-1. Pergi `Tetapan > Brand`
-- Isi nama syarikat dan sekurang-kurangnya 1 contact.
+1. Pergi `Tetapan > Profil Perniagaan`
+- Isi nama syarikat dan maklumat untuk dihubungi. Tekan **Simpan profil**.
 
 2. Pergi `Tetapan > Kategori`
 - Tambah 2-3 kategori asas item.

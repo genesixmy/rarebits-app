@@ -35,8 +35,8 @@ Aliran data utama:
 3. Cipta wallet utama
 - Sekurang-kurangnya satu wallet Business.
 
-4. Semak tetapan invois
-- Brand, logo, format cetak, QR (jika guna), pautan marketplace.
+4. Semak Profil Perniagaan dan Invois & Resit
+- Urus nama, logo dan pautan marketplace dalam Profil Perniagaan. Tetapkan format cetakan dan QR dalam Invois & Resit.
 
 5. Sediakan platform fee rules (jika perlu)
 - Contoh: 2% dari harga barang, atau fixed RM4.

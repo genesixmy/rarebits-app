@@ -1,3 +1,4 @@
+import { businessPatch, businessProfile, marketplaceErrors, ownedLogoPath } from '../src/lib/businessProfile.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanLegacyState, editorKey, profileDraft, profileKey, readEditor, backupKey } from '../src/lib/accountState.js';
@@ -48,4 +49,40 @@ test('media paths must use the owning account’s folder or avatar filename', ()
   assert(!ownsBackupMedia('item_images', 'other/item.jpg', 'owner'));
   assert(!ownsBackupMedia('avatars', 'owner-photo/other.jpg', 'owner'));
   assert(!ownsBackupMedia('other', 'owner/image.png', 'owner'));
+});
+
+test('business profile reads legacy identity without borrowing print controls or account fields', () => {
+  const profile = businessProfile({
+    company_name: 'Robot', phone: null, email: 'kedai@example.com', logo_url: 'logo',
+    show_logo: false, show_logo_a4: true, show_marketplace_links: false, user_id: 'seller', qr_url: 'print',
+  });
+  assert.equal(businessProfile({}).show_logo, false);
+  assert.equal(profile.company_name, 'Robot');
+  assert.equal(profile.email, 'kedai@example.com');
+  assert.equal(profile.phone, '');
+  assert.equal(profile.logo_url, 'logo');
+  assert.equal(profile.show_logo, false);
+  assert.equal(profile.show_marketplace_links, false);
+  assert.equal(profile.qr_url, undefined);
+  assert.equal(profile.user_id, undefined);
+});
+
+test('business updates only send edited fields and preserve false and explicit clears', () => {
+  assert.deepEqual(businessPatch({
+    company_name: '  Mini  ', phone: ' ', show_logo: false, show_marketplace_links: true,
+    user_id: 'other', qr_label: 'QR', footer_notes: 'Note', show_logo_a4: true, logo_url: 'foreign',
+  }), { company_name: 'Mini', phone: null, show_logo: false, show_marketplace_links: true });
+  assert.deepEqual(businessPatch({}), {});
+  assert.deepEqual(marketplaceErrors({ lazada_url: 'https://example.com/shop', tiktok_url: '' }), {});
+  assert.deepEqual(Object.keys(marketplaceErrors({ shopee_url: 'example.com', carousell_url: 'file:///example' })), ['shopee_url', 'carousell_url']);
+});
+
+test('logo cleanup only accepts owned objects under the expected storage prefix', () => {
+  const base = 'https://example.com/item_images/';
+  const path = 'seller/business_logos/logo-1.jpg';
+  assert.equal(ownedLogoPath(base + path, base, 'seller'), path);
+  for (const url of [base + path.replace('seller', 'other'), base + 'seller/stock.jpg', base + 'invoice_logos/seller/legacy.png',
+    base + 'seller/business_logos/other/item.png', 'https://other.example.com/' + path, null]) {
+    assert.equal(ownedLogoPath(url, base, 'seller'), null);
+  }
 });

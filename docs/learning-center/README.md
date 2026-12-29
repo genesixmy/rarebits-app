@@ -38,7 +38,7 @@ Dokumen ini fokus pada:
 8. `08-katalog-awam.md`  
    Cipta katalog awam untuk kongsi item.
 9. `09-tetapan-sistem.md`  
-   Tetapan profil, kategori, brand invois, platform fee, data safety.
+   Profil akaun dan perniagaan, kategori, caj platform, invois, resit dan keselamatan data.
 10. `10-data-safety-backup-restore.md`  
     Backup penuh, restore media sandbox, disaster restore, amalan selamat.
 11. `11-faq-dan-troubleshooting.md`  
