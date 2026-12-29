@@ -1,5 +1,21 @@
 # Vault 4C.6 — Pengurusan penjual
 
+## Penerbitan website 4G.4D
+
+### Pratonton peribadi
+
+Buka RareBits staging di `http://127.0.0.1:3002/plugins/vault?tab=website`. Mulakan `npm run dev:draft` dari repo Vault-App pada port 3102. Pilih **Pratonton Vault** dalam RareBits. Tab baharu memaparkan halaman utama dengan sehingga lapan produk yang diluluskan, termasuk pilihan banner. Tab menerima salinan semasa melalui mesej pelayar antara dua alamat tempatan yang khusus. Tiada token, ID penjual, URL Storage atau kos belian dihantar. Tiada simpanan automatik, tempahan, penerbitan atau pengaktifan kedai. Selepas menyunting, buka semula pratonton dari RareBits.
+
+### Versi untuk pengunjung staging
+
+1. Gunakan akaun penjual yang sepadan dengan ID kedai dalam konfigurasi Vault staging. Semak **Tetapan sambungan** dalam plugin. Setiap pelayan Vault membaca satu kedai sahaja.
+2. Simpan draf, kemudian pilih **Semak & terbitkan**. Semak nama, logo, saluran hubungan, produk, FAQ dan polisi sebelum memilih **Terbitkan ke staging**. Kandungan tertutup semasa kedai Draf atau Dijeda.
+3. Muat semula Vault staging. Simpan satu suntingan lain tanpa menerbitkan. Versi yang dilihat pembeli sepatutnya kekal.
+4. Nama dan slogan mengikut versi yang diterbitkan. Logo serta maklumat hubungan yang berubah dalam profil disembunyikan sehingga diterbitkan semula. Kadar dan promosi penghantaran mengambil nilai semasa daripada Tetapan. Produk pilihan yang hilang kelulusan dikeluarkan daripada banner.
+5. **Tarik balik paparan** mengembalikan tema asas tanpa memadamkan draf. **Jeda kedai** menyekat akses kepada paparan dan katalog. Mematikan plugin menyembunyikan pengurusan dalaman sahaja.
+
+[Migration 108](../supabase/migrations/20261229000108_vault_website_publication.sql) memerlukan 106 dan 107. Penerbitan menyimpan salinan berasingan yang disahkan penjual. RPC pemilik menyemak versi penerbitan dan draf sebelum menulis. Hanya pelayan staging boleh memanggil pembaca paparan menggunakan peranan servis. Kekalkan maklumat sambungan dan laluan Storage dalam proses pelayan. Jalankan `tests/database/vault-publication.mjs` dalam makmal PostgreSQL bersama ujian draf dan katalog. Sandaran tetapan invois tidak merangkumi penerbitan ini.
+
 ## Draf website 4G.4C
 
 Buka **Vault → Katalog & Website → Website** di `/plugins/vault?tab=website`. Jika kedai belum disediakan, pilih **Sediakan kedai** terlebih dahulu. Kedai boleh kekal Draf atau Dijeda semasa menyunting.
@@ -14,7 +30,7 @@ Buka **Vault → Katalog & Website → Website** di `/plugins/vault?tab=website`
 
 [Migration 107](../supabase/migrations/20261229000107_vault_website_drafts.sql) memerlukan struktur Vault 99–102. Pasang selepas 106 untuk ringkasan penghantaran. Gunakan projek staging yang disahkan. `vault_website_v1` mengikat permintaan kepada `auth.uid()`, mengunci kedai semasa menyimpan dan memeriksa versi draf serta kelulusan produk. Kunci produk dalaman, laluan gambar dan respons RPC penjual dilarang pada API awam. Versi draf berasingan daripada versi katalog.
 
-Pratonton ini hanya untuk penjual. Tindakan **Aktifkan kedai** dan **Jeda kedai** mengawal akses katalog. Tiada penerbitan draf, penyambungan tema Vault atau perubahan checkout dalam 4G.4C. Mematikan plugin mengekalkan draf. Sandaran tetapan invois tidak merangkumi jadual draf dalaman.
+Pratonton draf ini hanya untuk penjual. Tindakan **Aktifkan kedai** dan **Jeda kedai** mengawal akses katalog. Tiada penerbitan draf, penyambungan tema Vault atau perubahan checkout dalam 4G.4C. Mematikan plugin mengekalkan draf. Sandaran tetapan invois tidak merangkumi jadual draf dalaman.
 
 - Uji logik dengan `node --test tests/vault-website.test.js tests/vault-inventory.test.js tests/vault-offers.test.js`.
 - Gunakan [makmal PostgreSQL](../tests/database/README.md) untuk menjalankan `tests/database/vault-website.mjs` dan `tests/database/vault-catalog.mjs`. Semak pemisahan pemilik, input tidak sah, perubahan kelulusan dan konflik versi.

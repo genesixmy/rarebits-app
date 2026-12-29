@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
+import DraftPreview from './DraftPreview';
+import WebsitePublication from './WebsitePublication';
 import { Featured, WebsitePreview } from './WebsitePreview';
 import { contactLabels, policyLabels, preview, readBusiness, shippingLines, website } from './website';
 
@@ -40,7 +42,7 @@ function Questions({ faq, change }) {
   </section>;
 }
 
-export default function WebsiteEditor({ owner, visible }) {
+export default function WebsiteEditor({ owner, visible, active }) {
   const cache = useQueryClient();
   const key = ['vault-website', owner];
   const [edits, setEdits] = useState(null);
@@ -110,7 +112,12 @@ export default function WebsiteEditor({ owner, visible }) {
   }
 
   return <form onSubmit={save} className="space-y-4">
-    <p className={hint}>Suntingan ini hanya untuk pratonton dalam RareBits. Menyimpan draf tidak menerbitkan website.</p>
+    <p className={hint}>Suntingan kekal peribadi sehingga anda mengesahkan penerbitan ke Vault staging.</p>
+    <DraftPreview owner={owner} business={business} draft={draft} products={products} view={view}
+      disabled={busy || query.isError || profile.isError || view.featured.some(p => !p)} />
+    <WebsitePublication owner={owner} active={active} visible={visible} view={view} draft={draft}
+      business={business} revision={revision} blocked={dirty || busy || !!invalid || query.isError || profile.isError}
+      retry={retry} />
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <section className={card}>

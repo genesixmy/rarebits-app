@@ -189,7 +189,7 @@ export default function VaultPage({ owner }) {
           <Button variant={website ? 'default' : 'outline'} aria-pressed={website}
             onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Website</Button>
         </nav>
-        {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} visible={website} /></div>}
+        {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} active={active} visible={website} /></div>}
       </>}
       {state !== 'new' && !website && <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
