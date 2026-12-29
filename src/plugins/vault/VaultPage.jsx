@@ -1,3 +1,4 @@
+import Invitations from './Invitations.jsx';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Store, Search, RefreshCw, Check, Pause, Play, Eye } from 'lucide-react';
@@ -92,6 +93,8 @@ function Confirmation({ dialog, busy, close, save }) {
 export default function VaultPage({ owner }) {
   const [params, setParams] = useSearchParams();
   const website = params.get('tab') === 'website';
+  const invitations = params.get('tab') === 'invitations';
+  const catalog = !website && !invitations;
   const [visited, setVisited] = useState(website);
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
@@ -183,15 +186,18 @@ export default function VaultPage({ owner }) {
       </section>
       {notice && <p role="status" className="rounded-xl border bg-muted p-3 text-sm">{notice}</p>}
       {state !== 'new' && <>
-        <nav aria-label="Pengurusan Vault" className="flex gap-2">
-          <Button variant={website ? 'outline' : 'default'} aria-pressed={!website}
+        <nav aria-label="Pengurusan Vault" className="flex flex-wrap gap-2">
+          <Button variant={catalog ? 'default' : 'outline'} aria-pressed={catalog}
             onClick={() => setParams({})}>Katalog</Button>
           <Button variant={website ? 'default' : 'outline'} aria-pressed={website}
             onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Website</Button>
+          <Button variant={invitations ? 'default' : 'outline'} aria-pressed={invitations}
+            onClick={() => setParams({ tab: 'invitations' })}>Jemputan</Button>
         </nav>
+        {invitations && <Invitations owner={owner} active={active} store={data.public_id} />}
         {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} active={active} visible={website} /></div>}
       </>}
-      {state !== 'new' && !website && <>
+      {state !== 'new' && catalog && <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {Object.entries(counts).map(([key,value]) => <button key={key} aria-pressed={filter === key}
             className={'rounded-xl border p-3 text-left ' + (filter === key ? 'border-primary bg-primary/10' : 'bg-card')}

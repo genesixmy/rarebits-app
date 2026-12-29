@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findClients, invitation, inviteUrl } from '../src/plugins/vault/invitations.js';
+
+test('invitation search filters by owner and escapes LIKE characters', async () => {
+  const calls = [];
+  const query = {};
+  for (const op of ['from','select','eq','ilike','order','limit']) {
+    query[op] = (...args) => { calls.push([op,...args]); return query; };
+  }
+  assert.deepEqual(await findClients(query,'seller','  '), []);
+  assert.equal(calls.length,0);
+  await findClients(query,'seller','  a_b%  ');
+  assert.deepEqual(calls, [
+    ['from','clients'],['select','id,name,email'],['eq','user_id','seller'],
+    ['ilike','name','%a\\_b\\%%'],['order','name'],['limit',20],
+  ]);
+});
+
+test('only issue submits a contact and status/revoke do not send buyer details', async () => {
+  const client = { rpc: async (name, args) => {
+    assert.equal(name, 'vault_invite_v1');
+    return { data: args };
+  }};
+  for (const action of ['status','revoke','issue']) {
+    const email = 'test@example.invalid';
+    const args = await invitation(client, 'client-id', action, email);
+    assert.deepEqual(args, { p_client: 'client-id', p_action: action,
+      ...(action === 'issue' && { p_channel:'email', p_contact:email }) });
+  }
+  await assert.rejects(invitation(client,'client-id','accept'), /Invalid action/);
+  await assert.rejects(invitation({ rpc: async () => ({ error: true }) },'client-id','issue'), /unavailable/);
+});
+
+test('link is local, single-store and keeps the invitation in a fragment', () => {
+  const token = 'a'.repeat(64);
+  const data = { state: 'pending', store: 'demo', token };
+  assert.equal(inviteUrl('demo',data), 'http://127.0.0.1:3101/invite#invite=' + token);
+  for (const invalid of [{store:'another'}, {state:'linked'}, {state:'expired'}, {token:'wrong'}]) {
+    assert.throws(() => inviteUrl('demo', { ...data, ...invalid }));
+  }
+});

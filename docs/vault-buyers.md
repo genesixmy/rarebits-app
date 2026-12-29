@@ -21,7 +21,7 @@
 
 ## Sebelum sambungan sebenar
 
-Sahkan pengasingan Network Preview 4C.3B, projek Auth pembeli berasingan, keperluan OTP dan URL pulang. Sahkan JWT projek luar melalui server pembeli walaupun gateway RareBits tidak mengenali penerbit itu. Uji sesi sah, luput, ditarik balik dan projek salah. Tetapkan had permintaan, perlindungan log dan senarai origin sebelum membuka laluan. Lengkapkan UI jemputan dan pengesahan identiti bagi checkout. Jangan hidupkan sambungan production sehingga pemulihan pautan akaun dan sejarah pesanan merentas projek disahkan.
+Sahkan pengasingan Network Preview 4C.3B, projek Auth pembeli berasingan, keperluan OTP dan URL pulang. Sahkan JWT projek luar melalui server pembeli walaupun gateway RareBits tidak mengenali penerbit itu. Uji sesi sah, luput, ditarik balik dan projek salah. Tetapkan had permintaan, perlindungan log dan senarai origin sebelum membuka laluan. Sahkan aliran jemputan dengan OTP sebenar dan lengkapkan pengesahan identiti bagi checkout. Jangan hidupkan sambungan production sehingga pemulihan pautan akaun dan sejarah pesanan merentas projek disahkan.
 
 ## Bukti ujian
 
@@ -29,3 +29,13 @@ Sahkan pengasingan Network Preview 4C.3B, projek Auth pembeli berasingan, keperl
 - Migration 105 diuji dalam transaksi ROLLBACK dahulu. SHA-256 semasa pemasangan ialah `ffa0affd11916c780dbacdc3ca01ed73261e875c5726a62571b5816fe4ce82ce`.
 - Dalam [makmal skema](../tests/database/README.md), jalankan vault-buyers.mjs dan vault-orders.mjs bersama suite stok, katalog, produk dan invois. Semua 74 ujian lulus. Runner reservation-race.mjs mengesahkan pemprosesan serentak dengan sesi PostgreSQL yang bertindih. Satu token hanya meluluskan satu tuntutan. Ujian Deno menggunakan respons Auth rekaan.
 - HTTPS staging menggunakan satu penjual rekaan dan dua subjek ujian. Jemputan dibatalkan, bukti salah, penggunaan berulang dan akses pelayar terus ke RPC server ditolak. Pembeli A melihat satu pesanan berbayar, pembeli B tiada pesanan. Invois dipautkan dengan tempahan manual kekal. Selepas pembersihan, kiraan asal pulih dan tiada identiti pembeli, jemputan, pesanan atau acara tertinggal.
+
+## 4G.5 — Jemputan dan akaun pembeli tempatan
+
+Pada 30 Disember 2026, tab **Plugin Vault → Jemputan** menyediakan carian nama untuk pelanggan milik penjual dan status jemputan. Jemputan sedia ada boleh dibatalkan. Kedai Draf kekal Draf. Pautan ujian boleh dijana hanya untuk kedai aktif yang dipadankan secara khusus pada pelayan pembangunan RareBits di port 3002. Menjana semula jemputan membatalkan pautan terdahulu. Salin pautan pada masa ia dipaparkan. Selepas 30 hari jemputan luput dan rekod pelanggan kekal.
+
+**Makmal tempatan** menggunakan `npm run dev:buyers` dalam Vault-App. Buka [log masuk rekaan](http://127.0.0.1:3103/login). Masukkan `pembeli@example.invalid` untuk melihat satu pesanan rekaan atau gunakan **Cuba jemputan pelanggan** dengan `jemputan@example.invalid`. Kod dipaparkan dalam pelayar. Tiada e-mel atau WhatsApp dihantar. Data makmal tidak disimpan apabila pelayan dihentikan.
+
+**Ujian seterusnya** memerlukan projek Supabase Auth pembeli ujian yang berasingan. Tetapkan templat [OTP e-mel](https://supabase.com/docs/guides/auth/auth-email-passwordless) untuk memaparkan kod. Konfigurasi `VAULT_BUYER_TEST_AUTH_REF` dan `VAULT_BUYER_TEST_PUBLIC_KEY` pada fungsi staging sahaja. Sahkan fungsi `vault-buyer` menerima token projek pembeli dan mengesahkannya melalui Auth sebelum sebarang RPC. Permintaan daripada Vault dihantar oleh pelayan tempatan. Uji penolakan token salah, luput atau ditarik balik sebelum membenarkan jemputan. Selepas sambungan disahkan, padankan `VITE_VAULT_BUYER_STORE` dengan ID awam kedai contoh yang digunakan oleh Vault. Pautan menunjuk ke port 3101 pada komputer yang sama. Jangan kongsi dengan pelanggan sebenar.
+
+Ujian tempatan meliputi `node --test tests/vault-invitations.test.js tests/vault-website.test.js` dan suite makmal `tests/database/vault-buyers.mjs`. Sambungan Auth sebenar dan pemautan pesanan checkout kepada sesi pembeli masih belum disahkan.
