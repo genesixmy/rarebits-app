@@ -3,6 +3,8 @@
 For the Vault 4D.3 catalogue, stock and overlapping payment checks, see [the stock test guide](../../docs/vault-stock.md).
 The same local PostgreSQL runner covers [the 4D.4 checkout races](../../docs/vault-checkout.md) using [the 4D.5 checkout migration](../../docs/vault-checkout-holds.md). Test expiry locally through the private sweeper. Scheduling is a separate staging operation.
 
+For [4E orders and payment events](../../docs/vault-orders.md), add `vault-orders.mjs` to the Node tests. The race runner also tests concurrent payment and refund deliveries against migration 104. Run the Deno webhook tests separately.
+
 Run these checks separately from `npm test`. The runner loads a schema-only export and then applies migrations 87 through 97 in memory. The fixture loads pgcrypto in the extensions schema to exercise catalog code generation. Use a schema baseline from before 87. It imports the actual sales and dashboard calculations from the repo. They execute the public schema's PostgreSQL functions, triggers and policies in a disposable PGlite database. No API client or database URL is used by the test. The two Auth identities and API grants are simulated. The checks exercise representative operations under two identities. They do not cover every RPC or deployed grant.
 
 ## Reproduce locally

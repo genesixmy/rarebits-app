@@ -1,0 +1,193 @@
+import Stripe from "npm:stripe@18.5.0";
+import assert from "node:assert/strict";
+import { handle } from "../supabase/functions/vault-stripe-test/handler.ts";
+import { startTestSession } from "../supabase/functions/_shared/vault-test-session.ts";
+
+const secret = "whsec_" + crypto.randomUUID();
+const session = {
+  id: "cs_test_Vault1",
+  mode: "payment",
+  payment_status: "paid",
+  payment_intent: "pi_Example",
+  currency: "myr",
+  amount_total: 3100,
+  metadata: { rarebits_order_id: "order" },
+  livemode: false,
+};
+const refund = {
+  id: "re_Example",
+  status: "succeeded",
+  payment_intent: "pi_Example",
+  currency: "myr",
+  amount: 500,
+  livemode: false,
+};
+async function deliver(
+  type: string,
+  object: object,
+  options = { tamper: false, age: 0, fail: false },
+) {
+  const payload = JSON.stringify({
+    id: "evt_test",
+    livemode: false,
+    object: "event",
+    type,
+    data: { object },
+  });
+  const header = await Stripe.webhooks.generateTestHeaderStringAsync({
+    payload,
+    secret,
+    timestamp: Math.floor(Date.now() / 1000) - options.age,
+    cryptoProvider: Stripe.createSubtleCryptoProvider(),
+  });
+  const calls: unknown[] = [];
+  const req = new Request("https://example.invalid", {
+    method: "POST",
+    body: payload + (options.tamper ? " " : ""),
+    headers: { "stripe-signature": header },
+  });
+  const reply = await handle(req, secret, (id, data) => {
+    if (options.fail) throw Error("retry");
+    calls.push([id, data]);
+    return Promise.resolve();
+  });
+  return { status: reply.status, calls };
+}
+Deno.test("Stripe test signature over original bytes and paid status required", async () => {
+  const kind = "checkout.session.completed";
+  const ok = await deliver(kind, session);
+  assert.deepEqual(ok, {
+    status: 204,
+    calls: [["evt_test", {
+      kind: "paid",
+      session_id: session.id,
+      order_id: "order",
+      currency: "MYR",
+      payment_id: "pi_Example",
+      amount_sen: 3100,
+    }]],
+  });
+  assert.equal(
+    (await deliver(kind, session, { tamper: true, age: 0, fail: false }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await deliver(kind, session, { tamper: false, age: 600, fail: false }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await deliver(kind, { ...session, livemode: true })).status,
+    400,
+  );
+  assert.equal(
+    (await deliver(kind, { ...session, currency: "usd" })).status,
+    400,
+  );
+  assert.equal(
+    (await deliver(kind, { ...session, payment_status: "unpaid" })).calls
+      .length,
+    0,
+  );
+  assert.equal(
+    (await deliver(kind, session, { tamper: false, age: 0, fail: true }))
+      .status,
+    503,
+  );
+  assert.equal(
+    (await handle(
+      new Request("https://example.invalid/success"),
+      secret,
+      () => Promise.reject(),
+    )).status,
+    405,
+  );
+});
+Deno.test("Expiry and completed refunds only", async () => {
+  assert.deepEqual(
+    (await deliver("checkout.session.expired", {
+      ...session,
+      status: "expired",
+      payment_status: "unpaid",
+    })).calls,
+    [["evt_test", {
+      kind: "expired",
+      session_id: session.id,
+      order_id: "order",
+    }]],
+  );
+  assert.equal(
+    (await deliver("refund.created", { ...refund, status: "pending" })).calls
+      .length,
+    0,
+  );
+  assert.deepEqual((await deliver("refund.updated", refund)).calls, [[
+    "evt_test",
+    {
+      kind: "refund",
+      payment_id: "pi_Example",
+      refund_id: refund.id,
+      currency: "MYR",
+      amount_sen: 500,
+    },
+  ]]);
+});
+Deno.test("Test session uses immutable quote, cannot redirect until binding succeeds", async () => {
+  const quote = {
+    order_id: "order",
+    amount_sen: 3100,
+    state: "held",
+    currency: "MYR" as const,
+    session_deadline: Math.floor(Date.now() / 1000) + 1850,
+  };
+  const url = new URL("https://example.invalid/return");
+  const mock = () =>
+    ({
+      create: (
+        params: Stripe.Checkout.SessionCreateParams,
+        opts: Stripe.RequestOptions,
+      ) => {
+        assert.equal(params.expires_at, quote.session_deadline);
+        assert.equal(opts.idempotencyKey, "vault-test-order");
+        assert.equal(params.line_items?.[0].price_data?.unit_amount, 3100);
+        return Promise.resolve({
+          ...session,
+          expires_at: quote.session_deadline,
+          url: "https://checkout.stripe.com/testing",
+        });
+      },
+    }) as unknown as Stripe.Checkout.SessionsResource;
+  await assert.rejects(
+    startTestSession(
+      "sk_live_invalid",
+      quote,
+      url,
+      url,
+      () => Promise.resolve(quote),
+      mock,
+    ),
+  );
+  await assert.rejects(
+    startTestSession(
+      "sk_test_fake",
+      quote,
+      url,
+      url,
+      () => Promise.reject(Error("cannot bind")),
+      mock,
+    ),
+    /cannot bind/,
+  );
+  assert.equal(
+    await startTestSession(
+      "sk_test_fake",
+      quote,
+      url,
+      url,
+      () => Promise.resolve(quote),
+      mock,
+    ),
+    "https://checkout.stripe.com/testing",
+  );
+});
