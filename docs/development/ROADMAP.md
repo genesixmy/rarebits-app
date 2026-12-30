@@ -27,3 +27,13 @@ The first year focuses on reliable daily use by the owner. Tournament work remai
 - Phase 3F passed on isolated Supabase staging. Version 0.1.3 awaits [production signoff](../operations/PRODUCTION_GO_LIVE_SIGNOFF.md#core-production-hold), including migrations 89 through 92 and matching Edge Functions. Keep Tournament changes out of the release.
 
 Run a full sales cycle using representative data. Reconcile stock, invoices and wallet balances independently. Verify public catalog, shared links, reminders and receipts on mobile. Release through main after checking the deployment source, rollback plan and signoff. Track issues found during daily use before expanding plugin scope.
+
+## Phase 4 - Online store
+
+### Planned after [Stripe sandbox verification](../vault-orders.md) — WhatsApp invitations and Google sign-in
+
+- Extend the [buyer invitation flow](../vault-buyers.md) in staging. Sellers can invite a customer with a name and phone number, without entering an email. Open a prefilled WhatsApp message for the seller to review and send. Keep registration optional.
+- Offer **Teruskan dengan Google** first and retain the email magic link as a fallback. Keep buyer access separate from seller access. Preserve the invitation through sign-in without exposing its token to the identity provider.
+- Keep invitations store-specific, revocable, single-use and valid for 30 days. Previews must not redeem them. Expiry leaves the customer, invoices and account intact.
+- Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
+- Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
