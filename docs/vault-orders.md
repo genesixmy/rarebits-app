@@ -66,3 +66,19 @@ Dalam **Vault → Pesanan**, pilih penapis dan buka **Lihat butiran**.
 RPC penjual `vault_seller_orders_v2` menapis sebelum penomboran halaman. `vault_fulfill_order_v1` menyemak sesi penjual, pemilik dan peralihan status selepas mengunci pesanan, invois dan rekod penghantaran. Ia menggunakan rekod kurier yang sama dengan halaman invois. Ia tidak mencipta transaksi jualan, memindahkan wang atau mengubah kuantiti stok. Pembeli berdaftar melihat ringkasan melalui `vault-buyer` dan `vault_buyer_orders_v2`. Nombor penjejakan hanya disertakan bagi penghantaran individu yang telah dipos, diterima atau dikembalikan.
 
 Ujian lokal dalam `tests/database/seller-access.mjs` meliputi dua aliran lengkap dengan data rekaan, akses silang kedai, OTP, pesanan belum dibayar, penjejakan tidak sah dan pengulangan tindakan. Semak juga `node --test tests/vault-buyer.test.ts`. Pratonton HTML luar talian menggunakan data rekaan dalam memori dan tiada pautan ke invois sebenar.
+
+## 4G.6E — Stripe Sandbox pada 31 Disember 2026
+
+Ujian tetamu menggunakan kedai contoh aktif dalam `rarebits-staging`, Vault di port 3101 dan kad rekaan Stripe. Kedai Draf dan production tidak terlibat. Semakan `ready` mengesahkan konfigurasi sahaja. Rekod berikut disahkan melalui acara Stripe, invois dan transaksi staging.
+
+| Senario | Hasil |
+| --- | --- |
+| Kad ujian ditolak | Stok kekal ditempah, tiada invois, tiada transaksi dan baki Wallet kekal RM0. |
+| Kurier ke Sarawak | Robot Mini Biru RM85.50 dan penghantaran RM15. Invois RM100.50 dibayar, satu transaksi dan penghantaran menunggu pos. Stok bebas turun daripada satu kepada sifar. |
+| Ambil sendiri | Robot Mini Merah RM125 tanpa caj atau rekod penghantaran. Invois dibayar dan pesanan menunggu persediaan. Stok bebas turun daripada dua kepada satu. Tempahan lama satu unit kekal. |
+
+Dua acara pembayaran menghasilkan dua invois dan dua transaksi. Baki Wallet perniagaan menjadi RM225.50. Rekod ujian dikekalkan untuk semakan penjual. Gunakan baki dan stok semasa sebagai titik mula bagi ujian berikutnya.
+
+Pautan Stripe yang diterima menggunakan laluan `/g/pay/`. Vault kini menerima laluan ujian itu dan `/c/pay/`. Pelayan tempatan dimuat semula semasa pembaikan, menyebabkan sesi tab tetamu pertama tamat. Sesi Stripe terikat yang sama digunakan untuk menyelesaikan ujian kurier. Ujian ambil sendiri mengesahkan aliran penuh dalam tab asal termasuk kembali ke Vault, paparan bayaran disahkan dan troli kosong.
+
+Semak penghantaran semula acara daripada Dashboard Stripe dengan membandingkan kiraan invois, transaksi, stok dan baki bagi pesanan yang sama. Simpan bukti penghantaran HTTP 2xx di pihak penyedia. Ujian tempatan meliputi pendua, bayaran balik dan luput. Jangan anggap simulasi sebagai bukti penghantaran acara tersebut oleh Stripe.
