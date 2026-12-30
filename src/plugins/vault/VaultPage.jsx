@@ -17,14 +17,14 @@ import { fetchVariantIndex } from '@/lib/inventoryGroups';
 import { groupOffers, offerPage, selectRows, vaultRows } from '@/lib/vaultInventory';
 import { prepare, priceInput, sen, stockLabels } from './offers';
 
-const states = { new: 'Belum disediakan', draft: 'Draf', active: 'Aktif', paused: 'Dijeda' };
-const stages = { ready: 'Diluluskan', hidden: 'Tersembunyi', review: 'Perlu semakan' };
+const states = { new: 'Belum Dicipta', draft: 'Draf', active: 'Aktif', paused: 'Ditutup Sementara' };
+const stages = { ready: 'Diluluskan', hidden: 'Tersembunyi', review: 'Perlu Semakan' };
 const actions = {
-  create: ['Sediakan kedai', 'Kedai bermula dalam mod draf. Tiada produk akan diterbitkan secara automatik.'],
-  activate: ['Aktifkan kedai', 'Semua variasi yang diluluskan akan tersedia melalui API Vault.'],
-  pause: ['Jeda kedai', 'Katalog tidak boleh diakses melalui API sehingga kedai diaktifkan semula. Semua pilihan disimpan.'],
-  unpublish: ['Tarik balik', 'Variasi berikut akan disembunyikan. Stok dan harga inventori kekal.'],
-  publish: ['Sahkan penerbitan', 'Semak nama, penerangan dan atribut yang akan dipaparkan. Pastikan tiada maklumat peribadi.'],
+  create: ['Cipta Kedai', 'Kedai baharu akan disimpan sebagai draf. Anda boleh memilih produk sebelum membuka kedai.'],
+  activate: ['Buka Kedai', 'Pelanggan akan dapat melihat semua produk dan variasi yang telah diluluskan.'],
+  pause: ['Tutup Sementara', 'Pelanggan tidak dapat melihat produk sehingga anda membuka semula kedai. Semua produk dan tetapan akan disimpan.'],
+  unpublish: ['Sembunyikan Produk', 'Pelanggan tidak akan melihat produk yang dipilih. Stok dan harga dalam Inventori kekal.'],
+  publish: ['Terbitkan Produk', 'Semak nama, penerangan dan butiran variasi. Pastikan tiada maklumat peribadi dipaparkan.'],
 };
 const money = amount => amount ? 'RM ' + priceInput(amount) : 'Tiada harga';
 const variant = row => Object.entries(row.content.attributes).map(([k,v]) => k + ' · ' + v).join('  /  ');
@@ -47,11 +47,11 @@ function Confirmation({ dialog, busy, close, save }) {
     <AlertDialog open onOpenChange={open => { if (!open && !busy) close(); }}>
       <AlertDialogContent className="max-h-[90dvh] w-[94vw] max-w-xl grid-rows-[auto_minmax(0,1fr)_auto] gap-4 rounded-2xl p-5">
         <header>
-          <AlertDialogTitle>{action === 'publish' ? 'Pratonton Vault' : actions[action][0]}</AlertDialogTitle>
+          <AlertDialogTitle>{action === 'publish' ? 'Pratonton Produk' : actions[action][0]}</AlertDialogTitle>
           <AlertDialogDescription className="mt-2">
             {actions[action][1]} {action === 'publish' && (state === 'active'
               ? 'Kedai aktif. Perubahan berkuat kuasa serta-merta.'
-              : 'Produk hanya kelihatan selepas kedai diaktifkan.')}
+              : 'Produk akan ditandakan sebagai Diluluskan. Pelanggan hanya dapat melihatnya selepas kedai dibuka.')}
           </AlertDialogDescription>
         </header>
         <div className="min-h-0 space-y-3 overflow-y-auto">
@@ -67,10 +67,10 @@ function Confirmation({ dialog, busy, close, save }) {
                   change={value => setInclude(prev => prev.map((v, j) => j === i ? value : v))} />
                 <p className="whitespace-pre-wrap text-muted-foreground">{row.content.description}</p>
                 <div className="flex flex-wrap justify-between gap-2 font-semibold text-teal-700 dark:text-teal-300">
-                  <span>{stockLabels[row.availability]} · {row.available} unit bebas</span>
+                  <span>{stockLabels[row.availability]} · {row.available} unit tersedia</span>
                   <span>{money(sen(prices[i].trim() || row.base_price))}</span>
                 </div>
-                <label className="block border-t pt-3">Harga Vault (RM)
+                <label className="block border-t pt-3">Harga Online (RM)
                   <input className={input + ' mt-1 w-full'} inputMode="decimal" disabled={busy}
                     placeholder="Ikut harga inventori" value={prices[i]}
                     onChange={e => setPrices(prices.map((p,j) => i === j ? e.target.value : p))} />
@@ -152,8 +152,8 @@ export default function VaultPage({ owner }) {
     }
   }
 
-  if (isError && !data) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
-  if (!data) return <p role="status">Memuatkan katalog Vault…</p>;
+  if (isError && !data) return <div role="alert">Senarai produk gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
+  if (!data) return <p role="status">Memuatkan senarai produk…</p>;
   const { state, ready, total, review } = data;
   const grouped = view ?? data.hasGroups;
   const { current, pages, visible, items, matches } = offerPage(data, grouped, page);
@@ -163,7 +163,7 @@ export default function VaultPage({ owner }) {
   const chosen = items.filter(row => selected.includes(row.item_id));
   const ask = (action, rows = []) => setDialog({ action, rows: rows.slice(0, 40), state, version: data.version });
   const counts = { all: total, ready, review, hidden: total - ready - review };
-  const labels = { all: 'Semua', ...stages, ready: active ? 'Diterbitkan' : 'Diluluskan' };
+  const labels = { all: 'Semua Produk', ...stages, ready: active ? 'Diterbitkan' : 'Diluluskan' };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
@@ -171,8 +171,8 @@ export default function VaultPage({ owner }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <span className="rounded-2xl bg-primary/10 p-3 text-primary"><Store /></span>
-            <div><h1 className="text-2xl font-bold">Pengurusan Vault</h1>
-              <p className="text-sm text-muted-foreground">Kedai · <strong className={active ? 'text-emerald-600' : ''}>{states[state]}</strong></p>
+            <div><h1 className="text-2xl font-bold">Pengurusan Kedai</h1>
+              <p className="text-sm text-muted-foreground">Status kedai · <strong className={active ? 'text-emerald-600' : ''}>{states[state]}</strong></p>
             </div>
           </div>
           <Button disabled={busy} variant={active ? 'outline' : 'default'} onClick={() => ask(storeAction)}>
@@ -180,23 +180,24 @@ export default function VaultPage({ owner }) {
           </Button>
         </div>
         <p className="mt-4 text-sm text-muted-foreground">{state === 'new'
-          ? 'Sediakan kedai untuk memilih produk dan variasi daripada inventori RareBits.'
-          : active ? 'Katalog dibuka melalui API. Jeda kedai untuk menghentikan akses awam.'
-          : 'Katalog ditutup. Anda masih boleh menyemak harga dan meluluskan variasi.'}</p>
-        {data.public_id && <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">Tetapan sambungan</summary>
-          <p className="mt-2 break-all">ID kedai awam · <code>{data.public_id}</code></p>
-          <p className="mt-1 text-muted-foreground">Menutup plugin hanya menyembunyikan pengurusan. Suis kedai mengawal akses API.</p>
+          ? 'Cipta kedai untuk memilih produk dan variasi daripada Inventori RareBits.'
+          : active ? 'Kedai anda sedang dibuka. Pelanggan boleh melihat produk yang telah diterbitkan.'
+          : state === 'paused' ? 'Kedai anda ditutup sementara. Semua produk dan tetapan kedai masih disimpan.'
+          : 'Kedai anda masih dalam persediaan. Lengkapkan profil kedai dan pilih produk sebelum membuka kedai.'}</p>
+        {data.public_id && <details className="mt-3 text-sm"><summary className="cursor-pointer font-medium">Tetapan Teknikal</summary>
+          <p className="mt-2 break-all">ID awam kedai · <code>{data.public_id}</code></p>
+          <p className="mt-1 text-muted-foreground">Menyahaktifkan plugin hanya menyembunyikan menu pengurusan. Untuk menutup kedai, pilih Tutup Sementara.</p>
         </details>}
       </section>
       {notice && <p role="status" className="rounded-xl border bg-muted p-3 text-sm">{notice}</p>}
       {state !== 'new' && <>
-        <nav aria-label="Pengurusan Vault" className="flex flex-wrap gap-2">
+        <nav aria-label="Pengurusan Kedai" className="flex flex-wrap gap-2">
           <Button variant={catalog ? 'default' : 'outline'} aria-pressed={catalog}
-            onClick={() => setParams({})}>Katalog</Button>
+            onClick={() => setParams({})}>Senarai Produk</Button>
           <Button variant={website ? 'default' : 'outline'} aria-pressed={website}
-            onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Website</Button>
+            onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Laman Kedai</Button>
           <Button variant={invitations ? 'default' : 'outline'} aria-pressed={invitations}
-            onClick={() => setParams({ tab: 'invitations' })}>Jemputan</Button>
+            onClick={() => setParams({ tab: 'invitations' })}>Jemputan Pelanggan</Button>
           <Button variant={orders ? 'default' : 'outline'} aria-pressed={orders}
             onClick={() => setParams({ tab: 'orders' })}>Pesanan</Button>
         </nav>
@@ -225,7 +226,7 @@ export default function VaultPage({ owner }) {
         <section className="divide-y rounded-2xl border bg-card">
           {items.length ? <div className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
             <label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="h-4 w-4" checked={chosen.length === items.length}
-              onChange={e => setSelected(e.target.checked ? items.map(r => r.item_id) : [])} /> Pilih halaman ini</label>
+              onChange={e => setSelected(e.target.checked ? items.map(r => r.item_id) : [])} /> Pilih semua di halaman ini</label>
             <span className="text-muted-foreground">{grouped && data.groups.length + ' kumpulan · '}{matches} item</span>
           </div> : <p className="p-8 text-center text-sm text-muted-foreground">{grouped ? 'Tiada kumpulan sepadan. Semak tab Setiap item.' : 'Tiada item untuk paparan ini.'}</p>}
           {visible.map(bucket => <OfferGroup key={bucket.key} bucket={bucket} selected={selected}
@@ -246,11 +247,11 @@ export default function VaultPage({ owner }) {
                   </div>
                 </div>
                 <div><p className="font-semibold tabular-nums">{money(row.override_sen ?? sen(row.base_price))}</p>
-                  <p className="text-xs text-muted-foreground">{row.override_sen ? 'Harga Vault' : 'Ikut inventori'}</p>
+                  <p className="text-xs text-muted-foreground">{row.override_sen ? 'Harga Online' : 'Harga Inventori'}</p>
                 </div>
                 <div className="text-right">
                   <span className={'inline-block rounded-full px-2 py-1 text-xs font-medium ' + (row.stage === 'ready' ? 'bg-emerald-100 text-emerald-900' : row.stage === 'review' ? 'bg-amber-100 text-amber-900' : 'bg-muted text-muted-foreground')}>{labels[row.stage]}</span>
-                  <p className="mt-1 text-xs">{stockLabels[row.availability]} · {row.available} bebas</p>
+                  <p className="mt-1 text-xs">{stockLabels[row.availability]} · {row.available} unit tersedia</p>
                 </div>
               </div>
             </label>
@@ -264,7 +265,7 @@ export default function VaultPage({ owner }) {
         </div>}
         {!!chosen.length && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-lg">
           <span className="mr-auto flex items-center gap-1 text-sm"><Check size={16} />{chosen.length} dipilih{chosen.length > 40 && ' · 40 pertama dahulu'}</span>
-          {chosen.every(row => row.stage !== 'hidden') && <Button variant="outline" disabled={busy} onClick={() => ask('unpublish',chosen)}>Tarik balik</Button>}
+          {chosen.every(row => row.stage !== 'hidden') && <Button variant="outline" disabled={busy} onClick={() => ask('unpublish',chosen)}>Sembunyikan Produk</Button>}
           <Button disabled={busy} onClick={() => ask('publish',chosen)}><Eye className="mr-2 h-4 w-4" />Pratonton</Button>
         </div>}
       </>}

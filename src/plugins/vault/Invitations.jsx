@@ -71,14 +71,14 @@ export default function Invitations({ owner, store, active }) {
     queryFn: () => findClients(supabase, owner, search), enabled: !!search, retry: false, gcTime: 0,
   });
   return <section className="max-w-3xl space-y-4 rounded-2xl border bg-card p-5">
-    <h2 className="text-xl font-bold">Jemput pelanggan ke Vault</h2>
+    <h2 className="text-xl font-bold">Jemput Pelanggan</h2>
     <p className="text-sm">Pembeli mengesahkan e-mel sebelum akaun dipautkan. Jemputan luput selepas 30 hari. Rekod pelanggan dan invois kekal.</p>
     {!configured && <p className="rounded-xl bg-muted p-3 text-sm">
       Sambungan akaun pembeli belum diaktifkan untuk kedai ini. Pautan sebenar belum boleh dijana.
       {local && <a className="ml-1 font-medium text-primary underline" target="_blank" rel="noreferrer noopener"
         href="http://127.0.0.1:3103/login">Cuba jemputan rekaan di makmal pembeli</a>}
     </p>}
-    {!active && <p className="text-sm">Kedai perlu aktif untuk menjana jemputan. Anda masih boleh menyemak atau membatalkan jemputan.</p>}
+    {!active && <p className="text-sm">Buka kedai untuk menjana jemputan. Anda masih boleh menyemak atau membatalkan jemputan.</p>}
     <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setClient(null); setSearch(term.trim()); }}>
       <input value={term} className={input} aria-label="Nama pelanggan" placeholder="Cari nama pelanggan"
         maxLength={80} onChange={e => {setTerm(e.target.value); setClient(null); setSearch('');}} />

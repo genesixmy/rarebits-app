@@ -25,12 +25,12 @@ export async function publicationIndex(client, owner) {
   const ready = await vaultRows(client, owner, 'ready');
   const index = new Map();
   if (ready.state === 'new') return index;
-  const label = { active: 'Diterbitkan', paused: 'Dijeda', draft: 'Draf' }[ready.state];
+  const label = { active: 'Diterbitkan', paused: 'Diluluskan', draft: 'Diluluskan' }[ready.state];
   for (const row of ready.items) index.set(row.item_id, label);
   if (ready.review) {
     const review = await vaultRows(client, owner, 'review');
     if (ready.version !== review.version) throw Error('Vault changed');
-    for (const row of review.items) index.set(row.item_id, 'Perlu semakan');
+    for (const row of review.items) index.set(row.item_id, 'Perlu Semakan');
   }
   return index;
 }

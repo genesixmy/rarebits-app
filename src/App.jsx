@@ -1268,7 +1268,7 @@ function App() {
       '/wallet/receipts': 'Resit Wallet',
       '/knowledge-base': 'Panduan',
       '/plugins': 'Plugin Center',
-      '/plugins/vault': 'Vault Integration',
+      '/plugins/vault': 'Kedai Online',
       '/settings': 'Tetapan',
       '/reminders': 'Peringatan',
     }[location.pathname] || 'Papan Pemuka';

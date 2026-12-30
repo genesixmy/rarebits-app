@@ -45,8 +45,8 @@ export default function WebsitePublication({ owner, visible, active, blocked, vi
       });
       await cache.cancelQueries({ queryKey: key });
       cache.setQueryData(key, result);
-      setMessage(publishing ? 'Versi diterbitkan. Muat semula Vault staging untuk melihat perubahan.'
-        : 'Paparan ditarik balik. Draf dan katalog dikekalkan.');
+      setMessage(publishing ? 'Laman diterbitkan. Muat semula kedai ujian untuk melihat perubahan.'
+        : 'Paparan asas dipulihkan. Draf dan senarai produk dikekalkan.');
     } catch (error) {
       setMessage(error.message === 'VAULT_PROFILE_CHANGED'
         ? 'Profil berubah atau logo tidak dapat disahkan. Semak profil dan cuba lagi.'
@@ -60,7 +60,7 @@ export default function WebsitePublication({ owner, visible, active, blocked, vi
   }
 
   return <section className="space-y-3 rounded-2xl border bg-card p-4 text-sm">
-    <h2 className="font-semibold">Vault staging · {published ? 'Versi ' + published + ' diterbitkan' : 'Belum diterbitkan'}</h2>
+    <h2 className="font-semibold">Kedai ujian · {published ? 'Versi ' + published + ' diterbitkan' : 'Belum diterbitkan'}</h2>
     <p className="text-muted-foreground">
       {published && published !== revision && 'Draf terkini belum diterbitkan. '}
       {active ? 'Kedai aktif. ' : 'Paparan hanya tersedia apabila kedai aktif. '}
@@ -69,18 +69,18 @@ export default function WebsitePublication({ owner, visible, active, blocked, vi
     {revision > 0 && !view.name && <p>Isi nama kedai atau tetapkan nama perniagaan sebelum menerbitkan.</p>}
     <div className="flex flex-wrap gap-2">
       <Button type="button" variant="outline" disabled={blocked || !revision || !view.name || busy}
-        onClick={() => confirm('publish')}>Semak & terbitkan</Button>
+        onClick={() => confirm('publish')}>Semak dan terbitkan</Button>
       {published && <Button type="button" variant="outline" disabled={busy}
-        onClick={() => confirm('withdraw')}>Tarik balik paparan</Button>}
+        onClick={() => confirm('withdraw')}>Pulihkan paparan asas</Button>}
     </div>
     {message && <p role="status">{message}</p>}
     {review && <AlertDialog open onOpenChange={open => { if (!open && !busy) setReview(null); }}>
       <AlertDialogContent className="max-h-[90dvh] w-[94vw] max-w-xl overflow-y-auto break-words rounded-2xl">
-        <AlertDialogTitle>{review.action === 'publish' ? 'Terbitkan draf ke Vault staging?' : 'Tarik balik paparan website?'}</AlertDialogTitle>
+        <AlertDialogTitle>{review.action === 'publish' ? 'Terbitkan draf di kedai ujian?' : 'Kembali ke paparan asas?'}</AlertDialogTitle>
         <AlertDialogDescription>
           {review.action === 'publish'
             ? 'Kandungan berikut boleh dibaca oleh pengunjung apabila kedai aktif. Semak butiran peribadi sebelum mengesahkan.'
-            : 'Vault akan kembali ke paparan asas. Produk masih boleh dilihat jika katalog aktif. Draf tidak dipadam.'}
+            : 'Laman kedai akan kembali ke paparan asas. Pelanggan masih boleh melihat produk jika kedai dibuka. Draf anda kekal disimpan.'}
         </AlertDialogDescription>
         {review.action === 'publish' && <div className="space-y-2 whitespace-pre-wrap text-sm">
           {review.identity.logo && <img className="h-14 w-14 object-contain" alt="Logo" src={review.identity.logo} />}
@@ -100,7 +100,7 @@ export default function WebsitePublication({ owner, visible, active, blocked, vi
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialogCancel disabled={busy} className="mt-0">Batal</AlertDialogCancel>
           <Button type="button" disabled={busy} onClick={apply}>
-            {review.action === 'publish' ? 'Terbitkan ke staging' : 'Sahkan tarik balik'}
+            {review.action === 'publish' ? 'Terbitkan di kedai ujian' : 'Pulihkan paparan asas'}
           </Button>
         </div>
       </AlertDialogContent>

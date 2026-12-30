@@ -74,9 +74,9 @@ export default function Orders() {
     reload(value => value + 1);
   }
 
-  return <section className="space-y-3 text-sm" aria-label="Pesanan Vault">
+  return <section className="space-y-3 text-sm" aria-label="Senarai Pesanan">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-lg font-semibold">Pesanan Vault</h3>
+      <h3 className="text-lg font-semibold">Senarai Pesanan</h3>
       <div className="flex flex-wrap gap-2">
         {!selected && <select aria-label="Tapis pesanan" className="h-10 rounded-lg border bg-background px-3"
           value={queue} onChange={e => { setQueue(e.target.value); show(null, 0); }}>

@@ -32,12 +32,12 @@ test('Reject inconsistent versions and duplicate rows during pagination', async 
   }
 });
 
-test('Inventory distinguishes published, draft, paused and stale approvals', async () => {
-  for (const [state, label] of [['active','Diterbitkan'],['draft','Draf'],['paused','Dijeda']]) {
+test('Inventory labels approved products as published only while the shop is active', async () => {
+  for (const [state, label] of [['active','Diterbitkan'],['draft','Diluluskan'],['paused','Diluluskan']]) {
     const client = { rpc: async (_, args) => ({ data: {
       version: 1, state, matches: 1, review: 1, items:[rows[args.p_filter === 'ready' ? 0 : 1]],
     } }) };
-    assert.deepEqual([...await publicationIndex(client,'seller')], [[0,label],[1,'Perlu semakan']]);
+    assert.deepEqual([...await publicationIndex(client,'seller')], [[0,label],[1,'Perlu Semakan']]);
   }
   assert.equal((await publicationIndex({ rpc: async () => ({ data:{state:'new'} }) }, 'seller')).size, 0);
 });

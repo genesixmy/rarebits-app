@@ -86,7 +86,7 @@ export default function DraftPreview(props) {
     };
     const timer = setTimeout(() => {
       stop();
-      setNote('Pratonton tidak tersedia. Semak pelayan Vault di port 3102.');
+      setNote('Pratonton tidak tersedia. Semak pelayan pratonton di port 3102.');
     }, 45000);
     async function receive(event) {
       if (event.origin !== target || event.source !== popup || event.data !== 'vault-draft-ready') return;
@@ -98,7 +98,7 @@ export default function DraftPreview(props) {
         popup.postMessage({ type: 'vault-draft', ...data }, target);
         setNote('Pratonton dibuka. Buka semula selepas menyunting.');
       } catch {
-        if (pending.current === stop) setNote('Gagal menyediakan pratonton. Semak sambungan dan muat semula katalog.');
+        if (pending.current === stop) setNote('Gagal menyediakan pratonton. Semak sambungan dan muat semula senarai produk.');
       } finally {
         if (pending.current === stop) stop();
       }
@@ -109,7 +109,7 @@ export default function DraftPreview(props) {
 
   return <div className="flex flex-wrap items-center gap-2 text-sm">
     <Button type="button" variant="outline" onClick={openPreview} disabled={props.disabled}>
-      <ExternalLink size={16} className="mr-2" />Pratonton Vault
+      <ExternalLink size={16} className="mr-2" />Pratonton Kedai
     </Button>
     <span role="status" className="text-muted-foreground">{note || 'Draf tempatan · Sehingga 8 produk · Tiada penerbitan'}</span>
   </div>;

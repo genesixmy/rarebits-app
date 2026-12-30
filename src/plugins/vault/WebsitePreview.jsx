@@ -12,8 +12,8 @@ export function Featured({ draft, choices, products, update }) {
   }
   const remaining = products.filter(p => !draft.featured.includes(p.key));
   return <div className="space-y-3">
-    <h3 className="font-semibold">Produk pilihan · {choices.length}/3</h3>
-    <p className="text-sm text-muted-foreground">Setiap kumpulan variasi dikira sekali. Gambar diambil daripada katalog yang diluluskan.</p>
+    <h3 className="font-semibold">Produk Pilihan · {choices.length}/3</h3>
+    <p className="text-sm text-muted-foreground">Setiap kumpulan variasi dikira sekali. Gambar diambil daripada produk yang diluluskan.</p>
     {choices.map((product, i) => <div key={draft.featured[i]} className="flex items-center gap-1 rounded-xl border pl-3 text-sm">
       <span className="min-w-0 flex-1 break-words py-2">{i + 1}. {product?.name ?? 'Tidak lagi diluluskan'}</span>
       {[[ArrowUp, 'Naik', -1], [ArrowDown, 'Turun', 1], [X, 'Buang', 0]].map(([Icon, label, delta]) =>
@@ -24,11 +24,11 @@ export function Featured({ draft, choices, products, update }) {
           <Icon size={16} />
         </button>)}
     </div>)}
-    {!products.length ? <p className="text-sm">Luluskan produk di tab Katalog dahulu.</p>
+    {!products.length ? <p className="text-sm">Luluskan produk di tab Senarai Produk dahulu.</p>
       : choices.length < 3 && !!remaining.length && <select aria-label="Tambah produk pilihan"
         className="h-11 w-full min-w-0 rounded-xl border bg-background px-2 text-sm" value=""
         onChange={e => change([...draft.featured, e.target.value])}>
-        <option value="" disabled>Pilih produk untuk banner</option>
+        <option value="" disabled>Pilih produk untuk sepanduk</option>
         {remaining.map(p => <option key={p.key} value={p.key}>{p.name}{p.variants > 1 ? ' · ' + p.variants + ' variasi' : ''}</option>)}
       </select>}
   </div>;

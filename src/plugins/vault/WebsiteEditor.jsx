@@ -31,7 +31,7 @@ function Shortcut({ tab, children }) {
 function Questions({ faq, change }) {
   const edit = (i, field, value) => change(faq.map((item, n) => n === i ? { ...item, [field]: value } : item));
   return <section className={card}>
-    <h2 className="font-semibold">Soalan lazim · {faq.length}/10</h2>
+    <h2 className="font-semibold">Soalan Lazim · {faq.length}/10</h2>
     {faq.map(({ question, answer }, i) => <div className="space-y-2 border-t pt-3" key={i}>
       <Field label={'Soalan ' + (i + 1)} value={question} change={v => edit(i, 'question', v)} maxLength={160} required />
       <Field label={'Jawapan ' + (i + 1)} value={answer} change={v => edit(i, 'answer', v)} maxLength={800} rows={3} required />
@@ -66,7 +66,7 @@ export default function WebsiteEditor({ owner, visible, active }) {
   if (!query.data || !profile.data) {
     return query.isError || profile.isError
       ? <p role="alert">Draf atau profil gagal dimuatkan. <Button onClick={retry}>Cuba lagi</Button></p>
-      : <p role="status">Memuatkan draf website…</p>;
+      : <p role="status">Memuatkan draf laman kedai…</p>;
   }
 
   const { products } = query.data;
@@ -101,7 +101,7 @@ export default function WebsiteEditor({ owner, visible, active }) {
       await cache.cancelQueries({ queryKey: key });
       cache.setQueryData(key, saved);
       setEdits(null);
-      setNotice('Draf disimpan. Website awam kekal seperti sedia ada.');
+      setNotice('Draf disimpan. Paparan pelanggan belum berubah.');
     } catch (error) {
       setNotice(error.message === 'VAULT_STALE' ? 'Draf telah berubah. Semak versi terkini.'
         : 'Draf gagal disimpan. Semak sambungan dan pilihan produk.');
@@ -112,7 +112,7 @@ export default function WebsiteEditor({ owner, visible, active }) {
   }
 
   return <form onSubmit={save} className="space-y-4">
-    <p className={hint}>Suntingan kekal peribadi sehingga anda mengesahkan penerbitan ke Vault staging.</p>
+    <p className={hint}>Hanya anda boleh melihat draf ini sehingga anda menerbitkannya di kedai ujian.</p>
     <DraftPreview owner={owner} business={business} draft={draft} products={products} view={view}
       disabled={busy || query.isError || profile.isError || view.featured.some(p => !p)} />
     <WebsitePublication owner={owner} active={active} visible={visible} view={view} draft={draft}
@@ -121,9 +121,9 @@ export default function WebsiteEditor({ owner, visible, active }) {
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <section className={card}>
-          <h2 className="font-semibold">Identiti kedai</h2>
+          <h2 className="font-semibold">Profil Kedai</h2>
           <p className={hint + ' break-words'}>Profil perniagaan · {business.company_name || 'Belum ditetapkan'}</p>
-          <Field label="Nama paparan khas" placeholder={business.company_name || 'Ikut nama perniagaan'} {...bind('name')} maxLength={80} />
+          <Field label="Nama kedai" placeholder={business.company_name || 'Ikut nama perniagaan'} {...bind('name')} maxLength={80} />
           <p className={hint}>Kosongkan untuk ikut nama dalam profil perniagaan.</p>
           <Field label="Slogan" {...bind('tagline')} maxLength={100} />
           {toggle('logo', 'Gunakan logo perniagaan', business.logo_url && 'Tersedia')}
@@ -133,15 +133,15 @@ export default function WebsiteEditor({ owner, visible, active }) {
           <Shortcut tab="business">Edit profil perniagaan</Shortcut>
         </section>
         <section className={card}>
-          <h2 className="font-semibold">Banner utama</h2>
+          <h2 className="font-semibold">Sepanduk Utama</h2>
           <Field label="Tajuk" {...bind('headline')} placeholder="Koleksi pilihan" rows={2} maxLength={100} />
           <Field label="Penerangan ringkas" {...bind('description')} rows={3} maxLength={360} />
-          <Field label="Teks butang ke katalog" {...bind('button')} placeholder="Terokai koleksi" maxLength={36} />
+          <Field label="Teks butang ke senarai produk" {...bind('button')} placeholder="Terokai koleksi" maxLength={36} />
           <Featured draft={draft} choices={view.featured} products={products} update={update} />
         </section>
         <Questions faq={draft.faq} change={value => update('faq', value)} />
         <section className={card}>
-          <h2 className="font-semibold">Polisi kedai</h2>
+          <h2 className="font-semibold">Polisi Kedai</h2>
           <p className={hint}>Kadar dan promosi diurus di Tetapan Penghantaran. Isi penerangan tambahan sahaja.</p>
           {Object.entries(policyLabels).map(([key, label]) =>
             <Field key={key} label={label} {...bind(key)} rows={4} maxLength={1600} />)}
@@ -150,10 +150,10 @@ export default function WebsiteEditor({ owner, visible, active }) {
       <aside className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
         <WebsitePreview draft={draft} view={view} />
         <section className={card}>
-          <h2 className="font-semibold">Penghantaran RareBits</h2>
+          <h2 className="font-semibold">Kaedah Penghantaran</h2>
           {rates.length ? <ul className="space-y-2 text-sm">{rates.map(line => <li key={line}>{line}</li>)}</ul>
             : <p className={hint}>Tiada kaedah penghantaran aktif.</p>}
-          <Shortcut tab="shipping">Edit penghantaran</Shortcut>
+          <Shortcut tab="shipping">Urus penghantaran</Shortcut>
         </section>
       </aside>
     </div>

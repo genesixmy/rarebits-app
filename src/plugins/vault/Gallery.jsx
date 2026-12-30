@@ -52,7 +52,7 @@ export default function Gallery({ row, checked, busy, change, report }) {
         <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border p-2 text-sm">
           <input type="checkbox" className="h-4 w-4" checked={checked} disabled={busy || (!ready && !checked)}
             onChange={e => change(e.target.checked)} />
-          Sertakan gambar ini di Vault
+          Paparkan gambar ini di kedai
         </label>
         {failed ? <p role="alert" className="text-destructive">Gambar gagal dimuatkan. Semak inventori atau terbitkan tanpa gambar.</p>
           : !ready && <p role="status">Memuatkan gambar…</p>}
