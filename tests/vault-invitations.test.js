@@ -17,6 +17,23 @@ test('invitation search filters by owner and escapes LIKE characters', async () 
   ]);
 });
 
+test('one letter starts an owner-scoped suggestion request that can be cancelled', async () => {
+  const { signal } = new AbortController();
+  const data = [{ id: '1', name: 'Aina', email: null }];
+  const query = {
+    data,
+    from() { return this; },
+    select() { return this; },
+    eq(field, owner) { assert.deepEqual([field, owner], ['user_id', 'seller']); return this; },
+    ilike(field, pattern) { assert.deepEqual([field, pattern], ['name', '%a%']); return this; },
+    order() { return this; },
+    limit(n) { assert.equal(n, 20); return this; },
+    abortSignal(value) { this.signal = value; return this; },
+  };
+  assert.deepEqual(await findClients(query, 'seller', ' a ', signal), data);
+  assert.equal(query.signal, signal);
+});
+
 test('only issue submits a contact and status/revoke do not send buyer details', async () => {
   const client = { rpc: async (name, args) => {
     assert.equal(name, 'vault_invite_v1');

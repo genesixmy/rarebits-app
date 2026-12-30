@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
@@ -63,12 +63,21 @@ export default function Invitations({ owner, store, active }) {
   const [term, setTerm] = useState('');
   const [search, setSearch] = useState('');
   const [client, setClient] = useState(null);
+  const keyword = term.trim();
+
+  useEffect(() => {
+    if (!keyword || client || keyword === search) return;
+    const timer = setTimeout(() => setSearch(keyword), 200);
+    return () => clearTimeout(timer);
+  }, [keyword, client, search]);
+
   const local = import.meta.env.DEV && window.location.origin === 'http://127.0.0.1:3002' &&
     import.meta.env.VITE_SUPABASE_URL === 'https://wjmuqyzwccaaydpkipnb.supabase.co';
   const configured = local && store && store === import.meta.env.VITE_VAULT_BUYER_STORE;
   const query = useQuery({
     queryKey: ['vault-invite-clients', owner, search],
-    queryFn: () => findClients(supabase, owner, search), enabled: !!search, retry: false, gcTime: 0,
+    queryFn: ({ signal }) => findClients(supabase, owner, search, signal),
+    enabled: !!search, retry: false, gcTime: 0,
   });
   return <section className="max-w-3xl space-y-4 rounded-2xl border bg-card p-5">
     <h2 className="text-xl font-bold">Jemput Pelanggan</h2>
@@ -79,16 +88,33 @@ export default function Invitations({ owner, store, active }) {
         href="http://127.0.0.1:3103/login">Cuba jemputan rekaan di makmal pembeli</a>}
     </p>}
     {!active && <p className="text-sm">Buka kedai untuk menjana jemputan. Anda masih boleh menyemak atau membatalkan jemputan.</p>}
-    <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setClient(null); setSearch(term.trim()); }}>
-      <input value={term} className={input} aria-label="Nama pelanggan" placeholder="Cari nama pelanggan"
-        maxLength={80} onChange={e => {setTerm(e.target.value); setClient(null); setSearch('');}} />
-      <Button disabled={!term.trim()}>Cari</Button>
+    <form className="flex gap-2" onSubmit={event => {
+      event.preventDefault();
+      if (!keyword) return;
+      setClient(null);
+      if (search !== keyword) setSearch(keyword);
+      else if (!query.isFetching) query.refetch();
+    }}>
+      <input value={term} className={input + ' min-w-0'} aria-label="Nama pelanggan" placeholder="Cari nama pelanggan"
+        autoComplete="off" maxLength={80} onChange={event => {
+          setTerm(event.target.value);
+          setClient(null);
+          setSearch('');
+        }} />
+      <Button type="submit" disabled={!keyword}>Cari</Button>
     </form>
     {search && !client && <div className="space-y-2 text-sm">
-      {query.isError ? <p role="alert">Carian gagal. Cuba semula.</p> : query.isFetching ? <p>Mencari…</p> :
-        query.data?.length ? query.data.map(c => <button key={c.id} className="block w-full break-words rounded-xl border p-3 text-left hover:bg-muted"
-          onClick={() => setClient(c)}>{c.name} · {c.email || 'Tiada e-mel'}</button>) : <p>Tiada padanan.</p>}
-      {query.data?.length === 20 && <p>20 padanan pertama. Perincikan nama jika perlu.</p>}
+      {query.isError ? <p role="alert">Carian gagal. Tekan Cari untuk mencuba semula.</p> :
+        query.isFetching ? <p role="status">Mencari…</p> :
+        query.data?.length ? <>
+          <ul className="max-h-72 space-y-2 overflow-y-auto" aria-label="Cadangan pelanggan">
+            {query.data.map(c => <li key={c.id}>
+              <button type="button" className="block w-full break-words rounded-xl border p-3 text-left hover:bg-muted focus-visible:bg-muted"
+                onClick={() => { setClient(c); setSearch(''); }}>{c.name} · {c.email || 'Tiada e-mel'}</button>
+            </li>)}
+          </ul>
+          {query.data.length === 20 && <p>20 padanan pertama. Perincikan nama jika perlu.</p>}
+        </> : <p role="status">Tiada padanan.</p>}
     </div>}
     {client && <>
       <p className="break-words">{client.name} · {client.email || 'Tiada e-mel'}</p>

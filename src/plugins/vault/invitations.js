@@ -1,9 +1,11 @@
 // Email only until a separate verified phone provider is available.
-export async function findClients(client, owner, term) {
+export async function findClients(client, owner, term, signal) {
   const literal = term.trim().replace(/[\\%_]/g, '\\$&');
   if (!literal) return [];
-  const { data, error } = await client.from('clients').select('id,name,email')
+  const request = client.from('clients').select('id,name,email')
     .eq('user_id', owner).ilike('name', '%' + literal + '%').order('name').limit(20);
+  if (signal) request.abortSignal(signal);
+  const { data, error } = await request;
   if (error) throw error;
   return data;
 }
