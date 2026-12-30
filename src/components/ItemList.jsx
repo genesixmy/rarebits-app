@@ -366,16 +366,18 @@ const ItemList = ({
   clients = []
 }) => {
   const viewKey = 'rarebits:inventory-view:' + owner;
-  const [grouped, setGrouped] = useState(() => {
-    try { return localStorage.getItem(viewKey) !== 'items'; } catch { return true; }
+  const [view, setView] = useState(() => {
+    try { return localStorage.getItem(viewKey); } catch { return null; }
   });
+  const grouped = view === 'groups' || (!view && links.size > 0);
+  const rows = inventoryRows(items, links, grouped, byAge);
   const [isSelectMode, setIsSelectMode] = useState(false);
   const [selectedItems, setSelectedItems] = useState(new Map());
   const navigate = useNavigate();
   const { toast } = useToast();
   const selectedCount = selectedItems.size;
 
-  if (items.length === 0 && selectedCount === 0) {
+  if (!filtered && !items.length && selectedCount === 0) {
     return (
       <motion.div
         initial={{ opacity: 0 }}
@@ -443,9 +445,13 @@ const ItemList = ({
   };
 
   function changeView(value) {
-    setGrouped(value);
+    if (value === grouped) return;
+    // An ungrouped selection must not be added to an invoice from the groups tab.
+    if (value) setSelectedItems(previous => new Map([...previous].filter(([id]) => links.has(id))));
+    const next = value ? 'groups' : 'items';
+    setView(next);
     try {
-      localStorage.setItem(viewKey, value ? 'groups' : 'items');
+      localStorage.setItem(viewKey, next);
     } catch { /* Keep the in-memory choice if browser storage is unavailable. */ }
   }
 
@@ -476,6 +482,7 @@ const ItemList = ({
           <Button
             variant="default"
             size="sm"
+            disabled={!rows.length}
             onClick={handleEnterSelectMode}
             className="h-10 rounded-xl border-0 px-4 text-white brand-gradient brand-gradient-hover"
           >
@@ -490,15 +497,22 @@ const ItemList = ({
       </div>
 
       <motion.div layout className={grid}>
-        {inventoryRows(items, links, grouped, byAge).map((entry, index) => entry.item
+        {rows.map((entry, index) => entry.item
           ? renderItem(entry.item, index)
           : <GroupRow key={entry.group.id + '-' + searching} entry={entry} filtered={filtered}
               searching={searching} selectedItems={selectedItems} renderItem={renderItem} />)}
       </motion.div>
 
-      {items.length === 0 && (
-        <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
-          Tiada item untuk paparan semasa. Laras carian atau penapis untuk lihat semula item dipilih.
+      {!rows.length && (
+        <div role="status" className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+          {grouped ? (
+            <>
+              <p>{filtered ? 'Tiada kumpulan sepadan dengan carian atau penapis.' : 'Belum ada kumpulan variasi.'}</p>
+              <Button type="button" variant="link" className="mt-1" onClick={() => changeView(false)}>
+                Lihat setiap item
+              </Button>
+            </>
+          ) : 'Tiada item sepadan. Laras carian atau penapis anda.'}
         </div>
       )}
 

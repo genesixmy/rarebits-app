@@ -46,6 +46,43 @@ async function state(step, stock, balance, status, total, postings) {
   console.log('PASS', step, { stock, balance, status, total, postings });
 }
 
+async function checkOptionalClientEmail() {
+  await page.goto(origin + '/clients');
+  const form = page.locator('form').filter({ has:page.getByPlaceholder('cth: John Doe') });
+  const add = async (name, email = '') => {
+    await button('Tambah Pelanggan').click();
+    await form.getByPlaceholder('cth: John Doe').fill(name);
+    await form.locator('[type=email]').fill(email);
+    if (name === 'No email A') {
+      await form.getByPlaceholder('cth: 012-3456789').fill('0123456789');
+      await form.getByPlaceholder(/Jalan ABC/).fill('Alamat rekaan');
+    }
+    await form.getByRole('button',{name:'Simpan'}).click();
+  };
+  // Some pre-hotfix installations already have a client with an empty string.
+  await db.exec("INSERT INTO clients(user_id,name,email) VALUES(auth.uid(),'Legacy blank','')");
+  for (const name of ['No email A','No email B']) {
+    await add(name);
+    await form.waitFor({state:'hidden'});
+  }
+  const mail = 'client@example.invalid';
+  await add('With email',mail);
+  await form.waitFor({state:'hidden'});
+  await add('Duplicate',mail);
+  await visible('E-mel ini sudah digunakan');
+  assert(!((await text()).includes('uq_clients_user_email')));
+  await form.getByRole('button',{name:'Batal'}).click();
+  await page.getByRole('row').filter({hasText:'With email'}).getByRole('button').click();
+  await page.getByRole('menuitem',{name:'Sunting'}).click();
+  await form.locator('[type=email]').fill('');
+  await form.getByRole('button',{name:'Kemas Kini'}).click();
+  await form.waitFor({state:'hidden'});
+  assert.equal((await db.query("SELECT * FROM clients WHERE email IS NULL AND name IN ('No email A','No email B','With email')")).rows.length,3);
+  assert.equal((await db.query("SELECT 1 FROM clients c JOIN client_phones p ON p.client_id=c.id JOIN client_addresses a ON a.client_id=c.id WHERE c.name='No email A' AND p.phone_number='0123456789' AND a.address='Alamat rekaan'")).rows.length,1);
+  await db.exec("DELETE FROM clients WHERE name IN ('Legacy blank','No email A','No email B','With email')");
+  console.log('PASS optional client email, phone, address, duplicate message and clearing email');
+}
+
 async function checkPageScroll() {
   const desktop = page.viewportSize();
   // Keep both pages scrollable even with only one item in the fixture.
@@ -312,6 +349,9 @@ try {
       const json = await handle(req);
       return route.fulfill({ status: 200, json, headers: { 'access-control-allow-origin': origin } });
     } catch (e) {
+      if (url.pathname.endsWith('/clients') && e.code === '23505' && e.message.includes('uq_clients_user_email')) {
+        return route.fulfill({status:409,json:{code:e.code,message:e.message},headers:{'access-control-allow-origin':origin}});
+      }
       console.log('Unexpected API error', url.pathname, e.message);
       errors.push(e.message);
       return route.fulfill({ status: 400, json: { message: e.message } });
@@ -333,6 +373,9 @@ try {
   const password = page.locator('input[type=password]');
   await password.fill('test-password');
   await password.press('Enter');
+  await button('Tambah Item').waitFor();
+  await checkOptionalClientEmail();
+  await page.goto(origin + '/inventory');
   await button('Tambah Item').waitFor();
   const { version } = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
   await visible('RareBits Bisness Versi ' + version);
@@ -562,15 +605,24 @@ try {
   const groupButton = page.getByRole('button', { name:/Core ID.*20 variasi/ });
   await groupButton.waitFor();
   assert.equal(await groupButton.getAttribute('aria-expanded'),'false');
+  const standalone = page.getByRole('heading',{ name:itemName, exact:true });
+  assert.equal(await standalone.count(),0);
   await groupButton.click();
   await visible('Core ID — Rider / Boxed');
+  assert.equal(await standalone.count(),0);
   await button('Setiap item').click();
+  await standalone.waitFor();
   await page.reload();
   await visible('Core ID — Rider / Boxed');
   assert.equal(await button('Setiap item').getAttribute('aria-pressed'),'true');
   await button('Berkumpulan').click();
   await groupButton.waitFor();
   const searchGroup = page.getByPlaceholder('Cari nama, SKU, kategori atau lokasi...');
+  await searchGroup.fill(itemName);
+  await visible('Tiada kumpulan sepadan');
+  await button('Lihat setiap item').click();
+  await standalone.waitFor();
+  await button('Berkumpulan').click();
   await searchGroup.fill('Boxed');
   await visible('1 variasi sepadan','Core ID — Rider / Boxed');
   assert.equal(await page.getByRole('heading',{name:/Core ID — Rider \/ Loose/}).count(),0);

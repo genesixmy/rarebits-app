@@ -22,14 +22,12 @@ export function variantMatches(link, term) {
 
 // Work only with filtered items. Each row keeps its original identity for sales and editing.
 export function inventoryRows(items, links, grouped, byAge) {
+  if (!grouped) return items.map(item => ({ item }));
   const rows = [];
   const groups = new Map();
   for (const item of items) {
-    const group = grouped && links.get(item.id)?.product_groups;
-    if (!group) {
-      rows.push({ item });
-      continue;
-    }
+    const group = links.get(item.id)?.product_groups;
+    if (!group?.id) continue;
     if (!groups.has(group.id)) {
       const entry = { group, children: [], available: 0, held: 0 };
       groups.set(group.id, entry);
