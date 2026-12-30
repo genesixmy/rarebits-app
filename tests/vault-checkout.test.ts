@@ -7,6 +7,7 @@ const config = {
   store: crypto.randomUUID(),
   gate: "a".repeat(64),
   service: "mock-server",
+  webhookConfigured: true,
   testKey: "sk_test_" + "a".repeat(20),
 };
 const token = "test." +
@@ -60,6 +61,14 @@ Deno.test("Reject browser, foreign shop, injected totals, non-staging and non-te
   ) {
     assert.equal((await handle(post(body), config, noRpc)).status, 400);
   }
+  assert.equal(
+    (await handle(
+      post(payload),
+      { ...config, webhookConfigured: false },
+      noRpc,
+    )).status,
+    503,
+  );
   for (const testKey of ["", "sk_live_invalid", "pk_test_invalid"]) {
     const ctx = { ...config, testKey };
     assert.equal((await handle(post(payload), ctx, noRpc)).status, 503);

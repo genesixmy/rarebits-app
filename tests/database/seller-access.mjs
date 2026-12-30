@@ -97,6 +97,7 @@ before(async () => {
   await db.exec(migration('20261230000114_vault_checkout_order'));
   await db.exec(migration('20261230000115_vault_order_details'));
   await db.exec(migration('20261230000116_vault_test_payment'));
+  await db.exec(migration('20261230000117_vault_stripe_events'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -490,4 +491,79 @@ scenario('Stripe test start is owner-scoped and only a matching bind extends a c
   for (const table of ['invoices','transactions','rarebits_internal.vault_events']) {
     assert.equal(await one('SELECT count(*)::int v FROM '+table),0);
   }
+});
+
+// Simulate PostgREST's service JWT after migrations 110–116, without a seller session.
+for (const late of [false,true]) scenario(late ? 'expired test checkout and late payment require review' :
+  'verified test events post one delivery, preserve buyer history and refund once',async()=>{
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
+    VALUES(auth.uid(),'Robot','tersedia',5,5,31,'RB-103'); ${publish}`);
+  await operator();
+  const shop=await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const variant=await one('SELECT id v FROM rarebits_internal.vault_listings');
+  const request=await one('SELECT gen_random_uuid() v');
+  const policy={version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
+    ['peninsula','sabah','sarawak','labuan'].map(zone=>[zone,{enabled:true,free:zone==='peninsula',rateSen:800}]))};
+  await db.query('INSERT INTO invoice_settings(user_id,shipping_policy) VALUES ($1,$2)',[owner,policy]);
+  const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const read=(who=buyer)=>one('SELECT vault_payment_status_v1($1,$2,$3) v',[shop,request,who]);
+  const event=(id,payload,store=shop)=>one('SELECT vault_stripe_event_v1($1,$2,$3) v',[store,id,payload]);
+  const history=async()=> (await one('SELECT vault_buyer_orders_v1($1,$2,$3) v',[shop,issuer,buyer])).orders;
+  await login(owner);
+  await denied(()=>read());
+  await denied(()=>event('evt_Test',{}));
+  await db.exec('SET ROLE anon');
+  await denied(()=>read());
+  await denied(()=>event('evt_Test',{}));
+  await operator();
+  await db.exec(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+      $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
+      $$ SELECT current_setting('request.jwt.claims',true)::jsonb->>'role' $$;
+    RESET request.jwt.claim.sub; SET request.jwt.claims='{"role":"service_role"}'; SET ROLE service_role`);
+  await one("SELECT vault_buyer_v1($1,$2,$3,'Demo',$4) v",[shop,issuer,buyer,mail(buyer)]);
+  await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,request,[{variant_id:variant,qty:1,price_sen:3100}]]);
+  const person={name:'Demo',phone:'0123456789',email:mail(buyer),method:'delivery',
+    address:'Test road',city:'Ipoh',postcode:'30000',state:'Perak'};
+  await one("SELECT vault_checkout_order_v2($1,$2,'confirm',$3,'peninsula',3900,$4) v",[shop,request,buyer,person]);
+  const quote=await one("SELECT vault_test_payment_v1($1,$2,$3,'start') v",[shop,request,buyer]);
+  const session={order_id:quote.order_id,session_id:'cs_test_Demo',currency:'MYR',amount_sen:3900,expires_at:quote.session_deadline};
+  const paid={kind:'paid',order_id:quote.order_id,session_id:session.session_id,payment_id:'pi_Demo',currency:'MYR',amount_sen:3900};
+  const expired={kind:'expired',order_id:quote.order_id,session_id:session.session_id};
+  const refund={kind:'refund',refund_id:'re_Demo',payment_id:'pi_Demo',currency:'MYR',amount_sen:500};
+  await denied(()=>event('evt_Test',paid),/no rows/);
+  await one("SELECT vault_test_payment_v1($1,$2,$3,'bind',$4) v",[shop,request,buyer,session]);
+  await denied(()=>event('evt_Test',paid,other),/no rows/);
+  await denied(()=>read(null),/different buyer/);
+  await denied(()=>event('evt_Test',{...paid,amount_sen:3800}),/amount mismatch/);
+  await denied(()=>event('evt_Refund',refund),/no rows/);
+  assert.equal((await read()).state,'held');
+  if(late){
+    await event('evt_Expired',expired);
+    assert.equal((await read()).state,'expired');
+  }
+  await event('evt_Test',paid);
+  await event('evt_Test',paid);
+  await event('evt_Retry',paid);
+  const status=await read();
+  assert.equal(status.state,late?'review':'paid');
+  assert.doesNotMatch(JSON.stringify(status),/cs_test_|pi_Demo|invoice_id|request_id|recipient/);
+  assert.equal((await history())[0].state,status.state);
+  if(!late){
+    await event('evt_Expired',expired);
+    assert.equal((await read()).state,'paid');
+    await event('evt_Refund',refund);
+    await event('evt_Refund2',refund);
+    assert.equal((await read()).state,'partially_refunded');
+    assert.equal((await history())[0].refunded_sen,500);
+  }
+  await operator();
+  assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-103'"),late?5:4);
+  assert.equal(await one("SELECT count(*)::int v FROM invoices WHERE client_id IS NOT NULL AND status='paid'"),late?0:1);
+  assert.equal(await one("SELECT count(*)::int v FROM transactions WHERE type='sale' AND amount=39"),late?0:1);
+  assert.equal(await one("SELECT balance::int v FROM wallets WHERE name='Legacy'"),late?37:71);
+  assert.equal(await one('SELECT count(*)::int v FROM inventory_reservations'),0);
+  await login(owner);
+  assert.equal((await one('SELECT vault_seller_orders_v1() v')).orders[0].state,late?'review':'partially_refunded');
 });

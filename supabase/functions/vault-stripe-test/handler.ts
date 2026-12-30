@@ -15,7 +15,10 @@ export async function handle(
   const reply = (status: number) =>
     new Response(null, { status, headers: { "Cache-Control": "no-store" } });
   if (request.method !== "POST") return reply(405);
-  if (!secret.startsWith("whsec_")) return reply(503);
+  if (request.headers.has("origin") || new URL(request.url).search) {
+    return reply(400);
+  }
+  if (!/^whsec_[a-zA-Z0-9_-]{16,}$/.test(secret)) return reply(503);
   const signature = request.headers.get("stripe-signature");
   if (!signature || !request.body) return reply(400);
   if (Number(request.headers.get("content-length")) > maxBytes) {
@@ -47,7 +50,9 @@ export async function handle(
     return reply(400);
   }
   if (
+    !event || !/^evt_[A-Za-z0-9]{1,160}$/.test(event.id) ||
     event.livemode !== false || event.account ||
+    typeof event.data?.object !== "object" ||
     !event.data?.object || !("livemode" in event.data.object) ||
     event.data.object.livemode !== false
   ) return reply(400);
@@ -59,14 +64,20 @@ export async function handle(
       const session = event.data.object;
       const order = session.metadata?.rarebits_order_id;
       if (!order) return reply(204);
-      if (session.mode !== "payment" || !session.id.startsWith("cs_test_")) {
+      if (
+        session.mode !== "payment" ||
+        !/^cs_test_[a-zA-Z0-9]{1,160}$/.test(session.id) ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(order)
+      ) {
         return reply(400);
       }
       payload = { order_id: order, session_id: session.id, kind: "expired" };
       if (event.type !== "checkout.session.expired") {
         if (session.payment_status !== "paid") return reply(204);
         if (
+          session.status !== "complete" ||
           typeof session.payment_intent !== "string" ||
+          !/^pi_[A-Za-z0-9]{1,160}$/.test(session.payment_intent) ||
           session.currency !== "myr" ||
           !Number.isSafeInteger(session.amount_total) ||
           !session.amount_total || session.amount_total < 1
@@ -78,7 +89,9 @@ export async function handle(
           amount_sen: session.amount_total,
           currency: "MYR",
         };
-      } else if (session.status !== "expired") return reply(400);
+      } else if (
+        session.status !== "expired" || session.payment_status !== "unpaid"
+      ) return reply(400);
       break;
     }
     case "refund.created":
@@ -87,6 +100,8 @@ export async function handle(
       if (refund.status !== "succeeded") return reply(204);
       if (
         typeof refund.payment_intent !== "string" ||
+        !/^pi_[A-Za-z0-9]{1,160}$/.test(refund.payment_intent) ||
+        !/^re_[A-Za-z0-9]{1,160}$/.test(refund.id) ||
         refund.currency !== "myr" ||
         !Number.isSafeInteger(refund.amount) || refund.amount < 1
       ) return reply(400);

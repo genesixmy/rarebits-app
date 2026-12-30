@@ -33,3 +33,21 @@
 - Tindakan `start` menetapkan masa tamat tetap 1,850 saat selepas percubaan pertama. Stok masih mengikut tempahan biasa sehingga `bind` berjaya. Selepas itu stok dipegang dua minit lagi selepas tamat sesi. Had [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) untuk sesi baharu bermula pada 30 minit. Jika penciptaan gagal melepasi tempoh itu, batalkan pesanan yang belum dipautkan dan tempah semula. Jika respons hilang, semak status dahulu.
 - Kunci idempotensi berdasarkan UUID pesanan. Cubaan selepas pemautan membaca sesi asal. Hanya sesi ujian terbuka, belum dibayar, dalam MYR dan padan dengan pesanan boleh dibuka. Kedua-dua URL pulang tetap ke `http://127.0.0.1:3101/checkout` untuk ujian tempatan. Tiada input dalam URL boleh menanda pesanan dibayar. Selepas pemautan, butang batal disembunyikan dan RPC 104 terus menyekat pembatalan biasa.
 - Uji dengan `deno test --no-lock --node-modules-dir=none tests/vault-checkout.test.ts tests/vault-stripe.test.ts` dan ujian PostgreSQL `seller-access.mjs`. Ujian rekaan tidak membuktikan keserasian redirect atau penyelesaian bayaran Stripe sebenar. Fasa 4G.6C perlu mengesahkan webhook sebelum sebarang pemenuhan pesanan. Sekiranya sesi pembeli tamat, log masuk semula untuk menyemak sejarah. Tetamu memerlukan tab dan proses server yang sama.
+
+## 4G.6C — Webhook Stripe sandbox
+
+Pemasangan 30 Disember 2026 di `rarebits-staging` sahaja. [Migration 117](../supabase/migrations/20261230000117_vault_stripe_events.sql) menggunakan rekod acara dan transaksi jualan daripada 104 serta pemilikan pesanan daripada 114–116.
+
+### Konfigurasi untuk ujian penyedia
+
+1. Gunakan sandbox khas Vault. Destinasi HTTPS untuk acara akaun ini ialah `https://wjmuqyzwccaaydpkipnb.supabase.co/functions/v1/vault-stripe-test`. Pilih acara penuh (snapshot) untuk `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `refund.created` dan `refund.updated`.
+2. Simpan kunci sandbox dalam `VAULT_STRIPE_TEST_KEY` dan rahsia tandatangan destinasi yang sama dalam `VAULT_STRIPE_TEST_WEBHOOK_SECRET` melalui tetapan rahsia Edge Functions staging. Elakkan chat, frontend dan Git. Tanpa kedua-duanya pilihan pembayaran kekal dimatikan. Semakan kesediaan mengesahkan format sahaja.
+3. Semasa deploy, hanya `vault-stripe-test` menggunakan `--no-verify-jwt`. Endpoint ini menggunakan [pengesahan tandatangan Stripe pada badan asal](https://docs.stripe.com/webhooks) mengikut [panduan Supabase untuk webhook](https://supabase.com/docs/guides/functions/auth). Kekalkan JWT untuk `vault-checkout-test`, `vault-buyer` dan `vault-catalog`. Semak nama projek sebelum deploy.
+4. Uji satu tempahan rekaan kedai contoh pada port 3101. Semak satu jualan, perubahan kuantiti, invois dibayar, baki wallet, status penghantaran serta sejarah pembeli. Hantar semula acara yang sama melalui sandbox dan pastikan kiraan kekal. Semak juga bayaran balik dan luput. Sahkan melalui rekod penyedia sebelum menganggap konfigurasi ini lulus.
+
+### Semakan operasi
+
+- Fungsi menerima acara ujian bertandatangan dalam tempoh lima minit. Ia menghantar hanya maklumat transaksi yang diperlukan kepada `vault_stripe_event_v1`. Pangkalan data menyemak kedai, pautan sesi, pesanan serta jumlah. Jika penyimpanan gagal atau pautan masih belum tersedia, HTTP 503 membolehkan percubaan semula. Semak penghantaran yang berulang kali gagal dalam sandbox.
+- `vault_payment_status_v1` mengesahkan pemilik tempahan. Selepas pulang, Vault menunggu status server. Pembeli berdaftar juga boleh menyemak sejarah. Pembayaran lewat atau kedua bagi pesanan sama memerlukan semakan penjual. Semak di **Vault → Pesanan** sebelum menghubungi pembeli. Tangguhkan penghantaran sehingga padanan transaksi disahkan.
+- Bayaran balik yang berjaya direkodkan sebagai goodwill. Pengesahan pemulangan barang secara fizikal kekal berasingan. Penghantaran acara berulang tidak menggandakan catatan.
+- Bukti setakat ini meliputi ujian Deno bertandatangan rekaan, PostgreSQL tempatan, transaksi staging yang diundur, penolakan semasa rahsia tiada dan pengalihan pelayar rekaan. Penghantaran daripada sandbox Stripe sebenar masih perlu diuji.

@@ -7,11 +7,12 @@ const secret = "whsec_" + crypto.randomUUID();
 const session = {
   id: "cs_test_Vault1",
   mode: "payment",
+  status: "complete",
   payment_status: "paid",
   payment_intent: "pi_Example",
   currency: "myr",
   amount_total: 3100,
-  metadata: { rarebits_order_id: "order" },
+  metadata: { rarebits_order_id: "20000000-0000-4000-8000-000000000117" },
   livemode: false,
 };
 const refund = {
@@ -61,7 +62,7 @@ Deno.test("Stripe test signature over original bytes and paid status required", 
     calls: [["evt_test", {
       kind: "paid",
       session_id: session.id,
-      order_id: "order",
+      order_id: "20000000-0000-4000-8000-000000000117",
       currency: "MYR",
       payment_id: "pi_Example",
       amount_sen: 3100,
@@ -104,6 +105,55 @@ Deno.test("Stripe test signature over original bytes and paid status required", 
     405,
   );
 });
+Deno.test("Reject inconsistent signed events and keep unmatched sessions out of the ledger", async () => {
+  const kind = "checkout.session.completed";
+  for (
+    const patch of [
+      { status: "open" },
+      { id: "cs_live_wrong" },
+      { id: null },
+      { metadata: { rarebits_order_id: "bad" } },
+      { payment_intent: "pi_" },
+      { amount_total: 0 },
+      { amount_total: 9.9 },
+    ]
+  ) {
+    assert.deepEqual(await deliver(kind, { ...session, ...patch }), {
+      status: 400,
+      calls: [],
+    });
+  }
+  assert.deepEqual(await deliver(kind, { ...session, metadata: {} }), {
+    status: 204,
+    calls: [],
+  });
+  assert.equal(
+    (await deliver("checkout.session.expired", {
+      ...session,
+      status: "expired",
+    })).status,
+    400,
+  );
+  assert.equal(
+    (await deliver("refund.updated", { ...refund, id: "re_" })).status,
+    400,
+  );
+  assert.equal(
+    (await deliver("checkout.session.async_payment_succeeded", session)).calls
+      .length,
+    1,
+  );
+  const req = new Request("https://example.invalid", {
+    method: "POST",
+    body: "{}",
+    headers: { "stripe-signature": "invalid" },
+  });
+  assert.equal(
+    (await handle(req.clone(), "", () => Promise.reject())).status,
+    503,
+  );
+  assert.equal((await handle(req, secret, () => Promise.reject())).status, 400);
+});
 Deno.test("Expiry and completed refunds only", async () => {
   assert.deepEqual(
     (await deliver("checkout.session.expired", {
@@ -114,7 +164,7 @@ Deno.test("Expiry and completed refunds only", async () => {
     [["evt_test", {
       kind: "expired",
       session_id: session.id,
-      order_id: "order",
+      order_id: "20000000-0000-4000-8000-000000000117",
     }]],
   );
   assert.equal(
@@ -135,7 +185,7 @@ Deno.test("Expiry and completed refunds only", async () => {
 });
 Deno.test("Test session uses immutable quote, cannot redirect until binding succeeds", async () => {
   const quote = {
-    order_id: "order",
+    order_id: "20000000-0000-4000-8000-000000000117",
     amount_sen: 3100,
     state: "held",
     currency: "MYR" as const,
@@ -149,7 +199,10 @@ Deno.test("Test session uses immutable quote, cannot redirect until binding succ
         opts: Stripe.RequestOptions,
       ) => {
         assert.equal(params.expires_at, quote.session_deadline);
-        assert.equal(opts.idempotencyKey, "vault-test-order");
+        assert.equal(
+          opts.idempotencyKey,
+          "vault-test-20000000-0000-4000-8000-000000000117",
+        );
         assert.equal(params.line_items?.[0].price_data?.unit_amount, 3100);
         return Promise.resolve({
           ...session,

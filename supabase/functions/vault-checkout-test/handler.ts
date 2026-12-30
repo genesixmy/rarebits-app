@@ -6,6 +6,7 @@ export type Settings = {
   gate: string;
   store: string;
   testKey: string;
+  webhookConfigured: boolean;
 };
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -61,7 +62,8 @@ export async function handle(
   ) return reply(400);
   const body = await req.json().catch(() => null);
   if (!body || body.store !== store) return reply(400);
-  const enabled = /^sk_test_[A-Za-z0-9]{16,}$/.test(testKey);
+  const enabled = config.webhookConfigured &&
+    /^sk_test_[A-Za-z0-9]{16,}$/.test(testKey);
   if (body.action === "ready" && Object.keys(body).length === 2) {
     return reply(200, { enabled });
   }

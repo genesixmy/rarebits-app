@@ -3,7 +3,7 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 
 const states = {
-  held: 'Belum dibayar', expired: 'Luput', cancelled: 'Dibatalkan', paid: 'Dibayar',
+  review: 'Perlu semakan bayaran', held: 'Belum dibayar', expired: 'Luput', cancelled: 'Dibatalkan', paid: 'Dibayar',
   refunded: 'Dipulangkan', partially_refunded: 'Dipulangkan sebahagian',
 };
 const money = sen => 'RM ' + (sen / 100).toFixed(2);
