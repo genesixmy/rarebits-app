@@ -1,5 +1,7 @@
 # 4F — Pelanggan dan jemputan Vault
 
+> **Keputusan 4G.5C** — [Akses penjual melalui jemputan](seller-access.md) dan Auth bersama dalam satu projek bagi setiap persekitaran. Arahan lama untuk menyediakan projek pembeli berasingan di bawah ialah rekod sejarah. Kekalkan sambungan pembeli sebenar dimatikan sehingga pengasingan akses selesai diuji.
+
 29 Disember 2026 · [Migration 105](../supabase/migrations/20261229000105_vault_buyers.sql) dipasang pada rarebits-staging selepas [4E](vault-orders.md). Identiti pembeli dalam ujian ialah rekaan. [Adapter Auth](../supabase/functions/vault-buyer/handler.ts) hanya diuji secara tempatan. Tiada projek Auth pembeli dicipta, Edge Function baharu diterbitkan, jemputan dihantar atau perubahan pada Hostinger dan production.
 
 ## Hubungan akaun
@@ -36,6 +38,6 @@ Pada 30 Disember 2026, tab **Plugin Vault → Jemputan** menyediakan carian nama
 
 **Makmal tempatan** menggunakan `npm run dev:buyers` dalam Vault-App. Buka [log masuk rekaan](http://127.0.0.1:3103/login). Masukkan `pembeli@example.invalid` untuk melihat satu pesanan rekaan atau gunakan **Cuba jemputan pelanggan** dengan `jemputan@example.invalid`. Kod dipaparkan dalam pelayar. Tiada e-mel atau WhatsApp dihantar. Data makmal tidak disimpan apabila pelayan dihentikan.
 
-**Ujian seterusnya** memerlukan projek Supabase Auth pembeli ujian yang berasingan. Tetapkan templat [OTP e-mel](https://supabase.com/docs/guides/auth/auth-email-passwordless) untuk memaparkan kod. Konfigurasi `VAULT_BUYER_TEST_AUTH_REF` dan `VAULT_BUYER_TEST_PUBLIC_KEY` pada fungsi staging sahaja. Sahkan fungsi `vault-buyer` menerima token projek pembeli dan mengesahkannya melalui Auth sebelum sebarang RPC. Permintaan daripada Vault dihantar oleh pelayan tempatan. Uji penolakan token salah, luput atau ditarik balik sebelum membenarkan jemputan. Selepas sambungan disahkan, padankan `VITE_VAULT_BUYER_STORE` dengan ID awam kedai contoh yang digunakan oleh Vault. Pautan menunjuk ke port 3101 pada komputer yang sama. Jangan kongsi dengan pelanggan sebenar.
+**Pelan terdahulu yang diganti oleh 4G.5C** memerlukan projek Supabase Auth pembeli ujian yang berasingan. Tetapkan templat [OTP e-mel](https://supabase.com/docs/guides/auth/auth-email-passwordless) untuk memaparkan kod. Konfigurasi `VAULT_BUYER_TEST_AUTH_REF` dan `VAULT_BUYER_TEST_PUBLIC_KEY` pada fungsi staging sahaja. Sahkan fungsi `vault-buyer` menerima token projek pembeli dan mengesahkannya melalui Auth sebelum sebarang RPC. Permintaan daripada Vault dihantar oleh pelayan tempatan. Uji penolakan token salah, luput atau ditarik balik sebelum membenarkan jemputan. Selepas sambungan disahkan, padankan `VITE_VAULT_BUYER_STORE` dengan ID awam kedai contoh yang digunakan oleh Vault. Pautan menunjuk ke port 3101 pada komputer yang sama. Jangan kongsi dengan pelanggan sebenar.
 
 Ujian tempatan meliputi `node --test tests/vault-invitations.test.js tests/vault-website.test.js` dan suite makmal `tests/database/vault-buyers.mjs`. Sambungan Auth sebenar dan pemautan pesanan checkout kepada sesi pembeli masih belum disahkan.
