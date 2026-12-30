@@ -153,6 +153,8 @@ Deno.test("Test session uses immutable quote, cannot redirect until binding succ
         assert.equal(params.line_items?.[0].price_data?.unit_amount, 3100);
         return Promise.resolve({
           ...session,
+          status: "open",
+          payment_status: "unpaid",
           expires_at: quote.session_deadline,
           url: "https://checkout.stripe.com/testing",
         });

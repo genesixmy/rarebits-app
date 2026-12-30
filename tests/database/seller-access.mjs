@@ -96,6 +96,7 @@ before(async () => {
   await db.exec(migration('20261230000113_vault_buyer_email_methods'));
   await db.exec(migration('20261230000114_vault_checkout_order'));
   await db.exec(migration('20261230000115_vault_order_details'));
+  await db.exec(migration('20261230000116_vault_test_payment'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -436,4 +437,57 @@ scenario('confirmed orders retain private recipient and line snapshots for the o
   assert.equal(await accept(token),true);
   assert.deepEqual((await list()).orders,[]);
   assert.equal(await detail(send.order_id),null);
+});
+
+scenario('Stripe test start is owner-scoped and only a matching bind extends a confirmed hold', async () => {
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
+    VALUES(auth.uid(),'Robot','tersedia',5,5,31,'RB-102'); ${publish}`);
+  await operator();
+  const shop = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const variant = await one('SELECT id v FROM rarebits_internal.vault_listings');
+  const request = await one('SELECT gen_random_uuid() v');
+  const cart = [{variant_id:variant,qty:1,price_sen:3100}];
+  const policy = {version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
+    ['peninsula','sabah','sarawak','labuan'].map(zone=>[zone,{enabled:true,free:zone==='peninsula',rateSen:800}]))};
+  await db.query('INSERT INTO invoice_settings(user_id,shipping_policy) VALUES ($1,$2)',[owner,policy]);
+  const pay = (action,session=null,who=null) =>
+    one('SELECT vault_test_payment_v1($1,$2,$3,$4,$5) v',[shop,request,who,action,session]);
+  await login(owner);
+  await denied(()=>pay('start'));
+  await db.exec('SET ROLE anon');
+  await denied(()=>pay('start'));
+  await db.exec('SET ROLE service_role');
+  await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,request,cart]);
+  await denied(()=>pay('start'),/missing order/);
+  const confirmed = await one("SELECT vault_checkout_order_v2($1,$2,'confirm',NULL,'pickup',3100,$3) v",
+    [shop,request,{name:'Guest',phone:'0123456789',email:'',method:'pickup'}]);
+  await denied(()=>pay('start',null,buyer),/buyer unavailable/);
+  await denied(()=>pay('start',{amount_sen:1}),/invalid payment/);
+  await denied(()=>pay('bind',{}),/payment window closed/);
+  const quote = await pay('start');
+  assert.equal(quote.amount_sen,3100);
+  assert.equal(quote.session_id,null);
+  assert.deepEqual(await pay('start'),quote);
+  assert.equal((await pay('status')).expires_at,confirmed.expires_at);
+  const session = {session_id:'cs_test_Test123',amount_sen:3100,currency:'MYR',
+    expires_at:quote.session_deadline,order_id:quote.order_id};
+  for (const patch of [{amount_sen:1},{currency:'USD'},{expires_at:quote.session_deadline-1},{order_id:buyer}]) {
+    await denied(()=>pay('bind',{...session,...patch}),/payment mismatch/);
+  }
+  await denied(()=>pay('bind',{...session,session_id:'cs_live_wrong'}),/invalid test session/);
+  assert.equal((await pay('status')).bound,false);
+  await pay('bind',session);
+  await pay('bind',session);
+  assert.equal((await pay('start')).session_id,session.session_id);
+  const status = await pay('status');
+  assert.equal(status.bound,true);
+  assert.equal(Date.parse(status.expires_at),(quote.session_deadline+120)*1000);
+  assert.doesNotMatch(JSON.stringify(status),/cs_test|Guest|0123456789/);
+  await denied(()=>pay('bind',{...session,session_id:'cs_test_Other'}),/session conflict/);
+  await denied(()=>one("SELECT vault_checkout_order_v2($1,$2,'cancel',NULL) v",[shop,request]),/expire provider/);
+  await operator();
+  for (const table of ['invoices','transactions','rarebits_internal.vault_events']) {
+    assert.equal(await one('SELECT count(*)::int v FROM '+table),0);
+  }
 });
