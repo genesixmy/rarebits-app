@@ -313,7 +313,7 @@ test('group photo cleanup only removes new uploads on confirmed failure', async 
   assert.equal(removed.length,2);
 });
 
-test('inventory groups retain standalone items and sum only matching, unsold stock', () => {
+test('grouped view excludes standalone items and sums only matching, unsold stock', () => {
   const group = { id:'g', name:'Riders' };
   const link = position => ({ position, attributes:{ Condition:'Boxed' }, product_groups:group });
   const links = new Map([['a',link(2)],['b',link(0)],['c',link(1)]]);
@@ -323,8 +323,12 @@ test('inventory groups retain standalone items and sum only matching, unsold sto
     { id:'b',quantity:9,status:'terjual' },
     { id:'c',quantity:2,quantity_reserved:2 },
   ];
-  const [entry, single] = inventoryRows(items,links,true,false);
-  assert.equal(single.item,items[1]);
+  const rows = inventoryRows(items,links,true,false);
+  assert.equal(rows.length,1);
+  const [entry] = rows;
+  assert.deepEqual(inventoryRows([items[1]],links,true,false),[]);
+  assert.deepEqual(inventoryRows(items,new Map(),true,false),[]);
+  assert.deepEqual(inventoryRows(items,new Map(),false,false).map(row => row.item),items);
   assert.deepEqual(entry.children.map(item => item.id),['b','c','a']);
   assert.deepEqual([entry.available,entry.held],[3,3]);
   assert.deepEqual(inventoryRows(items,links,false,false).map(row => row.item),items);

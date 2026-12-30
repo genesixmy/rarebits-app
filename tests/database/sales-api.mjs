@@ -80,7 +80,13 @@ async function write(table, method, params, body) {
     assert.deepEqual(await query('SELECT id FROM ' + table), []);
     return [];
   }
-  assert(['items', 'invoices', 'reminders'].includes(table), 'Unexpected write: ' + method + ' ' + table);
+  if (method === 'POST' && ['client_phones', 'client_addresses'].includes(table)) {
+    assert.equal(body.length, 1);
+    const key = table === 'client_phones' ? 'phone_number' : 'address';
+    return query('INSERT INTO ' + table + '(client_id,' + key + ') VALUES ($1,$2) RETURNING *',
+      [body[0].client_id, body[0][key]]);
+  }
+  assert(['clients', 'items', 'invoices', 'reminders'].includes(table), 'Unexpected write: ' + method + ' ' + table);
   const columns = Object.keys(body);
   for (const column of columns) assert.match(column, /^[a-z_]+$/);
   const record = 'jsonb_populate_record(NULL::' + table + ', $1::jsonb)';
@@ -118,7 +124,10 @@ async function read(table, params) {
   if (table === 'product_variants') return query(
     'SELECT v.*,to_jsonb(g) AS product_groups FROM product_variants v JOIN product_groups g ON g.id=v.group_id');
   if (table === 'profiles') return [{ id: owner, username: 'Test owner' }];
-  if (table === 'clients') return query('SELECT * FROM clients');
+  if (table === 'clients') {
+    const id = params.get('id');
+    return id ? query('SELECT * FROM clients WHERE id=$1',[id.slice(3)]) : query('SELECT * FROM clients');
+  }
   if (!['wallets', 'items', 'transactions', 'invoices', 'invoice_items', 'invoice_item_returns', 'invoice_refunds'].includes(table)) return [];
   const { wallet, items, transactions, invoices, lines, returns, refunds } = await snapshot();
   const holds = table === 'items' ? await query('SELECT * FROM inventory_reservations') : [];

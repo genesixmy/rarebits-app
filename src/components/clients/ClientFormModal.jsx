@@ -56,12 +56,13 @@ const ClientFormModal = ({ client, onSave, onCancel }) => {
 
     try {
       let clientId = client?.id;
-      // Save client details
+      // The per-owner unique index ignores NULL, but treats '' as a real address.
+      const details = { name: formData.name.trim(), email: formData.email.trim() || null };
       if (clientId) {
-        const { error } = await supabase.from('clients').update({ name: formData.name, email: formData.email }).eq('id', clientId);
+        const { error } = await supabase.from('clients').update(details).eq('id', clientId);
         if (error) throw error;
       } else {
-        const { data, error } = await supabase.from('clients').insert({ name: formData.name, email: formData.email, user_id: user.id }).select().single();
+        const { data, error } = await supabase.from('clients').insert({ ...details, user_id: user.id }).select().single();
         if (error) throw error;
         clientId = data.id;
       }
@@ -124,7 +125,14 @@ const ClientFormModal = ({ client, onSave, onCancel }) => {
         description: `${formData.name} telah berjaya disimpan.`
       });
     } catch (error) {
-      toast({ title: "Gagal menyimpan pelanggan", description: error.message, variant: "destructive" });
+      const duplicateEmail = error.code === '23505' && error.message?.includes('uq_clients_user_email');
+      toast({
+        title: "Gagal menyimpan pelanggan",
+        description: duplicateEmail
+          ? 'E-mel ini sudah digunakan oleh pelanggan lain. Semak pelanggan sedia ada atau kosongkan e-mel.'
+          : error.message,
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }
@@ -145,7 +153,7 @@ const ClientFormModal = ({ client, onSave, onCancel }) => {
                 <Input value={formData.name} onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))} placeholder="cth: John Doe" required />
               </div>
               <div>
-                <label className="block text-sm font-medium text-muted-foreground mb-2">E-mel</label>
+                <label className="block text-sm font-medium text-muted-foreground mb-2">E-mel (pilihan)</label>
                 <Input type="email" value={formData.email} onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))} placeholder="cth: john.doe@email.com" />
               </div>
               
