@@ -521,7 +521,7 @@ try {
   console.log('PASS Inventory, Sales, Wallet, Dashboard and repeat quick sale');
 
   await navigate('/settings');
-  await page.getByRole('tab', { name: 'Data Safety' }).click();
+  await page.getByRole('tab', { name: 'Keselamatan Data' }).click();
   const media = page.locator('#include-media-backup');
   assert.equal(await media.getAttribute('aria-checked'), 'true');
   await button('Muat turun backup penuh').waitFor();

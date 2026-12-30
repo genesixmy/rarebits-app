@@ -13,6 +13,7 @@ const image = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
 let activeUser = owner;
 let handler;
 let locked = false;
+let permission = { data: true };
 const writes = [];
 const archiveRows = {
   profiles: [{ id: owner, username: 'Owner', avatar_url: url + '/storage/v1/object/public/avatars/' + avatar }],
@@ -48,6 +49,7 @@ const client = {
   auth: { getUser: async () => ({ data: { user: { id: activeUser } } }) },
   from: query,
   rpc: async (name, args) => {
+    if (name === "seller_session_v1") return permission;
     assert.equal(args.p_user_id, activeUser);
     assert(['try_acquire_restore_lock', 'release_restore_lock'].includes(name));
     locked = name === 'try_acquire_restore_lock';
@@ -140,6 +142,23 @@ test('backup handlers require a signed-in caller', async () => {
     const result = await fn(new Request(url, { method: 'POST' }));
     assert.equal(result.status, 401);
   }
+});
+
+test('seller permission is mandatory before reading backup input or running a privileged operation', async () => {
+  const initial = writes.length;
+  try {
+    for (const response of [{data:false}, {data:true,error:{code:'failed'}}, {data:null}, {data:'true'}]) {
+      permission = response;
+      for (const fn of [exportBackup, restore, sandbox]) {
+        const req = new Request(url, { method: 'POST', headers: { Authorization: 'Bearer local-test' }, body: 'unused' });
+        const result = await fn(req);
+        assert.equal(result.status, response.data === false ? 403 : 503);
+        assert.equal(req.bodyUsed, false);
+        assert.equal(locked, false);
+        assert.equal(writes.length, initial);
+      }
+    }
+  } finally { permission = { data: true }; }
 });
 
 test('export, preview, owner restore and replay use one account and one media write', async () => {

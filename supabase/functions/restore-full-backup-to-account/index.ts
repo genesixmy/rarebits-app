@@ -1,3 +1,4 @@
+import { sellerAccess } from "../_shared/seller.js";
 import { ownsBackupMedia, validBackupMetadata, mediaCoverageIssue } from "../_shared/backup.js";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 import JSZip from "npm:jszip@3.10.1";
@@ -3361,6 +3362,10 @@ Deno.serve(async (req) => {
     const userId = userData?.user?.id;
     if (userError || !userId) {
       return jsonResponse({ error: "Unauthorized" }, 401);
+    }
+    const access = await sellerAccess(userSupabase);
+    if (access !== true) {
+      return jsonResponse({ error: "Seller access required" }, access === false ? 403 : 503);
     }
 
     trackPhase("payload_read");

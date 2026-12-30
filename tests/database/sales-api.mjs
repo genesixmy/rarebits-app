@@ -34,6 +34,7 @@ export async function seed() {
 }
 
 async function procedure(name, body) {
+  if (name === 'seller_session_v1') return true; // Auth is simulated by the local browser fixture.
   if (name === 'get_user_tags') return [];
   if (name === 'group_existing_items') {
     const [row] = await query('SELECT public.group_existing_items($1::jsonb,$2::jsonb) AS result',

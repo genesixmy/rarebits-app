@@ -76,6 +76,21 @@ before(async () => {
   await db.exec('BEGIN');
   await db.query("SELECT set_config('rarebits.reviewed_sellers',$1,true)", ['{' + owner + '}']);
   await db.exec(sql);
+  // Model Storage owner policies and a permissive legacy image policy.
+  await db.exec(`
+    CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
+      $$ SELECT current_setting('role') $$;
+    -- The public-only dump omits hosted service grants.
+    GRANT USAGE ON SCHEMA public,auth TO service_role;
+    GRANT EXECUTE ON FUNCTION public.generate_invoice_number(uuid) TO service_role;
+    GRANT USAGE ON SCHEMA storage TO authenticated,anon;
+    GRANT ALL ON storage.objects TO authenticated,anon;
+    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY legacy_image ON storage.objects FOR ALL TO authenticated,anon
+      USING (owner_id=auth.uid()::text) WITH CHECK (owner_id=auth.uid()::text);
+    GRANT USAGE ON SCHEMA public,auth TO anon;
+  `);
+  await db.exec(migration('20261230000111_seller_access'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -230,4 +245,64 @@ scenario('reviewed sellers can still add their own wallet while disabled sellers
   await denied(() => invite(mail(owner)), /Review existing seller/);
   await login(owner);
   await denied(() => db.exec("INSERT INTO wallets(user_id,name,balance,account_type) VALUES (auth.uid(),'Denied',0,'Business')"));
+});
+
+scenario('OTP for a seller cannot read, edit, delete or create seller data', async () => {
+  await login(owner);
+  await db.exec("INSERT INTO items(user_id,name,status,quantity) VALUES (auth.uid(),'Robot','tersedia',1)");
+  await login(owner,{ amr:[{method:'otp'}] });
+  for (const table of ['items','profiles','wallets','wallet_transactions']) {
+    assert.equal(await one('SELECT count(*)::int v FROM public.' + table),0);
+  }
+  assert.equal((await db.query("UPDATE items SET name='Changed' RETURNING id")).rows.length,0);
+  assert.equal((await db.query('DELETE FROM items RETURNING id')).rows.length,0);
+  await denied(() => db.exec("INSERT INTO items(user_id,name) VALUES (auth.uid(),'Rejected')"));
+  await denied(() => db.exec('SELECT * FROM restore_locks'));
+  await login(owner);
+  assert.equal(await one('SELECT name v FROM items'),'Robot');
+  await denied(() => db.query('INSERT INTO clients(user_id,name) VALUES ($1,$2)',[other,'Wrong owner']));
+});
+
+scenario('seller RPCs require an approved password session and retain owner checks', async () => {
+  for (const id of [owner,buyer]) {
+    await login(id, id===owner ? { amr:[{method:'otp'}] } : {});
+    for (const rpc of ['ensure_user_wallet_exists','generate_invoice_number','vault_inventory_v1']) {
+      await denied(() => db.query('SELECT public.'+rpc+'($1)',[id]), /Seller session required/);
+    }
+  }
+  await login(owner);
+  assert.ok(await one('SELECT generate_invoice_number($1) v',[owner]));
+  await denied(() => db.query('SELECT ensure_user_wallet_exists($1)',[other]), /Account does not match/);
+  await db.exec('SET ROLE service_role');
+  assert.ok(await one('SELECT generate_invoice_number($1) v',[owner]));
+});
+
+scenario('Storage access requires seller session plus the original owner predicate', async () => {
+  const put = id => db.query("INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES ('wallet_receipts',$1,$2)",[id+'/receipt.jpg',id]);
+  await login(owner);
+  await put(owner);
+  await denied(() => put(other));
+  await login(owner,{ amr:[{method:'otp'}] });
+  assert.equal(await one('SELECT count(*)::int v FROM storage.objects'),0);
+  await denied(() => db.exec("INSERT INTO storage.objects(bucket_id,name,owner_id) VALUES ('avatars','demo',auth.uid()::text)"));
+  assert.equal((await db.query('DELETE FROM storage.objects RETURNING name')).rows.length,0);
+  await login(owner);
+  assert.equal(await one('SELECT count(*)::int v FROM storage.objects'),1);
+});
+
+scenario('catalogue and invoice links still resolve for a guest and a buyer', async () => {
+  await login(owner);
+  const code = await one(`INSERT INTO catalogs(user_id,title,selection_type,include_all_items,only_available,is_active)
+    VALUES(auth.uid(),'Public demo','all',true,true,true) RETURNING public_code v`);
+  await db.exec(`RESET search_path; INSERT INTO invoices(user_id,invoice_number,status,shipping_method,shipping_required)
+    VALUES (auth.uid(),'DEMO','draft','walk_in',false);
+    INSERT INTO invoice_share_links(short_code,user_id,invoice_id,target_url,expires_at)
+      SELECT 'demo-valid',auth.uid(),id,'https://example.invalid/demo.pdf',now()+interval '1 day' FROM invoices;`);
+  for (const guest of [true,false]) {
+    if (guest) await db.exec('SET ROLE anon');
+    else await login(buyer);
+    assert.equal(await one('SELECT title v FROM get_catalog_public($1,NULL)',[code]),'Public demo');
+    assert.equal((await db.query("SELECT * FROM resolve_invoice_share_link('demo-valid')")).rows.length,1);
+    if (guest) await denied(() => db.exec('SELECT * FROM invoices'));
+  }
 });

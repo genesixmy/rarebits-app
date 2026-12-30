@@ -79,6 +79,7 @@ export function from(table) {
 }
 
 export async function rpc(name, args) {
+  if (name === 'seller_session_v1') return { data: true }; // Approved test principal.
   assert(['try_acquire_restore_lock', 'release_restore_lock'].includes(name));
   const keys = Object.keys(args).map((key, i) => identifier(key) + ' => $' + (i + 1));
   const { rows } = await db.query('SELECT public.' + identifier(name) + '(' + keys + ') AS result', Object.values(args));

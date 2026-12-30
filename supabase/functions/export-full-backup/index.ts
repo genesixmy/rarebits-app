@@ -1,3 +1,4 @@
+import { sellerAccess } from "../_shared/seller.js";
 import { ownsBackupMedia } from "../_shared/backup.js";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
@@ -1375,13 +1376,6 @@ Deno.serve(async (req) => {
   }
 
   const requestUrl = new URL(req.url);
-  let requestBody: JsonObject = {};
-  try {
-    requestBody = await parseRequestBody(req);
-  } catch {
-    return jsonResponse({ error: "Invalid JSON payload." }, 400, req);
-  }
-
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
@@ -1411,6 +1405,17 @@ Deno.serve(async (req) => {
     const userId = userData?.user?.id;
     if (userError || !userId) {
       return jsonResponse({ error: "Unauthorized" }, 401, req);
+    }
+    const access = await sellerAccess(supabase);
+    if (access !== true) {
+      return jsonResponse({ error: "Seller access required" }, access === false ? 403 : 503, req);
+    }
+
+    let requestBody: JsonObject = {};
+    try {
+      requestBody = await parseRequestBody(req);
+    } catch {
+      return jsonResponse({ error: "Invalid JSON payload." }, 400, req);
     }
 
     const warnings: JsonObject[] = [];

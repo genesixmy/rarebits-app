@@ -116,6 +116,7 @@ async function prepare() {
   `);
 }
 
+let sellerState = null;
 const restoreRequests = [];
 const checksum = 'a'.repeat(64);
 
@@ -130,6 +131,14 @@ async function respond(route) {
       return route.fulfill({ status: 200, headers, contentType: 'image/png', body: image });
     }
     let json;
+    if (pathname === '/rest/v1/rpc/seller_session_v1') {
+      return route.fulfill({ status: 200, headers, body: JSON.stringify(sellerState), contentType: 'application/json' });
+    }
+    if (pathname === '/rest/v1/rpc/accept_seller_invite_v1') {
+      assert.equal(sellerState, false);
+      sellerState = req.postDataJSON().p_token === 'a'.repeat(64);
+      return route.fulfill({ status: 200, headers, json: sellerState });
+    }
     if (pathname === '/auth/v1/user' && req.method() === 'PUT') {
       const { data } = req.postDataJSON();
       assert.deepEqual(Object.keys(data), ['rarebit_plugin_tournament']);
@@ -205,6 +214,20 @@ try {
   await page.locator('input[type=email]').fill(user.email);
   await page.locator('input[type=password]').fill('local-test');
   await page.locator('input[type=password]').press('Enter');
+  await page.getByText('Akses belum dapat disahkan').waitFor();
+  assert.equal(await button('Buka menu').count(),0);
+  sellerState = false;
+  await button('Semak semula').click();
+  await page.getByText('Akses penjual diperlukan').waitFor();
+  await page.goto(origin + '/wallet');
+  await page.getByText('Akses penjual diperlukan').waitFor();
+  assert.equal(await button('Buka menu').count(),0);
+  await page.locator('#seller-code').fill('b'.repeat(64));
+  await button('Terima jemputan').click();
+  await page.getByText(/Jemputan tidak dapat diterima/).waitFor();
+  await page.locator('#seller-code').fill('a'.repeat(64));
+  await button('Terima jemputan').click();
+  console.log('PASS missing permission, denied direct access and one-time seller activation');
   await button('Buka menu').waitFor();
   for (const [path, endpoint, error, heading] of [
     ['/sales', 'invoice_items', 'Gagal memuatkan laporan jualan.', /Senarai Jualan/],
@@ -275,7 +298,7 @@ try {
   console.log('PASS wallet month boundary, backdated posting and CSV');
 
   await page.goto(origin + '/settings');
-  await page.getByRole('tab', { name: 'Data Safety' }).click();
+  await page.getByRole('tab', { name: 'Keselamatan Data' }).click();
   const backup = new JSZip();
   backup.file('metadata.json', JSON.stringify({ checksum, media_included: true, media_count: 0,
     exported_tables: { inventory: { source_table: 'items', row_count: 1 } } }));

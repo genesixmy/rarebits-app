@@ -397,12 +397,13 @@ function App() {
   // Auth state listener
   useEffect(() => {
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT') navigate('/login', { replace: true });
+      if (event === 'SIGNED_OUT' && !isPublicRoute) navigate('/login', { replace: true });
     });
     return () => authListener.subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, isPublicRoute]);
 
   useEffect(() => {
+    if (user && location.pathname === '/login') navigate('/', { replace: true });
     if (!authLoading && !user && location.pathname !== '/login') {
       if (!isPublicRoute) {
         navigate('/login', { replace: true });

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import SellerAccess from './SellerAccess.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, Mail, Lock } from 'lucide-react';
@@ -8,12 +8,13 @@ import { useAuth } from '@/contexts/SupabaseAuthContext.jsx';
 import { useToast } from '@/components/ui/use-toast';
 
 const LoginPage = () => {
-  const { signIn } = useAuth();
+  const { signIn, accessStatus } = useAuth();
   const { toast } = useToast();
-  const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+
+  if (accessStatus) return <SellerAccess />;
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -26,12 +27,6 @@ const LoginPage = () => {
         description: "Sila periksa e-mel dan kata laluan anda.",
         variant: "destructive",
       });
-    } else {
-      toast({
-        title: "Log Masuk Berjaya!",
-        description: "Selamat datang kembali!",
-      });
-      navigate('/');
     }
   };
 

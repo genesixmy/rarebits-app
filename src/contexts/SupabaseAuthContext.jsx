@@ -7,8 +7,56 @@ import { useToast } from '@/components/ui/use-toast';
 const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState(undefined);
+  const [decision, setDecision] = useState(null);
+  const [revision, setRevision] = useState(0);
+  const token = session?.access_token;
+  const checked = !!token && decision?.token === token;
+  const user = checked && decision.status === 'approved' ? session.user : null;
+  const loading = session === undefined || (!!token && !checked);
+  const accessStatus = checked ? decision.status : null;
+  const retryAccess = () => setRevision(n => n + 1);
+
+  // Keep the auth callback synchronous. Bind each result to the exact JWT
+  // that was checked, including when an older request finishes after logout.
+  useEffect(() => {
+    if (!token) {
+      setDecision(null);
+      return;
+    }
+    let active = true;
+    let sequence = 0;
+    const check = async () => {
+      const current = ++sequence;
+      let status = 'unavailable';
+      try {
+        const { data, error } = await supabase.rpc('seller_session_v1')
+          .setHeader('Authorization', 'Bearer ' + token)
+          .abortSignal(AbortSignal.timeout(15000));
+        if (!error && typeof data === 'boolean') status = data ? 'approved' : 'denied';
+      } catch { /* Never grant access on network or verification failure. */ }
+      if (active && sequence === current) setDecision({ token, status });
+    };
+    const visible = () => { if (!document.hidden) check(); };
+    check();
+    document.addEventListener('visibilitychange', visible);
+    const timer = setInterval(visible, 60000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [token, revision]);
+
+  async function acceptInvitation(code) {
+    if (accessStatus !== 'denied' || !/^[a-f0-9]{64}$/.test(code)) return false;
+    const { data, error } = await supabase.rpc('accept_seller_invite_v1', { p_token: code })
+      .setHeader('Authorization', 'Bearer ' + token)
+      .abortSignal(AbortSignal.timeout(15000));
+    if (error || data !== true) return false;
+    retryAccess();
+    return true;
+  }
 
   const { toast } = useToast();
 
@@ -23,8 +71,7 @@ export function AuthProvider({ children }) {
     let receivedEvent = false;
     const applySession = session => {
       if (!active) return;
-      setUser(session?.user ?? null);
-      setLoading(false);
+      setSession(session?.user && session.access_token ? session : null);
     };
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
       receivedEvent = true;
@@ -45,13 +92,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = {
-    signUp: (data) => supabase.auth.signUp(data),
+    accessStatus, retryAccess, acceptInvitation,
     signIn: (data) => supabase.auth.signInWithPassword(data),
     signOut: async () => {
       // The SDK needs the stored access token to revoke the session.
       let result;
       try {
-        result = await supabase.auth.signOut();
+        result = await supabase.auth.signOut({ scope: 'local' });
       } catch (error) {
         result = { error };
       }
@@ -67,7 +114,8 @@ export function AuthProvider({ children }) {
       } catch {
         // In-memory state must still be reset if storage is unavailable.
       }
-      setUser(null);
+      setSession(null);
+      setDecision(null);
       if (result.error) {
         toast({
           title: 'Log keluar pada pelayan gagal',
