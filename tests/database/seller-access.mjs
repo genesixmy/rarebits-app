@@ -91,6 +91,8 @@ before(async () => {
     GRANT USAGE ON SCHEMA public,auth TO anon;
   `);
   await db.exec(migration('20261230000111_seller_access'));
+  await db.exec('ALTER TABLE auth.sessions ADD COLUMN created_at timestamptz DEFAULT now()');
+  await db.exec(migration('20261230000112_vault_buyer_identity'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -305,4 +307,43 @@ scenario('catalogue and invoice links still resolve for a guest and a buyer', as
     assert.equal((await db.query("SELECT * FROM resolve_invoice_share_link('demo-valid')")).rows.length,1);
     if (guest) await denied(() => db.exec('SELECT * FROM invoices'));
   }
+});
+
+scenario('active OTP identity is shop-scoped, separate from seller access and ends at logout', async () => {
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
+    VALUES (auth.uid(),'Demo','tersedia',1,5,10); ${publish}`);
+  await operator();
+  const store = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const identity = (shop=store) => one('SELECT vault_buyer_identity_v1($1) v',[shop]);
+  const otp = { amr:[{ method:'otp' }] };
+  await login(owner);
+  assert.equal(await identity(),null);
+  await login(owner,otp);
+  assert.equal(await access(),false);
+  assert.deepEqual(await identity(),{subject:owner,email:mail(owner)});
+  await login(buyer,otp);
+  assert.deepEqual(await identity(),{subject:buyer,email:mail(buyer)});
+  assert.equal(await identity(other),null);
+  await denied(() => db.query("SELECT vault_buyer_orders_v1($1,'issuer',$2)",[store,buyer]));
+  for (const claims of [{...otp,session_id:session(owner)},{...otp,email:mail(other)},
+    {amr:[{method:'password'},{method:'otp'}]},{amr:[]},{amr:null}]) {
+    await login(buyer,claims);
+    assert.equal(await identity(),null);
+  }
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='paused'");
+  await login(buyer,otp);
+  assert.equal(await identity(),null);
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  await db.query("UPDATE auth.sessions SET created_at=now()-interval '31 minutes' WHERE user_id=$1",[buyer]);
+  await login(buyer,otp);
+  assert.equal(await identity(),null);
+  await operator();
+  await db.query('DELETE FROM auth.sessions WHERE user_id=$1',[buyer]);
+  await login(buyer,otp);
+  assert.equal(await identity(),null);
+  await db.exec('SET ROLE anon');
+  await denied(() => identity());
 });

@@ -2,7 +2,8 @@ import { handle } from "./handler.ts";
 const settings = {
   sellerUrl: Deno.env.get("SUPABASE_URL") ?? "",
   serviceKey: Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-  buyerRef: Deno.env.get("VAULT_BUYER_TEST_AUTH_REF") ?? "",
-  publicKey: Deno.env.get("VAULT_BUYER_TEST_PUBLIC_KEY") ?? "",
+  publicKey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+  gateway: Deno.env.get("VAULT_BUYER_GATE") ?? "",
+  storeId: Deno.env.get("VAULT_BUYER_STORE") ?? "",
 };
 Deno.serve((request) => handle(request, settings));

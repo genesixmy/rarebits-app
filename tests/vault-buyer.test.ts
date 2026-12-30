@@ -1,166 +1,89 @@
 import assert from "node:assert/strict";
+import { test } from "node:test";
 import { handle } from "../supabase/functions/vault-buyer/handler.ts";
 
+const store = "30000000-0000-4000-8000-000000000001";
+const subject = "40000000-0000-4000-8000-000000000001";
 const config = {
   sellerUrl: "https://wjmuqyzwccaaydpkipnb.supabase.co",
   serviceKey: "synthetic-private",
-  publicKey: "buyer-public",
-  buyerRef: "b".repeat(20),
+  publicKey: "synthetic-public",
+  gateway: "a".repeat(64),
+  storeId: store,
 };
-const store = "30000000-0000-4000-8000-000000000001";
-const subject = "40000000-0000-4000-8000-000000000001";
-const user = {
-  id: subject,
-  role: "authenticated",
-  email: "verified@example.invalid",
-  email_confirmed_at: "2026-12-29T00:00:00Z",
-  phone: "60123456789",
-  user_metadata: {
-    phone_confirmed_at: "untrusted",
-    email: "other@example.invalid",
-  },
-};
-const registration = { action: "register", name: "New", store };
-const accept = { action: "accept", token: "a".repeat(64), store };
+const identity = { subject, email:"buyer@example.invalid" };
+const registration = { action:"register", name:"New", store };
+const invite = { action:"accept", token:"b".repeat(64), store };
 
-async function simulate(
-  body: unknown,
-  options: {
-    profile?: unknown;
-    settings?: typeof config;
-    origin?: string;
-    authStatus?: number;
-    rpcStatus?: number;
-  } = {},
-) {
-  const request = new Request("https://example.invalid/vault-buyer", {
-    method: "POST",
-    headers: {
-      authorization: "Bearer session",
-      "content-type": "application/json",
-      origin: options.origin ?? "http://localhost:3000",
-    },
-    body: JSON.stringify(body),
+async function simulate(body: unknown, options: {
+  header?: string; origin?: string; profile?: unknown; authStatus?: number;
+  settings?: typeof config; rpcStatus?: number;
+} = {}) {
+  const headers = new Headers({
+    "content-type":"application/json", "x-vault-gateway":options.header ?? config.gateway,
+    authorization:"Bearer session",
   });
-  const calls: {
-    url: string;
-    headers: Headers;
-    data: Record<string, string | null>;
-  }[] = [];
-  const send: typeof fetch = (url, init) => {
-    const data = typeof init?.body === "string" ? JSON.parse(init.body) : {};
-    calls.push({ url: String(url), headers: new Headers(init?.headers), data });
-    assert.equal(init?.redirect, "error");
-    if (calls.length === 1) {
-      return Promise.resolve(
-        Response.json(options.profile ?? user, {
-          status: options.authStatus ?? 200,
-        }),
-      );
-    }
-    const result = String(url).endsWith("orders_v1")
-      ? {
-        orders: [{
-          order_id: "test",
-          state: "paid",
-          client_id: "hidden",
-          invoice_id: "hidden",
-        }],
-      }
-      : { state: "linked", seller_id: "hidden" };
-    return Promise.resolve(
-      Response.json(result, { status: options.rpcStatus ?? 200 }),
+  if (options.origin) headers.set("origin",options.origin);
+  const req = new Request("https://example.invalid/vault-buyer", {
+    method:"POST", headers, body:JSON.stringify(body),
+  });
+  const calls: { url:string; headers:Headers; data:Record<string,unknown> }[] = [];
+  const send: typeof fetch = async (url, init) => {
+    const data = JSON.parse(String(init?.body));
+    calls.push({ url:String(url), headers:new Headers(init?.headers), data });
+    assert.equal(init?.redirect,"error");
+    if (calls.length === 1) return Response.json(
+      "profile" in options ? options.profile : identity, { status:options.authStatus ?? 200 },
     );
+    return Response.json(String(url).endsWith("orders_v1")
+      ? { orders:[{order_id:"test",state:"paid",client_id:"private",invoice_id:"private"}] }
+      : { state:"linked",seller_id:"private" }, { status:options.rpcStatus ?? 200 });
   };
-  const res = await handle(request, options.settings ?? config, send);
-  assert.equal(res.headers.get("cache-control"), "no-store");
-  return { status: res.status, text: await res.text(), calls };
+  const res = await handle(req, options.settings ?? config, send);
+  assert.equal(res.headers.get("cache-control"),"no-store");
+  return { status:res.status, text:await res.text(), calls };
 }
 
-Deno.test("Only verified Auth fields cross the identity boundary", async () => {
-  const { status, text, calls } = await simulate(accept);
-  assert.equal(status, 200);
-  assert.deepEqual(JSON.parse(text), { state: "linked" });
-  assert.equal(
-    calls[0].url,
-    "https://" + config.buyerRef + ".supabase.co/auth/v1/user",
-  );
-  assert.equal(calls[0].headers.get("authorization"), "Bearer session");
-  assert.equal(calls[0].headers.get("apikey"), config.publicKey);
-  assert.equal(
-    calls[1].headers.get("authorization"),
-    "Bearer " + config.serviceKey,
-  );
-  assert.equal(calls[1].url, config.sellerUrl + "/rest/v1/rpc/vault_buyer_v1");
-  assert.deepEqual(calls[1].data, {
-    p_store: store,
-    p_issuer: "https://" + config.buyerRef + ".supabase.co/auth/v1",
-    p_subject: subject,
-    p_verified_email: user.email,
-    p_verified_phone: null,
-    p_token: accept.token,
-    p_name: null,
-  });
-  const phone = await simulate(registration, {
-    profile: {
-      ...user,
-      email_confirmed_at: null,
-      phone_confirmed_at: "2026-12-29T00:00:00Z",
-    },
-  });
-  assert.equal(phone.calls[1].data.p_verified_phone, "+60123456789");
-  assert.equal(phone.calls[1].data.p_verified_email, null);
+test("staging requires an active buyer session and the configured server",async () => {
+  for (const options of [
+    {header:""}, {header:"invalid"}, {origin:"http://127.0.0.1:3101"},
+    {settings:{...config,sellerUrl:"https://other.invalid"}}, {settings:{...config,gateway:""}},
+  ]) assert.equal((await simulate(invite,options)).calls.length,0);
+  for (const body of [
+    {...registration,phone:"123"}, {...invite,user_id:subject}, {...invite,token:"bad"},
+    {...registration,store:subject}, {store,action:"orders",p_request:store},
+  ]) assert.equal((await simulate(body)).calls.length,0);
+  for (const profile of [null,{}, {...identity,email:null},{...identity,subject:"invalid"}]) {
+    const {status,calls} = await simulate(invite,{profile});
+    assert.equal(status,401);
+    assert.equal(calls.length,1);
+  }
+  assert.equal((await simulate(invite,{authStatus:401})).status,401);
+  assert.equal((await simulate(invite,{authStatus:503})).status,503);
 });
 
-Deno.test("Buyer token, seller project and registration claims are isolated", async () => {
-  for (
-    const body of [
-      { ...registration, phone: "123" },
-      { ...accept, user_id: subject },
-      { ...accept, token: "bad" },
-      { store, action: "orders", p_request: store },
-    ]
-  ) {
-    assert.equal((await simulate(body)).calls.length, 0);
-  }
-  assert.equal(
-    (await simulate(accept, { origin: "https://vault.genesix.my" })).calls
-      .length,
-    0,
-  );
-  for (const buyerRef of ["", "wjmuqyzwccaaydpkipnb"]) {
-    assert.equal(
-      (await simulate(accept, { settings: { ...config, buyerRef } })).calls
-        .length,
-      0,
-    );
-  }
-  assert.equal((await simulate(accept, { authStatus: 401 })).status, 401);
-  for (
-    const profile of [{ ...user, is_anonymous: true }, {
-      ...user,
-      email_confirmed_at: null,
-    }, { ...user, role: "service_role" }]
-  ) {
-    const result = await simulate(accept, { profile });
-    assert.equal(result.calls.length, 1);
-    assert.ok([401, 403].includes(result.status));
-  }
-  assert.equal((await simulate(accept, { rpcStatus: 400 })).text, "");
+test("identity lookup uses the buyer session and only verified email is linked",async () => {
+  const {status,text,calls} = await simulate(invite);
+  assert.equal(status,200);
+  assert.deepEqual(JSON.parse(text),{state:"linked"});
+  assert.equal(calls[0].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_identity_v1");
+  assert.deepEqual(calls[0].data,{p_store:store});
+  assert.equal(calls[0].headers.get("authorization"),"Bearer session");
+  assert.equal(calls[0].headers.get("apikey"),config.publicKey);
+  assert.equal(calls[1].headers.get("authorization"),"Bearer "+config.serviceKey);
+  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_v1");
+  assert.deepEqual(calls[1].data,{
+    p_store:store,p_issuer:config.sellerUrl+"/auth/v1",p_subject:subject,p_verified_email:identity.email,
+    p_verified_phone:null,p_token:invite.token,p_name:null,
+  });
+  for (const call of calls) assert.equal(call.headers.has("x-vault-gateway"),false);
+  assert.equal((await simulate(registration)).calls[1].data.p_name,"New");
+  assert.equal((await simulate(invite,{rpcStatus:400})).text,"");
 });
 
-Deno.test("History response omits seller internals and checkout request capability", async () => {
-  const { calls, text } = await simulate({ action: "orders", store });
-  assert.equal(
-    calls[1].url,
-    config.sellerUrl + "/rest/v1/rpc/vault_buyer_orders_v1",
-  );
-  assert.deepEqual(Object.keys(calls[1].data).sort(), [
-    "p_issuer",
-    "p_store",
-    "p_subject",
-  ]);
-  assert.deepEqual(JSON.parse(text), {
-    orders: [{ order_id: "test", state: "paid" }],
-  });
+test("history omits seller data and cannot attach checkout",async () => {
+  const { calls,text } = await simulate({action:"orders",store});
+  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_orders_v1");
+  assert.deepEqual(Object.keys(calls[1].data).sort(),["p_issuer","p_store","p_subject"]);
+  assert.deepEqual(JSON.parse(text),{orders:[{order_id:"test",state:"paid"}]});
 });

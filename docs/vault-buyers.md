@@ -1,6 +1,6 @@
 # 4F — Pelanggan dan jemputan Vault
 
-> **Keputusan 4G.5C** — [Akses penjual melalui jemputan](seller-access.md) dan Auth bersama dalam satu projek bagi setiap persekitaran. Arahan lama untuk menyediakan projek pembeli berasingan di bawah ialah rekod sejarah. Kekalkan sambungan pembeli sebenar dimatikan sehingga pengasingan akses selesai diuji.
+> **Keputusan 4G.5C** — [Akses penjual melalui jemputan](seller-access.md) dan Auth bersama dalam satu projek bagi setiap persekitaran. Arahan lama untuk menyediakan projek pembeli berasingan di bawah ialah rekod sejarah. Untuk konfigurasi semasa, rujuk 4G.5E di bawah.
 
 29 Disember 2026 · [Migration 105](../supabase/migrations/20261229000105_vault_buyers.sql) dipasang pada rarebits-staging selepas [4E](vault-orders.md). Identiti pembeli dalam ujian ialah rekaan. [Adapter Auth](../supabase/functions/vault-buyer/handler.ts) hanya diuji secara tempatan. Tiada projek Auth pembeli dicipta, Edge Function baharu diterbitkan, jemputan dihantar atau perubahan pada Hostinger dan production.
 
@@ -40,4 +40,14 @@ Pada 30 Disember 2026, tab **Plugin Vault → Jemputan** menyediakan carian nama
 
 **Pelan terdahulu yang diganti oleh 4G.5C** memerlukan projek Supabase Auth pembeli ujian yang berasingan. Tetapkan templat [OTP e-mel](https://supabase.com/docs/guides/auth/auth-email-passwordless) untuk memaparkan kod. Konfigurasi `VAULT_BUYER_TEST_AUTH_REF` dan `VAULT_BUYER_TEST_PUBLIC_KEY` pada fungsi staging sahaja. Sahkan fungsi `vault-buyer` menerima token projek pembeli dan mengesahkannya melalui Auth sebelum sebarang RPC. Permintaan daripada Vault dihantar oleh pelayan tempatan. Uji penolakan token salah, luput atau ditarik balik sebelum membenarkan jemputan. Selepas sambungan disahkan, padankan `VITE_VAULT_BUYER_STORE` dengan ID awam kedai contoh yang digunakan oleh Vault. Pautan menunjuk ke port 3101 pada komputer yang sama. Jangan kongsi dengan pelanggan sebenar.
 
-Ujian tempatan meliputi `node --test tests/vault-invitations.test.js tests/vault-website.test.js` dan suite makmal `tests/database/vault-buyers.mjs`. Sambungan Auth sebenar dan pemautan pesanan checkout kepada sesi pembeli masih belum disahkan.
+Ujian tempatan meliputi `node --test tests/vault-invitations.test.js tests/vault-website.test.js` dan suite makmal `tests/database/vault-buyers.mjs`. Pada peringkat ini makmal menggunakan akaun rekaan sahaja.
+
+## 4G.5E — Akses pembeli staging
+
+Pada 30 Disember 2026, [migration 112](../supabase/migrations/20261230000112_vault_buyer_identity.sql) dan `vault-buyer` dipasang pada rarebits-staging selepas semakan 110–111. Hanya kedai contoh aktif dipadankan. Kedai Draf dan production kekal tanpa perubahan.
+
+- Gunakan `npm run dev:staging:buyers` dalam Vault-App. Buka [Cipta akaun](http://127.0.0.1:3101/signup) atau pautan jemputan untuk pelanggan sedia ada. Selepas pendaftaran pertama gunakan [Log masuk](http://127.0.0.1:3101/login). Penghantar lalai hanya untuk e-mel ahli pasukan. Buka pautan terbaharu dalam profil pelayar yang sama dalam lima minit. Permintaan baharu menggantikan permintaan lama.
+- Tetapkan URL pulang tepat `http://127.0.0.1:3101/auth/callback` dalam Auth staging. Pelayan Vault menyimpan pengesah PKCE, mengikat permintaan kepada kuki HttpOnly dan menukar kod sebelum meminta akses. Token Supabase tidak diberikan kepada frontend. Sesi pembeli terhad kepada 30 minit.
+- Padankan ID awam kedai contoh dalam `VITE_VAULT_BUYER_STORE` untuk RareBits, `RB_STAGING_STORE` dan `RB_BUYER_STORE` untuk Vault, serta `VAULT_BUYER_STORE` untuk fungsi. Kekalkan semakan JWT gateway. Pelayan Vault membaca rahsia `VAULT_BUYER_GATE` melalui fail tempatan yang ditunjuk oleh `RB_BUYER_GATE_FILE`. Jangan simpan rahsia dalam Git atau build.
+- Fungsi menolak permintaan pelayar terus dan memerlukan bukti pelayan Vault serta JWT pemanggil. RPC `vault_buyer_identity_v1` hanya memulangkan subjek dan e-mel pemanggil yang disahkan bagi sesi OTP aktif dan kedai layak. Ia menolak sesi kata laluan, sesi bercampur dan sesi yang dibatalkan. Hanya fungsi pelayan boleh menggunakan RPC pemautan dan sejarah 105.
+- Ujian Auth staging menggunakan identiti rekaan tanpa penghantaran e-mel. Pendaftaran, jemputan sekali guna, penolakan alamat salah, pembatalan sesi dan pengasingan akses diuji. Rekod sementara dibersihkan. Ujian pelayar memintas penghantaran dan pertukaran kod. Penghantaran ke peti masuk sebenar, pertukaran PKCE daripada pautan tersebut dan pemautan pembeli semasa checkout masih perlu disahkan.

@@ -1,6 +1,6 @@
-# 4G.5C–4G.5D — Akses penjual melalui jemputan
+# 4G.5C–4G.5E — Akses penjual melalui jemputan
 
-**Status pada 30 Disember 2026** — [Migration 110](../supabase/migrations/20261230000110_invite_only_sellers.sql) dan 111 dipasang di rarebits-staging sahaja. Production kekal tanpa perubahan. Rancangan kini menggunakan satu projek bagi setiap persekitaran. Kekalkan sambungan pembeli sebenar dimatikan sehingga semakan 4G.5D dan integrasi 4G.5E selesai. Tetapan lama untuk Auth pembeli berasingan tidak digunakan dalam rancangan baharu.
+**Status pada 30 Disember 2026** — [Migration 110](../supabase/migrations/20261230000110_invite_only_sellers.sql) dan 111 dipasang di rarebits-staging sahaja. Production kekal tanpa perubahan. Rancangan kini menggunakan satu projek bagi setiap persekitaran. [Sambungan pembeli 4G.5E](vault-buyers.md) menggunakan migration 112 pada kedai contoh staging sahaja. Tetapan lama untuk Auth pembeli berasingan tidak digunakan dalam rancangan baharu.
 
 ## Siapa boleh menjadi penjual
 
@@ -38,7 +38,7 @@ Backup peribadi `before-110-111-4g5d` dalam makmal staging mengandungi definisi 
 
 ## Baki sebelum production
 
-Jangan terbitkan frontend atau Edge Functions baharu pada persekitaran tanpa 110 dan 111. Login memerlukan RPC semakan dan akan disekat jika RPC tiada. Sebelum mengaktifkan Auth pembeli dalam 4G.5E, sahkan sesi OTP sebenar, pertukaran e-mel, penukaran kata laluan dan pemulihan akaun dwi-peranan. Sesi kata laluan selepas pemulihan perlu dinilai secara berasingan daripada sesi OTP. Uji pemulihan backup sebenar secara terasing sebelum pelancaran.
+Jangan terbitkan frontend atau Edge Functions baharu pada persekitaran tanpa 110 dan 111. Login memerlukan RPC semakan dan akan disekat jika RPC tiada. Sebelum pelancaran, sahkan pautan e-mel sebenar, pertukaran e-mel, penukaran kata laluan dan pemulihan akaun dwi-peranan. Kaedah OTP dalam AMR juga boleh muncul ketika pemulihan. Kekalkan semakan permintaan asal dan pengesah PKCE pada pelayan Vault serta rahsia gateway pada Edge Function. Sesi kata laluan selepas pemulihan perlu dinilai secara berasingan daripada sesi OTP. Uji pemulihan backup sebenar secara terasing sebelum pelancaran.
 
 ## Urutan pemasangan persekitaran baharu
 
