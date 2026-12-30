@@ -51,3 +51,18 @@ Pemasangan 30 Disember 2026 di `rarebits-staging` sahaja. [Migration 117](../sup
 - `vault_payment_status_v1` mengesahkan pemilik tempahan. Selepas pulang, Vault menunggu status server. Pembeli berdaftar juga boleh menyemak sejarah. Pembayaran lewat atau kedua bagi pesanan sama memerlukan semakan penjual. Semak di **Vault → Pesanan** sebelum menghubungi pembeli. Tangguhkan penghantaran sehingga padanan transaksi disahkan.
 - Bayaran balik yang berjaya direkodkan sebagai goodwill. Pengesahan pemulangan barang secara fizikal kekal berasingan. Penghantaran acara berulang tidak menggandakan catatan.
 - Bukti setakat ini meliputi ujian Deno bertandatangan rekaan, PostgreSQL tempatan, transaksi staging yang diundur, penolakan semasa rahsia tiada dan pengalihan pelayar rekaan. Penghantaran daripada sandbox Stripe sebenar masih perlu diuji.
+
+## 4G.6D — Urus pesanan dan penghantaran
+
+[Migration 118](../supabase/migrations/20261230000118_vault_fulfillment.sql) menambah paparan dalaman penghantaran, rekod ambil sendiri dan tiga fungsi akses. Tiada perubahan pada konfigurasi pembayaran. Hanya pesanan dibayar yang mempunyai invois sepadan dan butiran penerima membenarkan tindakan.
+
+Dalam **Vault → Pesanan**, pilih penapis dan buka **Lihat butiran**.
+
+- **Perlu dipos** — semak alamat, isi kurier dan nombor penjejakan selepas menyerahkan barang kepada kurier. Pilih **Tanda telah dipos** dan sahkan. Untuk membetulkan nombor yang sudah disimpan, buka pautan invois. Kos kurier kekal diurus pada invois.
+- **Telah dipos** — selepas penerimaan disahkan, pilih **Tanda telah diterima**. Penjual mengemas kini status secara manual. Tarikh pos asal dikekalkan.
+- **Ambil sendiri** — pilih **Tanda sedia diambil** apabila barang sudah siap. Selepas serahan, pilih **Tanda telah diambil**. Tiada penghantaran atau nombor penjejakan diperlukan.
+- **Selesai** memaparkan pesanan diterima atau diambil. **Perlu semakan** memisahkan isu bayaran, bayaran balik separa yang belum diserahkan, rekod penghantaran berkongsi dan data tidak sepadan. Semak invois sebelum tindakan lanjut. Jika perubahan gagal disahkan, muat semula sebelum mencuba lagi.
+
+RPC penjual `vault_seller_orders_v2` menapis sebelum penomboran halaman. `vault_fulfill_order_v1` menyemak sesi penjual, pemilik dan peralihan status selepas mengunci pesanan, invois dan rekod penghantaran. Ia menggunakan rekod kurier yang sama dengan halaman invois. Ia tidak mencipta transaksi jualan, memindahkan wang atau mengubah kuantiti stok. Pembeli berdaftar melihat ringkasan melalui `vault-buyer` dan `vault_buyer_orders_v2`. Nombor penjejakan hanya disertakan bagi penghantaran individu yang telah dipos, diterima atau dikembalikan.
+
+Ujian lokal dalam `tests/database/seller-access.mjs` meliputi dua aliran lengkap dengan data rekaan, akses silang kedai, OTP, pesanan belum dibayar, penjejakan tidak sah dan pengulangan tindakan. Semak juga `node --test tests/vault-buyer.test.ts`. Pratonton HTML luar talian menggunakan data rekaan dalam memori dan tiada pautan ke invois sebenar.

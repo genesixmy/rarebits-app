@@ -35,8 +35,9 @@ async function simulate(body: unknown, options: {
     if (calls.length === 1) return Response.json(
       "profile" in options ? options.profile : identity, { status:options.authStatus ?? 200 },
     );
-    return Response.json(String(url).endsWith("orders_v1")
-      ? { orders:[{order_id:"test",state:"paid",client_id:"private",invoice_id:"private"}] }
+    return Response.json(String(url).endsWith("orders_v2")
+      ? { orders:[{order_id:"test",state:"paid",method:"delivery",fulfillment:"shipped",courier:"Pos Test",tracking_no:"MY-2026",client_id:"private",invoice_id:"private"},
+          {order_id:"second",method:"pickup",fulfillment:"ready",tracking_no:"private",recipient:"private"}] }
       : { state:"linked",seller_id:"private" }, { status:options.rpcStatus ?? 200 });
   };
   const res = await handle(req, options.settings ?? config, send);
@@ -83,7 +84,10 @@ test("identity lookup uses the buyer session and only verified email is linked",
 
 test("history omits seller data and cannot attach checkout",async () => {
   const { calls,text } = await simulate({action:"orders",store});
-  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_orders_v1");
+  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_orders_v2");
   assert.deepEqual(Object.keys(calls[1].data).sort(),["p_issuer","p_store","p_subject"]);
-  assert.deepEqual(JSON.parse(text),{orders:[{order_id:"test",state:"paid"}]});
+  assert.deepEqual(JSON.parse(text),{orders:[
+    {order_id:"test",state:"paid",method:"delivery",fulfillment:"shipped",courier:"Pos Test",tracking_no:"MY-2026"},
+    {order_id:"second",method:"pickup",fulfillment:"ready"},
+  ]});
 });

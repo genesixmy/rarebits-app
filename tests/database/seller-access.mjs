@@ -98,6 +98,7 @@ before(async () => {
   await db.exec(migration('20261230000115_vault_order_details'));
   await db.exec(migration('20261230000116_vault_test_payment'));
   await db.exec(migration('20261230000117_vault_stripe_events'));
+  await db.exec(migration('20261230000118_vault_fulfillment'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -566,4 +567,108 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
   assert.equal(await one('SELECT count(*)::int v FROM inventory_reservations'),0);
   await login(owner);
   assert.equal((await one('SELECT vault_seller_orders_v1() v')).orders[0].state,late?'review':'partially_refunded');
+});
+
+for(const pickup of [false,true]) scenario(pickup?'pickup never enters the postage queue':
+  'dispatch uses the original invoice shipment and buyer history',async()=>{
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
+    VALUES(auth.uid(),'Mini','tersedia',2,5,31,'RB-104'); ${publish}`);
+  await operator();
+  const shop=await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const variant=await one('SELECT id v FROM rarebits_internal.vault_listings');
+  const request=await one('SELECT gen_random_uuid() v');
+  const policy={version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
+    ['peninsula','sabah','sarawak','labuan'].map(zone=>[zone,{enabled:true,free:zone==='peninsula',rateSen:800}]))};
+  await db.query('INSERT INTO invoice_settings(user_id,shipping_policy) VALUES ($1,$2)',[owner,policy]);
+  const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const total=pickup?3100:3900;
+  const service=()=>db.exec(`RESET ROLE; RESET request.jwt.claim.sub;
+    SET request.jwt.claims='{"role":"service_role"}'; SET ROLE service_role`);
+  await db.exec(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+    $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
+    $$ SELECT current_setting('request.jwt.claims',true)::jsonb->>'role' $$`);
+  await service();
+  await one("SELECT vault_buyer_v1($1,$2,$3,'Demo',$4) v",[shop,issuer,buyer,mail(buyer)]);
+  await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,request,[{variant_id:variant,qty:1,price_sen:3100}]]);
+  const person={name:'Demo',phone:'0123456789',email:mail(buyer),method:'pickup'};
+  if(!pickup) Object.assign(person,{method:'delivery',address:'Test road',city:'Ipoh',postcode:'30000',state:'Perak'});
+  await one("SELECT vault_checkout_order_v2($1,$2,'confirm',$3,$4,$5,$6) v",[shop,request,buyer,pickup?'pickup':'peninsula',total,person]);
+  const quote=await one("SELECT vault_test_payment_v1($1,$2,$3,'start') v",[shop,request,buyer]);
+  const id=quote.order_id;
+  const list=(q='all')=>one('SELECT vault_seller_orders_v2(NULL,0,$1) v',[q]);
+  const detail=()=>one('SELECT vault_seller_orders_v2($1) v',[id]);
+  const act=(a,c=null,t=null)=>one('SELECT vault_fulfill_order_v1($1,$2,$3,$4) v',[id,a,c,t]);
+  const send=()=>act('ship','Pos Test','MY-2026');
+  const history=async()=> (await one('SELECT vault_buyer_orders_v2($1,$2,$3) v',[shop,issuer,buyer])).orders[0];
+  await login(owner);
+  await denied(send,/order unavailable/);
+  await denied(history);
+  await service();
+  const binding={order_id:id,session_id:'cs_test_Fixture',currency:'MYR',amount_sen:total,expires_at:quote.session_deadline};
+  await one("SELECT vault_test_payment_v1($1,$2,$3,'bind',$4) v",[shop,request,buyer,binding]);
+  await one("SELECT vault_event_v1('evt_Fixture',$1) v",[{...binding,kind:'paid',payment_id:'pi_Fixture'}]);
+  await denied(send);
+  await db.exec('SET ROLE anon');
+  await denied(detail);
+  await denied(send);
+  await login(owner,{amr:[{method:'otp'}]});
+  await denied(send,/seller required/);
+  await operator();
+  const token=await invite();
+  await login();
+  assert.equal(await accept(token),true);
+  assert.equal(await detail(),null);
+  await denied(send,/order unavailable/);
+  await login(owner);
+  const original=await detail();
+  assert(original.invoice_id && original.invoice_number);
+  assert.equal(original.fulfillment,pickup?'prepare':'pending');
+  assert.equal((await list('pending')).orders.length,pickup?0:1);
+  assert.equal((await list('pickup')).orders.length,pickup?1:0);
+  await denied(()=>act('deliver'),/order changed/);
+  await denied(()=>act('collect'),/order changed/);
+  await db.exec('SAVEPOINT ineligible; RESET ROLE; UPDATE rarebits_internal.vault_orders SET review_required=true');
+  await login(owner);
+  assert.equal((await detail()).fulfillment,'review');
+  await denied(pickup?()=>act('ready'):send,/order changed/);
+  await db.exec('ROLLBACK TO ineligible');
+  if(pickup){
+    await denied(send,/order changed/);
+    assert.equal((await act('ready')).fulfillment,'ready');
+    await denied(()=>act('ready'),/order changed/);
+    await service();
+    assert.equal((await history()).fulfillment,'ready');
+    await login(owner);
+    assert.equal((await act('collect')).fulfillment,'collected');
+    await denied(()=>act('collect'),/order changed/);
+  }else{
+    await denied(()=>act('ready'),/order changed/);
+    for(const tracking of ['','---','bad!','x'.repeat(65)]) await denied(()=>act('ship','Test',tracking),/invalid tracking/);
+    const sent=await send();
+    assert.equal(sent.fulfillment,'shipped');
+    assert.equal(sent.invoice_id,original.invoice_id);
+    await denied(send,/order changed/);
+    assert.equal((await list('pending')).orders.length,0);
+    assert.doesNotMatch(JSON.stringify(await list('shipped')),/MY-2026|Test road|0123456789/);
+    await service();
+    assert.equal((await history()).tracking_no,'MY-2026');
+    await login(owner);
+    const delivered=await act('deliver');
+    assert.equal(delivered.shipped_at,sent.shipped_at);
+    assert.equal(delivered.fulfillment,'delivered');
+    await denied(()=>act('deliver'),/order changed/);
+  }
+  assert.equal((await list('complete')).orders.length,1);
+  await service();
+  const publicOrder=await history();
+  assert.equal(publicOrder.fulfillment,pickup?'collected':'delivered');
+  assert.equal(publicOrder.courier,pickup?undefined:'Pos Test');
+  assert.doesNotMatch(JSON.stringify(publicOrder),/invoice_id|Test road|0123456789/);
+  await operator();
+  assert.equal(await one('SELECT count(*)::int v FROM shipments'),pickup?0:1);
+  assert.equal(await one('SELECT count(*)::int v FROM transactions'),1);
+  assert.equal(await one("SELECT balance::int v FROM wallets WHERE name='Legacy'"),37+total/100);
+  assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-104'"),1);
 });

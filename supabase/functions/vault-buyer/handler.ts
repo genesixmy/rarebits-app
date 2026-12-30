@@ -77,7 +77,7 @@ export async function handle(
         !identity.email.trim()) return reply(401);
     const base = { p_store: store, p_issuer: staging + "/auth/v1", p_subject: identity.subject };
     const orders = action === "orders";
-    const rpc = orders ? "vault_buyer_orders_v1" : "vault_buyer_v1";
+    const rpc = orders ? "vault_buyer_orders_v2" : "vault_buyer_v1";
     const args = orders ? base : {
       ...base,
       p_name: name?.trim() ?? null,
@@ -118,6 +118,9 @@ export async function handle(
         refunded_sen,
         method,
         state,
+        fulfillment,
+        courier,
+        tracking_no,
       }: Record<string, unknown>,
     ) => ({
       order_id,
@@ -127,6 +130,9 @@ export async function handle(
       refunded_sen,
       method,
       state,
+      fulfillment,
+      ...(method === "delivery" && ["shipped","delivered","returned"].includes(String(fulfillment))
+        ? { courier, tracking_no } : {}),
     }));
     return reply(200, { orders: list });
   } catch {
