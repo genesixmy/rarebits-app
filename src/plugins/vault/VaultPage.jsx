@@ -1,3 +1,4 @@
+import Orders from './Orders.jsx';
 import Invitations from './Invitations.jsx';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -94,7 +95,8 @@ export default function VaultPage({ owner }) {
   const [params, setParams] = useSearchParams();
   const website = params.get('tab') === 'website';
   const invitations = params.get('tab') === 'invitations';
-  const catalog = !website && !invitations;
+  const orders = params.get('tab') === 'orders';
+  const catalog = !website && !invitations && !orders;
   const [visited, setVisited] = useState(website);
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
@@ -193,7 +195,10 @@ export default function VaultPage({ owner }) {
             onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Website</Button>
           <Button variant={invitations ? 'default' : 'outline'} aria-pressed={invitations}
             onClick={() => setParams({ tab: 'invitations' })}>Jemputan</Button>
+          <Button variant={orders ? 'default' : 'outline'} aria-pressed={orders}
+            onClick={() => setParams({ tab: 'orders' })}>Pesanan</Button>
         </nav>
+        {orders && <Orders key={owner} />}
         {invitations && <Invitations owner={owner} active={active} store={data.public_id} />}
         {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} active={active} visible={website} /></div>}
       </>}

@@ -94,6 +94,8 @@ before(async () => {
   await db.exec('ALTER TABLE auth.sessions ADD COLUMN created_at timestamptz DEFAULT now()');
   await db.exec(migration('20261230000112_vault_buyer_identity'));
   await db.exec(migration('20261230000113_vault_buyer_email_methods'));
+  await db.exec(migration('20261230000114_vault_checkout_order'));
+  await db.exec(migration('20261230000115_vault_order_details'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -360,4 +362,78 @@ scenario('active buyer email identity is shop-scoped, separate from seller acces
   assert.equal(await identity(),null);
   await db.exec('SET ROLE anon');
   await denied(() => identity());
+});
+
+scenario('confirmed orders retain private recipient and line snapshots for the owning seller only', async () => {
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
+    VALUES(auth.uid(),'Robot','tersedia',5,5,31,'RB-101'); ${publish}`);
+  await operator();
+  const shop = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const variant = await one('SELECT id v FROM rarebits_internal.vault_listings');
+  const request = await one('SELECT gen_random_uuid() v');
+  const cart = [{variant_id:variant,qty:2,price_sen:3100}];
+  const policy = {version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
+    ['peninsula','sabah','sarawak','labuan'].map(zone=>[zone,{enabled:true,free:zone==='peninsula',rateSen:zone==='peninsula'?800:1500}]))};
+  await db.query('INSERT INTO invoice_settings(user_id,shipping_policy) VALUES ($1,$2)',[owner,policy]);
+  const pickup = {method:'pickup',name:'Recipient',phone:'0123456789',email:''};
+  const delivery = {...pickup,method:'delivery',address:'Test road',city:'Kuching',postcode:'93000',state:'Sarawak'};
+  const confirm = (recipient,zone='sarawak',amount=7700,id=request) =>
+    one("SELECT vault_checkout_order_v2($1,$2,'confirm',NULL,$3,$4,$5) v",[shop,id,zone,amount,recipient]);
+  const list = () => one('SELECT vault_seller_orders_v1() v');
+  const detail = id => one('SELECT vault_seller_orders_v1($1) v',[id]);
+  const reserve = id => one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,id,cart]);
+  await db.exec('SET ROLE anon');
+  await denied(list);
+  await denied(()=>confirm(delivery));
+  await db.exec('SET ROLE service_role');
+  await reserve(request);
+  await denied(list);
+  for (const invalid of [null,{}, {...delivery,name:null},{...delivery,email:'bad'},{...delivery,phone:'1'},
+    {...delivery,postcode:'1234'},{...delivery,address:''},{...delivery,state:'Unknown'},{...delivery,extra:true}]) {
+    await denied(()=>confirm(invalid),/invalid/);
+  }
+  await denied(()=>confirm(delivery,'peninsula',7000),/destination/);
+  await denied(()=>confirm({...pickup,address:'unexpected'},'pickup',6200),/unexpected address/);
+  assert.equal((await confirm(delivery,'sarawak',7000)).requote,true);
+  await login(owner);
+  assert.deepEqual((await list()).orders,[]);
+  await denied(()=>confirm(delivery));
+  await db.exec('SET ROLE service_role');
+  const result = await confirm(delivery);
+  assert.equal(result.order.total_sen,7700);
+  assert.equal(result.order.linked,false);
+  assert.doesNotMatch(JSON.stringify(result),/Recipient|Kuching|0123456789/);
+  await denied(()=>confirm({...delivery,name:'Someone else'}),/order conflict/);
+  assert.deepEqual((await confirm(delivery)).order,result.order);
+  const second = await one('SELECT gen_random_uuid() v');
+  await reserve(second);
+  await confirm(pickup,'pickup',6200,second);
+  await one("SELECT vault_checkout_order_v2($1,$2,'cancel',NULL) v",[shop,request]);
+  await one("SELECT vault_checkout_order_v2($1,$2,'cancel',NULL) v",[shop,second]);
+  await operator();
+  await db.exec("UPDATE items SET name='Renamed' WHERE sku='RB-101'");
+  await login(owner);
+  await denied(()=>db.exec('SELECT * FROM rarebits_internal.vault_order_details'));
+  const summary = await list();
+  assert.equal(summary.orders.length,2);
+  assert.doesNotMatch(JSON.stringify(summary),/recipient|Recipient|Kuching|0123456789|lines|buyer_id/);
+  const [collect,send] = summary.orders;
+  assert.deepEqual((await detail(collect.order_id)).recipient,pickup);
+  const order = await detail(send.order_id);
+  assert.equal(order.state,'cancelled');
+  assert.deepEqual(order.recipient,delivery);
+  assert.equal(order.lines[0].name,'Robot');
+  assert.equal(order.lines[0].qty,2);
+  assert.equal(order.lines[0].price_sen,3100);
+  await login(owner,{amr:[{method:'otp'}]});
+  await denied(()=>detail(send.order_id),/seller required/);
+  await login();
+  await denied(list,/seller required/);
+  await operator();
+  const token = await invite();
+  await login();
+  assert.equal(await accept(token),true);
+  assert.deepEqual((await list()).orders,[]);
+  assert.equal(await detail(send.order_id),null);
 });
