@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Store, Search, RefreshCw, Check, Pause, Play, Eye } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
+import { CatalogView } from '@/components/ui/catalog-view';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
@@ -13,7 +14,7 @@ import WebsiteEditor from './WebsiteEditor';
 import Gallery from './Gallery';
 import { BulkPrice, OfferGroup, Thumbnail } from './CatalogControls';
 import { fetchVariantIndex } from '@/lib/inventoryGroups';
-import { groupOffers, selectRows, vaultRows } from '@/lib/vaultInventory';
+import { groupOffers, offerPage, selectRows, vaultRows } from '@/lib/vaultInventory';
 import { prepare, priceInput, sen, stockLabels } from './offers';
 
 const states = { new: 'Belum disediakan', draft: 'Draf', active: 'Aktif', paused: 'Dijeda' };
@@ -100,6 +101,7 @@ export default function VaultPage({ owner }) {
   const [visited, setVisited] = useState(website);
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
+  const [view, setView] = useState(null);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState([]);
   const [dialog, setDialog] = useState(null);
@@ -110,8 +112,9 @@ export default function VaultPage({ owner }) {
     queryKey: ['vault', owner, search, filter],
     queryFn: async () => {
       const result = await vaultRows(supabase, owner, filter, search);
-      const links = result.items.length ? await fetchVariantIndex(supabase, owner) : new Map();
-      return { ...result, buckets: groupOffers(result.items, links) };
+      const links = result.state !== 'new' ? await fetchVariantIndex(supabase, owner) : new Map();
+      const groups = groupOffers(result.items, links).filter(bucket => bucket.group);
+      return { ...result, groups, hasGroups: links.size > 0 };
     },
     retry: false,
     gcTime: 0,
@@ -151,10 +154,9 @@ export default function VaultPage({ owner }) {
 
   if (isError && !data) return <div role="alert">Katalog Vault gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
   if (!data) return <p role="status">Memuatkan katalog Vault…</p>;
-  const { state, buckets, ready, total, review, matches } = data;
-  const current = Math.min(page, Math.max(0, Math.ceil(buckets.length / 40) - 1));
-  const visible = buckets.slice(current * 40, current * 40 + 40);
-  const items = visible.flatMap(bucket => bucket.rows);
+  const { state, ready, total, review } = data;
+  const grouped = view ?? data.hasGroups;
+  const { current, pages, visible, items, matches } = offerPage(data, grouped, page);
   const toggle = (rows, checked) => setSelected(prev => selectRows(prev, rows, checked));
   const active = state === 'active';
   const storeAction = state === 'new' ? 'create' : active ? 'pause' : 'activate';
@@ -219,12 +221,13 @@ export default function VaultPage({ owner }) {
             <RefreshCw size={16} className={isFetching ? 'animate-spin' : ''} />
           </Button>
         </form>
+        <CatalogView grouped={grouped} onChange={value => { setView(value); navigate(filter); }} />
         <section className="divide-y rounded-2xl border bg-card">
           {items.length ? <div className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
             <label className="flex cursor-pointer items-center gap-3"><input type="checkbox" className="h-4 w-4" checked={chosen.length === items.length}
               onChange={e => setSelected(e.target.checked ? items.map(r => r.item_id) : [])} /> Pilih halaman ini</label>
-            <span className="text-muted-foreground">{matches} variasi</span>
-          </div> : <p className="p-8 text-center text-sm text-muted-foreground">Tiada variasi untuk paparan ini.</p>}
+            <span className="text-muted-foreground">{grouped && data.groups.length + ' kumpulan · '}{matches} item</span>
+          </div> : <p className="p-8 text-center text-sm text-muted-foreground">{grouped ? 'Tiada kumpulan sepadan. Semak tab Setiap item.' : 'Tiada item untuk paparan ini.'}</p>}
           {visible.map(bucket => <OfferGroup key={bucket.key} bucket={bucket} selected={selected}
             toggle={toggle} filtered={!!search || filter !== 'all'}>
           {bucket.rows.map(row => (
@@ -254,10 +257,10 @@ export default function VaultPage({ owner }) {
           ))}
           </OfferGroup>)}
         </section>
-        {buckets.length > 40 && <div className="flex items-center justify-between">
+        {pages > 1 && <div className="flex items-center justify-between">
           <Button variant="outline" disabled={!current} onClick={() => navigate(filter,current-1)}>Kembali</Button>
-          <span>{current+1} / {Math.ceil(buckets.length/40)}</span>
-          <Button variant="outline" disabled={(current+1)*40 >= buckets.length} onClick={() => navigate(filter,current+1)}>Seterusnya</Button>
+          <span>{current+1} / {pages}</span>
+          <Button variant="outline" disabled={current + 1 >= pages} onClick={() => navigate(filter,current+1)}>Seterusnya</Button>
         </div>}
         {!!chosen.length && <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-lg">
           <span className="mr-auto flex items-center gap-1 text-sm"><Check size={16} />{chosen.length} dipilih{chosen.length > 40 && ' · 40 pertama dahulu'}</span>

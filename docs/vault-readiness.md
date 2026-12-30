@@ -78,7 +78,7 @@ Semua rekod pangkalan data disimpan dalam satu transaksi. Muat naik Storage berl
 
 ### Fasa 3G.6C — Paparan inventori
 
-- Paparan **Berkumpulan** menyenaraikan kumpulan dan item tunggal. Klik nama kumpulan untuk melihat variasi. **Setiap item** memaparkan semua kad secara berasingan. Pelayar menyimpan pilihan paparan mengikut akaun.
+- Paparan **Berkumpulan** menyenaraikan kumpulan sahaja. Klik nama kumpulan untuk melihat variasi. **Setiap item** memaparkan semua kad secara berasingan. Pelayar menyimpan pilihan paparan mengikut akaun.
 - Carian nama kumpulan, nilai atribut atau SKU membuka kumpulan yang sepadan. Ringkasan stok, tempahan dan baki tersedia mengikut penapis aktif. Stok lama berstatus terjual tidak dikira. Susunan lalai dalam kumpulan mengikut turutan pendaftaran variasi.
 - Pilih, jual atau sunting pada kad item. Gambar khusus didahulukan. Gambar kumpulan dipaparkan jika gambar khusus tiada tanpa menyalinnya ke rekod item.
 

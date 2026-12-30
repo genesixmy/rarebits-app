@@ -10,7 +10,9 @@ Katalog membolehkan anda:
 ## Fungsi Utama
 
 1. Cipta katalog
-- Pilih item yang mahu dipaparkan.
+- Gunakan **Pilih Manual** untuk memilih item tertentu.
+- **Berkumpulan** menyenaraikan kumpulan sahaja. Tekan nama kumpulan untuk melihat variasi. Tandakan kotak kumpulan untuk memilih semua variasi yang sepadan dengan carian.
+- **Setiap item** memaparkan item tunggal dan setiap variasi secara berasingan. Pilihan kekal apabila anda bertukar paparan. Semak jumlah item dipilih sebelum menyimpan.
 
 2. Sunting katalog
 - Tambah/buang item, kemas kini cover, kemas kini maklumat.

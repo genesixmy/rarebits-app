@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ImageOff, ChevronDown } from 'lucide-react';
+import { ImageOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CatalogGroup } from '@/components/ui/catalog-view';
 import { source } from './Gallery';
 import { priceInput, sen } from './offers';
 
@@ -19,30 +20,14 @@ export function Thumbnail({ row, cover = false }) {
 }
 
 export function OfferGroup({ bucket, selected, toggle, filtered, children }) {
-  const [open, setOpen] = useState(true);
   if (!bucket.group) return children;
   const rows = bucket.rows;
   const count = rows.filter(r => selected.includes(r.item_id)).length;
   return (
-    <section>
-      <div className="flex flex-wrap items-center gap-3 bg-muted/60 px-4 py-3">
-        <input type="checkbox" className="size-4 shrink-0" aria-label={'Pilih kumpulan ' + bucket.group.name}
-          checked={count === rows.length} ref={el => { if (el) el.indeterminate = count > 0 && count < rows.length; }}
-          onChange={event => toggle(rows, event.target.checked)} />
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left">
-          <Thumbnail row={rows[0]} cover />
-          <span className="min-w-0 flex-1 break-words text-sm">
-            <strong>{bucket.group.name}</strong>
-            <span className="block text-xs text-muted-foreground">
-              {rows.length} variasi{filtered ? ' sepadan' : ''} · {count} dipilih
-            </span>
-          </span>
-          <ChevronDown size={18} className={open ? 'rotate-180' : ''} />
-        </button>
-      </div>
-      {open && <div className="divide-y border-l-4 border-primary/20">{children}</div>}
-    </section>
+    <CatalogGroup name={bucket.group.name} cover={<Thumbnail row={rows[0]} cover />}
+      total={rows.length} count={count} filtered={filtered} onSelect={checked => toggle(rows, checked)}>
+      {children}
+    </CatalogGroup>
   );
 }
 

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupOffers, publicationIndex, selectRows, vaultRows } from '../src/lib/vaultInventory.js';
+import { groupOffers, offerPage, publicationIndex, selectRows, vaultRows } from '../src/lib/vaultInventory.js';
 
 const rows = Array.from({ length: 44 }, (_, item_id) => ({ item_id, item_name: 'Mini' }));
 const links = new Map(rows.slice(0, 42).map(({ item_id }) => [item_id,
@@ -40,4 +40,24 @@ test('Inventory distinguishes published, draft, paused and stale approvals', asy
     assert.deepEqual([...await publicationIndex(client,'seller')], [[0,label],[1,'Perlu semakan']]);
   }
   assert.equal((await publicationIndex({ rpc: async () => ({ data:{state:'new'} }) }, 'seller')).size, 0);
+});
+
+test('Vault groups exclude singles and keep whole groups while individual pages include every SKU once', () => {
+  const groups = groupOffers(rows, links).filter(bucket => bucket.group);
+  const data = { items: rows, groups };
+  const grouped = offerPage(data, true, 1);
+  assert.equal(grouped.current, 0);
+  assert.equal(grouped.matches, 42);
+  assert.deepEqual(grouped.visible.map(bucket => bucket.rows.length), [41, 1]);
+  assert.ok(grouped.items.every(row => links.has(row.item_id)));
+  const first = offerPage(data, false, 0);
+  const last = offerPage(data, false, 1);
+  assert.equal(first.pages, 2);
+  assert.equal(first.matches, 44);
+  assert.equal(first.visible.length, 40);
+  assert.deepEqual([...first.items, ...last.items], rows);
+  assert.ok(first.visible.every(bucket => !bucket.group && bucket.rows.length === 1));
+  const single = { items: rows.slice(-1), groups: [] };
+  assert.deepEqual(offerPage(single, true, 0).items, []);
+  assert.deepEqual(offerPage(single, false, 0).items, single.items);
 });

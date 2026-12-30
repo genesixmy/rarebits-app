@@ -50,6 +50,17 @@ export function groupOffers(rows, links) {
   return [...buckets.values()];
 }
 
+// Page whole groups or individual offers, preserving RPC order in the flat view.
+export function offerPage({ items, groups }, grouped, page) {
+  const source = grouped ? groups : items;
+  const pages = Math.ceil(source.length / 40);
+  const current = Math.min(page, Math.max(0, pages - 1));
+  const slice = source.slice(current * 40, current * 40 + 40);
+  const visible = grouped ? slice : slice.map(row => ({ key: 'single-' + row.item_id, rows: [row] }));
+  const matches = grouped ? groups.reduce((sum, group) => sum + group.rows.length, 0) : items.length;
+  return { current, pages, matches, visible, items: visible.flatMap(bucket => bucket.rows) };
+}
+
 export function selectRows(selected, rows, checked) {
   const ids = new Set(selected);
   for (const row of rows) {

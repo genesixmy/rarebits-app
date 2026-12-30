@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/components/ui/use-toast';
-import { formatCurrency } from '@/lib/utils';
+import ManualItems from './ManualItems';
 import { supabase } from '@/lib/customSupabaseClient';
 import imageCompression from 'browser-image-compression';
 import { ArrowLeft, CheckCircle2, Copy, ExternalLink, ImagePlus, Link2, Loader2, Search, Trash2 } from 'lucide-react';
@@ -67,25 +67,6 @@ const getCatalogStatus = (catalog) => {
   return { label: 'Aktif', className: 'bg-emerald-100 text-emerald-800' };
 };
 
-const getReservedQuantity = (item) => {
-  const reservations = Array.isArray(item?.inventory_reservations) ? item.inventory_reservations : [];
-  if (reservations.length > 0) {
-    return reservations.reduce((sum, reservation) => {
-      const qty = parseInt(reservation.quantity_reserved, 10);
-      return sum + (Number.isNaN(qty) ? 0 : qty);
-    }, 0);
-  }
-
-  const legacyReserved = parseInt(item?.quantity_reserved, 10);
-  return Number.isNaN(legacyReserved) ? 0 : legacyReserved;
-};
-
-const getAvailableQuantity = (item) => {
-  const total = parseInt(item?.quantity, 10);
-  const totalQty = Number.isNaN(total) ? 0 : total;
-  return Math.max(totalQty - getReservedQuantity(item), 0);
-};
-
 const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -96,7 +77,6 @@ const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
   const [description, setDescription] = useState('');
   const [selectionMode, setSelectionMode] = useState('all');
   const [selectedCategories, setSelectedCategories] = useState([]);
-  const [manualSearch, setManualSearch] = useState('');
   const [manualSelectedItemIds, setManualSelectedItemIds] = useState([]);
   const [visibility, setVisibility] = useState('public');
   const [hideCatalogPrice, setHideCatalogPrice] = useState(false);
@@ -123,17 +103,6 @@ const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
     );
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [categories, items]);
-
-  const manualFilteredItems = useMemo(() => {
-    const keyword = manualSearch.trim().toLowerCase();
-    if (!keyword) return items;
-
-    return items.filter((item) => {
-      const itemName = (item?.name || '').toLowerCase();
-      const itemCategory = (item?.category || '').toLowerCase();
-      return itemName.includes(keyword) || itemCategory.includes(keyword);
-    });
-  }, [items, manualSearch]);
 
   const selectedItemIds = useMemo(() => {
     if (selectionMode === 'all') {
@@ -679,27 +648,6 @@ const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
     ));
   };
 
-  const toggleManualItem = (itemId) => {
-    setManualSelectedItemIds((prev) => (
-      prev.includes(itemId)
-        ? prev.filter((id) => id !== itemId)
-        : [...prev, itemId]
-    ));
-  };
-
-  const selectAllFilteredManual = () => {
-    setManualSelectedItemIds((prev) => {
-      const next = new Set(prev);
-      manualFilteredItems.forEach((item) => next.add(item.id));
-      return Array.from(next);
-    });
-  };
-
-  const clearFilteredManual = () => {
-    const filteredIds = new Set(manualFilteredItems.map((item) => item.id));
-    setManualSelectedItemIds((prev) => prev.filter((id) => !filteredIds.has(id)));
-  };
-
   const handleCopyLink = async () => {
     if (!shareUrl) return;
     try {
@@ -1067,7 +1015,6 @@ const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
                   setDescription('');
                   setSelectionMode('all');
                   setSelectedCategories([]);
-                  setManualSearch('');
                   setManualSelectedItemIds([]);
                   setHideCatalogPrice(false);
                   setVisibility('public');
@@ -1612,52 +1559,7 @@ const CatalogCreatePage = ({ userId, items = [], categories = [] }) => {
           )}
 
           {selectionMode === 'manual' && (
-            <div className="space-y-3 rounded-lg border p-3">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={manualSearch}
-                  onChange={(event) => setManualSearch(event.target.value)}
-                  placeholder="Cari item atau kategori..."
-                  className="pl-9"
-                />
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={selectAllFilteredManual}>
-                  Select All Filtered
-                </Button>
-                <Button type="button" variant="outline" size="sm" onClick={clearFilteredManual}>
-                  Clear Filtered
-                </Button>
-              </div>
-
-              <div className="max-h-80 space-y-2 overflow-auto pr-1">
-                {manualFilteredItems.map((item) => (
-                  <label key={item.id} className="flex items-start justify-between gap-3 rounded border p-3">
-                    <div className="flex min-w-0 items-start gap-2">
-                      <Checkbox
-                        checked={manualSelectedItemIds.includes(item.id)}
-                        onCheckedChange={() => toggleManualItem(item.id)}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{item.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">{item.category || 'Tiada kategori'}</p>
-                      </div>
-                    </div>
-                    <div className="text-right text-xs">
-                      <p className="font-semibold">RM {formatCurrency(item.selling_price || 0)}</p>
-                      <p className="text-muted-foreground">Avail: {getAvailableQuantity(item)}</p>
-                    </div>
-                  </label>
-                ))}
-                {manualFilteredItems.length === 0 && (
-                  <p className="rounded border border-dashed p-4 text-center text-sm text-muted-foreground">
-                    Tiada item sepadan carian.
-                  </p>
-                )}
-              </div>
-            </div>
+            <ManualItems userId={userId} items={items} selected={manualSelectedItemIds} setSelected={setManualSelectedItemIds} />
           )}
         </CardContent>
       </Card>
