@@ -93,6 +93,7 @@ before(async () => {
   await db.exec(migration('20261230000111_seller_access'));
   await db.exec('ALTER TABLE auth.sessions ADD COLUMN created_at timestamptz DEFAULT now()');
   await db.exec(migration('20261230000112_vault_buyer_identity'));
+  await db.exec(migration('20261230000113_vault_buyer_email_methods'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -309,7 +310,7 @@ scenario('catalogue and invoice links still resolve for a guest and a buyer', as
   }
 });
 
-scenario('active OTP identity is shop-scoped, separate from seller access and ends at logout', async () => {
+scenario('active buyer email identity is shop-scoped, separate from seller access and ends at logout', async () => {
   await login(owner);
   await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
     VALUES (auth.uid(),'Demo','tersedia',1,5,10); ${publish}`);
@@ -317,6 +318,15 @@ scenario('active OTP identity is shop-scoped, separate from seller access and en
   const store = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
   const identity = (shop=store) => one('SELECT vault_buyer_identity_v1($1) v',[shop]);
   const otp = { amr:[{ method:'otp' }] };
+  // The PKCE exchange carries the original email method, not the numeric OTP method.
+  for (const method of ['magiclink','email/signup']) {
+    const pkce = { amr:[{ method, timestamp:1700000000 }] };
+    for (const id of [owner,buyer]) {
+      await login(id,pkce);
+      assert.equal(await access(),false);
+      assert.deepEqual(await identity(),{subject:id,email:mail(id)});
+    }
+  }
   await login(owner);
   assert.equal(await identity(),null);
   await login(owner,otp);
@@ -327,7 +337,11 @@ scenario('active OTP identity is shop-scoped, separate from seller access and en
   assert.equal(await identity(other),null);
   await denied(() => db.query("SELECT vault_buyer_orders_v1($1,'issuer',$2)",[store,buyer]));
   for (const claims of [{...otp,session_id:session(owner)},{...otp,email:mail(other)},
-    {amr:[{method:'password'},{method:'otp'}]},{amr:[]},{amr:null}]) {
+    {amr:[{method:'password'},{method:'otp'}]},{amr:[]},{amr:null},
+    {amr:[{method:'recovery'}]},{amr:[{method:'email_change'}]},{amr:[{}]},
+    {amr:[{method:'magiclink'},{method:'password'}]},
+    {amr:[{method:'email/signup'},{method:'recovery'}]},
+    {amr:[{method:'magiclink'},{method:'otp'}]},{amr:{method:'magiclink'}}]) {
     await login(buyer,claims);
     assert.equal(await identity(),null);
   }
