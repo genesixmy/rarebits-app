@@ -78,3 +78,11 @@ Dalam satu transaksi, RPC menyemak zon berdasarkan negeri, memanggil 114 dan men
 Dalam **Vault → Pesanan**, penjual boleh membuka **Lihat butiran** untuk satu pesanan kedainya. RPC `vault_seller_orders_v1` memerlukan sesi penjual dan menentukan pemilik melalui Auth. Senarai 20 rekod setiap halaman dan sejarah pembeli hanya memaparkan ringkasan. Maklumat penerima dikekalkan bersama pesanan termasuk selepas pembatalan. Gunakan data rekaan untuk ujian. Sebelum produksi, tetapkan tempoh penyimpanan, pemadaman dan pemulihan data pesanan.
 
 Ujian `tests/database/seller-access.mjs` menyemak pengasingan kedai, sesi OTP, penghantaran, ambil sendiri, perubahan kadar, butiran tidak sah, pengulangan dan penamaan semula produk. Tiada pemprosesan bayaran ditambah.
+
+## 4G.7A — Jemputan melalui nombor telefon
+
+Di **Pengurusan Kedai → Jemputan**, taip nama pelanggan dan pilih rekod. Jika pelanggan sudah mempunyai e-mel, pilihan asal kekal e-mel. Untuk rekod tanpa e-mel, satu nombor sah dipilih secara automatik. Jika ada beberapa nombor, pilih sendiri sebelum menjana pautan. Semak nombor dengan cermat. Menjana semula pautan menggantikan jemputan lama bagi pelanggan itu walaupun saluran berbeza.
+
+Fungsi sedia ada `vault_invite_v1` menyemak pemilik, kedai aktif dan nombor unik dalam kedai. Pautan tempatan luput selepas 30 hari dan boleh dibatalkan. Gunakan pelanggan rekaan sahaja pada kedai contoh yang dikonfigurasi di port 3002. Jangan hantar pautan localhost kepada pelanggan sebenar.
+
+Fasa ini meliputi penjanaan dan pengurusan jemputan penjual. Log masuk e-mel sahaja tidak boleh menebus jemputan telefon. Perkongsian WhatsApp, Google Login dan kelulusan penjual untuk memautkan identiti belum tersedia. Ujian pangkalan data tempatan memastikan cubaan menggunakan e-mel sahaja gagal dan sejarah pesanan tidak boleh dibaca. Ujian komponen pada lebar 390 dan 1440 piksel menggunakan respons rekaan. Tiada migration diperlukan.

@@ -48,6 +48,23 @@ function scenario(title, fn) {
   });
 }
 
+scenario('Phone-only invitation does not let an email login claim the customer or read orders', async shop => {
+  const client = await seed('Phone only', null);
+  await reject(() => invite(client, 'issue', 'phone', '+60111111111'), /unique client contact/);
+  const ticket = await invite(client, 'issue', 'phone', '+60123456789');
+  assert.equal((await invite(client,'status')).channel,'phone');
+  await server();
+  await reject(() => link(shop,'A',ticket.token,null,email), /unavailable/);
+  await reject(() => history(shop,'A'), /no rows|not linked|unavailable/i);
+  await seller();
+  assert.equal((await invite(client,'status')).state,'pending');
+  await invite(client,'revoke');
+  assert.equal((await invite(client,'status')).state,'none');
+  assert.equal(await one('SELECT email v FROM clients WHERE id=$1',[client]),null);
+  await server();
+  await reject(() => link(shop,'A',ticket.token), /unavailable/);
+});
+
 scenario('Walk-in invitation is single-use, scoped and requires the verified contact', async shop => {
   const client = await seed('Walk-in');
   const first = await invite(client);

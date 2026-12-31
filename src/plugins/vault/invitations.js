@@ -1,8 +1,22 @@
-// Email only until a separate verified phone provider is available.
+// Match buyer_contact in migration 105. The RPC checks ownership and uniqueness.
+export function invitationContacts(client) {
+  const email = client.email?.trim();
+  const contacts = email ? [{ channel: 'email', value: email }] : [];
+  const phones = new Set();
+  for (const row of client.client_phones || []) {
+    let value = row.phone_number?.trim().replace(/[ ()-]/g, '');
+    if (/^01\d{8,9}$/.test(value)) value = '+6' + value;
+    if (/^601\d{8,9}$/.test(value)) value = '+' + value;
+    if (/^\+[1-9]\d{7,14}$/.test(value)) phones.add(value);
+  }
+  for (const value of phones) contacts.push({ channel: 'phone', value });
+  return contacts;
+}
+
 export async function findClients(client, owner, term, signal) {
   const literal = term.trim().replace(/[\\%_]/g, '\\$&');
   if (!literal) return [];
-  const request = client.from('clients').select('id,name,email')
+  const request = client.from('clients').select('id,name,email,client_phones(phone_number)')
     .eq('user_id', owner).ilike('name', '%' + literal + '%').order('name').limit(20);
   if (signal) request.abortSignal(signal);
   const { data, error } = await request;
@@ -10,11 +24,14 @@ export async function findClients(client, owner, term, signal) {
   return data;
 }
 
-export async function invitation(client, id, action, email) {
+export async function invitation(client, id, action, contact, channel = 'email') {
   if (!['issue','status','revoke'].includes(action)) throw Error('Invalid action');
+  if (action === 'issue' && (!['email','phone'].includes(channel) || !contact?.trim())) {
+    throw Error('Invitation unavailable');
+  }
   const { data, error } = await client.rpc('vault_invite_v1', {
     p_client: id, p_action: action,
-    ...(action === 'issue' && { p_channel: 'email', p_contact: email }),
+    ...(action === 'issue' && { p_channel: channel, p_contact: contact }),
   });
   if (error || !data) throw Error('Invitation unavailable');
   return data;

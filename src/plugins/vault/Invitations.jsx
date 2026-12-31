@@ -2,13 +2,16 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { findClients, invitation, inviteUrl } from './invitations.js';
+import { findClients, invitation, invitationContacts, inviteUrl } from './invitations.js';
 
 const labels = { none: 'Tiada jemputan', linked: 'Akaun dipautkan', pending: 'Menunggu pembeli', expired: 'Jemputan luput' };
 const input = 'block w-full rounded-xl border bg-background p-3 text-sm';
 
 function Manage({ client, owner, store, active, configured }) {
-  const [link, setLink] = useState('');
+  const contacts = invitationContacts(client);
+  const [selected, setSelected] = useState(contacts.length > 1 && !client.email?.trim() ? '' : '0');
+  const contact = contacts[selected];
+  const [issued, setIssued] = useState(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const query = useQuery({
@@ -18,13 +21,15 @@ function Manage({ client, owner, store, active, configured }) {
   async function change(action) {
     setBusy(true);
     setNotice('');
-    setLink('');
+    setIssued(null);
     try {
-      const result = await invitation(supabase, client.id, action, client.email);
-      if (action === 'issue' && result.state === 'pending') setLink(inviteUrl(store,result));
+      const result = await invitation(supabase, client.id, action, contact?.value, contact?.channel);
+      if (action === 'issue' && result.state === 'pending') {
+        setIssued({ url: inviteUrl(store, result), expires: result.expires_at });
+      }
       if (action === 'revoke') setNotice('Jemputan dibatalkan.');
     } catch {
-      setNotice('Gagal mengemas kini jemputan. Semak status kedai dan pastikan e-mel pelanggan unik.');
+      setNotice('Gagal mengemas kini jemputan. Semak status kedai dan pastikan nombor telefon atau e-mel hanya digunakan oleh seorang pelanggan.');
     } finally {
       await query.refetch();
       setBusy(false);
@@ -38,19 +43,35 @@ function Manage({ client, owner, store, active, configured }) {
     <strong>{labels[state]}</strong>
     {expires_at && <p>Tarikh luput · {new Date(expires_at).toLocaleDateString('ms-MY')} · {channel === 'email' ? 'E-mel' : 'Telefon'}</p>}
     {state !== 'linked' && <>
+      {contacts.length > 0 ? <label className="block space-y-1">
+        <span>Jemput melalui</span>
+        <select className={input} disabled={busy} value={selected} onChange={event => {
+          setSelected(event.target.value);
+          setIssued(null);
+          setNotice('');
+        }}>
+          {selected === '' && <option value="">Pilih nombor telefon</option>}
+          {contacts.map(({ channel, value }, i) => <option key={channel + value} value={i}>
+            {channel === 'phone' ? 'Telefon' : 'E-mel'} · {value}
+          </option>)}
+        </select>
+      </label> : <p>Tambah nombor telefon yang sah atau e-mel dalam rekod pelanggan dahulu.</p>}
+      {contact?.channel === 'phone' && <p className="rounded-xl bg-muted p-3">
+        Ujian tempatan sahaja. Pautan telefon belum boleh diaktifkan melalui log masuk e-mel.
+        Menjana pautan tidak memberikan akses kepada pesanan.
+      </p>}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !active || !configured || !client.email || query.isFetching}
+        <Button disabled={busy || !active || !configured || !contact || query.isFetching}
           onClick={() => {
             if (state !== 'pending' || window.confirm('Jana semula pautan dan batalkan jemputan lama?')) change('issue');
           }}>{state === 'pending' ? 'Jana semula pautan' : 'Jana pautan jemputan'}</Button>
         {state === 'pending' && <Button variant="outline" disabled={busy} onClick={() => change('revoke')}>Batalkan jemputan</Button>}
       </div>
-      {!client.email && <p>Tambah e-mel pada rekod pelanggan dahulu.</p>}
-      {state === 'pending' && link && <div className="space-y-2">
+      {configured && state === 'pending' && issued && issued.expires === expires_at && channel === contact?.channel && <div className="space-y-2">
         <p>Pautan tempatan sekali guna. Salin sebelum meninggalkan tab. Jangan hantar kepada pelanggan sebenar.</p>
-        <input className={input} aria-label="Pautan jemputan" readOnly value={link} onFocus={e => e.target.select()} />
+        <input className={input} aria-label="Pautan jemputan" readOnly value={issued.url} onFocus={e => e.target.select()} />
         <Button variant="outline" onClick={async () => {
-          try { await navigator.clipboard.writeText(link); setNotice('Pautan disalin.'); }
+          try { await navigator.clipboard.writeText(issued.url); setNotice('Pautan disalin.'); }
           catch { setNotice('Pilih dan salin pautan secara manual.'); }
         }}>Salin pautan</Button>
       </div>}
@@ -81,7 +102,7 @@ export default function Invitations({ owner, store, active }) {
   });
   return <section className="max-w-3xl space-y-4 rounded-2xl border bg-card p-5">
     <h2 className="text-xl font-bold">Jemput Pelanggan</h2>
-    <p className="text-sm">Pembeli mengesahkan e-mel sebelum akaun dipautkan. Jemputan luput selepas 30 hari. Rekod pelanggan dan invois kekal.</p>
+    <p className="text-sm">Pilih pelanggan yang mempunyai nombor telefon atau e-mel. Jemputan luput selepas 30 hari. Rekod pelanggan dan invois kekal.</p>
     {!configured && <p className="rounded-xl bg-muted p-3 text-sm">
       Sambungan akaun pembeli belum diaktifkan untuk kedai ini. Pautan sebenar belum boleh dijana.
       {local && <a className="ml-1 font-medium text-primary underline" target="_blank" rel="noreferrer noopener"
@@ -110,15 +131,15 @@ export default function Invitations({ owner, store, active }) {
           <ul className="max-h-72 space-y-2 overflow-y-auto" aria-label="Cadangan pelanggan">
             {query.data.map(c => <li key={c.id}>
               <button type="button" className="block w-full break-words rounded-xl border p-3 text-left hover:bg-muted focus-visible:bg-muted"
-                onClick={() => { setClient(c); setSearch(''); }}>{c.name} · {c.email || 'Tiada e-mel'}</button>
+                onClick={() => { setClient(c); setSearch(''); }}>{c.name} · {invitationContacts(c)[0]?.value || 'Tiada maklumat hubungan yang sah'}</button>
             </li>)}
           </ul>
           {query.data.length === 20 && <p>20 padanan pertama. Perincikan nama jika perlu.</p>}
         </> : <p role="status">Tiada padanan.</p>}
     </div>}
     {client && <>
-      <p className="break-words">{client.name} · {client.email || 'Tiada e-mel'}</p>
-      <Manage key={client.id} client={client} owner={owner} store={store} active={active} configured={configured} />
+      <p className="break-words">{client.name}</p>
+      <Manage key={owner + ':' + store + ':' + client.id} client={client} owner={owner} store={store} active={active} configured={configured} />
     </>}
   </section>;
 }
