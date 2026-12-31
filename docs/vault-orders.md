@@ -96,6 +96,8 @@ Hanya refund berstatus `succeeded` diteruskan. Jika webhook gagal, periksa statu
 | Robot Mini Biru RM100.50, refund RM10 | Selepas penghantaran semula, dua acara untuk refund yang sama menghasilkan satu pelarasan RM10. Jumlah bersih invois menjadi RM90.50 dan Wallet RM215.50. Pesanan masuk ke **Perlu semakan**. Stok Biru kekal sifar. |
 | Robot Mini Merah RM140, sesi tanpa bayaran | Satu acara `checkout.session.expired` direkodkan. Tiada tempahan aktif untuk sesi ini, invois atau catatan jualan. Daripada dua unit, satu kekal ditempah oleh tempahan asal dan satu kembali tersedia dalam katalog pembeli. |
 | Robot Mini Merah RM125, ambil sendiri | Satu invois dibayar dan satu transaksi jualan kekal. Pesanan masih dalam persediaan. |
-| Bayaran balik penuh | Ujian tempatan lulus. Pengesahan sandbox untuk baki RM90.50 masih tertangguh sehingga jumlah dalam dialog Stripe disemak. |
+| Robot Mini Biru, baki RM90.50 | Empat acara Stripe menghasilkan dua transaksi refund, RM10 dan RM90.50. Jumlah refund RM100.50, jumlah bersih invois RM0 dan baki Wallet RM125. Pesanan berstatus `refunded` dengan penghantaran `stopped`. Stok Biru kekal sifar. |
+
+Invois asal kekal `paid` dan rekod kurier masih `pending`. Sebelum pembetulan, penapis Dashboard dan senarai invois memasukkan pesanan ini dalam senarai perlu dipos. Selepas pembetulan, kedua-duanya mengecualikan pesanan itu apabila diuji dengan medan daripada rekod staging yang sama. Untuk invois Vault dengan refund separa, semak pesanan di **Pengurusan Kedai → Pesanan** sebelum memutuskan tindakan. Penapis ini tidak mengubah rekod kurier atau stok.
 
 Ujian tempatan dalam `tests/vault-stripe.test.ts` memeriksa tandatangan, mod, format dan status refund. `tests/database/seller-access.mjs` menguji acara berulang, baki invois dan Wallet, sejarah pembeli, sekatan penghantaran dan pelepasan stok. Ujian pelayar Vault menggunakan respons rekaan. Pesanan tetamu sandbox tidak dipautkan ke akaun pembeli.

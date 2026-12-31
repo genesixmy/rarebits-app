@@ -108,6 +108,22 @@ test('pending shipping excludes walk-ins and only counts paid deliveries still a
   assert.equal(isPendingShippingInvoice({ ...paid, delivery_status: 'completed' }), false);
 });
 
+test('Vault refunds pause dispatch in both the Dashboard and invoice queue', () => {
+  const paid = {
+    platform: 'Vault', status: 'paid', shipping_required: true, shipping_method: 'delivery',
+    total_amount: '100.50', final_total: '100.50', invoice_refunds: [],
+  };
+  const shipment = { ship_status: 'pending', tracking_no: null };
+  const partial = { ...paid, final_total: '90.50', invoice_refunds: [{ amount: '10.00' }] };
+  const full = { ...partial, final_total: '0.00', invoice_refunds: [{ amount: 10 }, { amount: 90.5 }] };
+
+  for (const [invoice, expected] of [[paid, true], [partial, false], [full, false],
+    [{ ...partial, platform: 'Direct' }, true]]) {
+    assert.equal(isPendingShippingInvoice({ ...invoice, shipment }), expected);
+    assert.equal(isPendingShippingInvoice(invoice, shipment), expected);
+  }
+});
+
 test('free courier delivery still requires shipping, free pickup does not', () => {
   assert.equal(isDeliveryRequiredForInvoice({ shipping_method: 'courier', shipping_charged: 0 }), true);
   assert.equal(isDeliveryRequiredForInvoice({ shipping_method: 'pickup', shipping_charged: 0 }), false);

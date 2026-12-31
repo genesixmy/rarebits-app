@@ -56,6 +56,12 @@ export function isPendingShippingInvoice(invoice, shipment = invoice?.shipment) 
   if (invoice?.status !== 'paid' || invoice.shipping_required !== true) return false;
   if (NON_DELIVERY_METHODS.has(normalizeShippingMethod(invoice.shipping_method))) return false;
 
+  // Vault keeps the paid invoice and pending courier record after a refund.
+  // Partial refunds need seller review and full refunds stop dispatch.
+  if (invoice.platform === 'Vault' && invoice.invoice_refunds?.some(refund => Number(refund.amount) > 0)) {
+    return false;
+  }
+
   const tracking = shipment?.tracking_no || invoice.tracking_no;
   const status = shipment?.delivery_status || shipment?.ship_status || invoice.delivery_status || invoice.ship_status;
   return !tracking?.trim() && !['delivered', 'completed'].includes(status?.trim().toLowerCase());
