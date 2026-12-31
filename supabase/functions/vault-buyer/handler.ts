@@ -97,6 +97,12 @@ export async function handle(
       body: JSON.stringify(args),
     });
     if (!res.ok) {
+      // PostgREST reports SELECT INTO STRICT with no match as HTTP 500.
+      // A missing buyer or spent invitation is an expected conflict.
+      if (res.status === 500 && (orders || action === "accept")) {
+        const error = await res.json().catch(() => null);
+        return reply(error?.code === "P0002" ? 409 : 503);
+      }
       await res.body?.cancel();
       return reply(res.status >= 500 ? 503 : 409);
     }

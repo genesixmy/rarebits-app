@@ -371,6 +371,90 @@ for (const decision of ['approve','reject','reissue','expire','changed phone','c
   });
 }
 
+scenario('forwarded phone invite stays private across two active shops, rejection and reissue', async () => {
+  const issuer = 'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const recipient = '10000000-0000-4000-8000-000000000004';
+  await db.query('INSERT INTO auth.users(id,email) VALUES ($1,$2)',[recipient,mail(recipient)]);
+  const sellerInvite = await invite(mail(other));
+  await login(other);
+  assert.equal(await accept(sellerInvite),true);
+  async function createShop(id) {
+    await login(id);
+    await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
+      VALUES(auth.uid(),'Demo','tersedia',2,5,31); ${publish}`);
+    return one("SELECT vault_inventory_v1(auth.uid())->>'public_id' v");
+  }
+  const second = await createShop(other);
+  const shop = await createShop(owner);
+  const client = await one("INSERT INTO clients(user_id,name) VALUES(auth.uid(),'Demo') RETURNING id v");
+  await db.query("INSERT INTO client_phones(client_id,phone_number) VALUES ($1,'+12025550120')",[client]);
+  const issue = async () => (await one("SELECT vault_invite_v1($1,'issue','phone','+12025550120') v",[client])).token;
+  const list = () => one("SELECT vault_link_requests_v1('list') v");
+  const decide = (action,id) => one('SELECT vault_link_requests_v1($1,$2) v',[action,id]);
+  const claim = (id,code,store=shop) => one("SELECT vault_buyer_v2($1,$2,$3,NULL,$4,NULL,$5) v",
+    [store,issuer,id,mail(id),code]);
+  const orders = (id,store=shop) => one("SELECT vault_buyer_orders_v2($1,$2,$3) v",[store,issuer,id]);
+  const first = await issue();
+  await operator();
+  const variant = await one(`SELECT l.id v FROM rarebits_internal.vault_listings l
+    JOIN rarebits_internal.vault_stores s ON s.id=l.store_id WHERE s.public_id=$1`,[shop]);
+  const request = await one('SELECT gen_random_uuid() v');
+  const confirm = id => one("SELECT vault_checkout_order_v2($1,$2,'confirm',$3,'pickup',3100,$4) v",
+    [shop,request,id,{method:'pickup',name:'Demo',phone:'0123456789',email:''}]);
+  await db.exec('SET ROLE service_role');
+  await denied(()=>claim(buyer,first,second),/no rows/);
+  assert.deepEqual(await claim(buyer,first),{state:'pending_approval'});
+  await denied(()=>orders(buyer),/no rows|unavailable/);
+  await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",
+    [shop,request,[{variant_id:variant,qty:1,price_sen:3100}]]);
+  await denied(()=>confirm(buyer),/buyer unavailable/);
+  await login(owner);
+  const [forwarded] = await list();
+  assert.equal(forwarded.email,mail(buyer));
+  await login(other);
+  assert.deepEqual(await list(),[]);
+  for (const action of ['approve','reject']) await denied(()=>decide(action,forwarded.id),/no rows/);
+  await login(owner);
+  assert.deepEqual(await decide('reject',forwarded.id),{state:'rejected'});
+  const replacement = await issue();
+  await db.exec('SET ROLE service_role');
+  await denied(()=>claim(recipient,first),/no rows/);
+  assert.deepEqual(await claim(recipient,replacement),{state:'pending_approval'});
+  await login(owner);
+  const [current] = await list();
+  assert.equal(current.email,mail(recipient));
+  await denied(()=>decide('approve',forwarded.id),/no rows/);
+  assert.deepEqual(await decide('approve',current.id),{state:'linked'});
+  assert.deepEqual(await list(),[]);
+  await db.exec('SET ROLE service_role');
+  await denied(()=>claim(buyer,replacement),/no rows/);
+  await denied(()=>orders(buyer),/no rows|unavailable/);
+  await denied(()=>orders(recipient,second),/no rows|unavailable/);
+  assert.deepEqual((await orders(recipient)).orders,[]);
+  await operator();
+  assert.equal(await one('SELECT client_id v FROM rarebits_internal.vault_buyers WHERE shop=$1',[shop]),client);
+  assert.equal(await one('SELECT count(*)::int v FROM rarebits_internal.vault_orders'),0);
+});
+
+scenario('verified email still accepts its own invitation once after a wrong account tries it', async () => {
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
+    VALUES(auth.uid(),'Demo','tersedia',1,5,31); ${publish}`);
+  const shop = await one("SELECT vault_inventory_v1(auth.uid())->>'public_id' v");
+  const client = await one("INSERT INTO clients(user_id,name,email) VALUES(auth.uid(),'Customer',$1) RETURNING id v",
+    [mail(buyer)]);
+  const {token} = await one("SELECT vault_invite_v1($1,'issue','email',$2) v",[client,mail(buyer)]);
+  const claim = id => one("SELECT vault_buyer_v2($1,$2,$3,NULL,$4,NULL,$5) v",
+    [shop,'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1',id,mail(id),token]);
+  await db.exec('SET ROLE service_role');
+  await denied(()=>claim(other),/unavailable/);
+  assert.deepEqual(await claim(buyer),{state:'linked'});
+  await denied(()=>claim(buyer),/no rows/);
+  await login(owner);
+  assert.deepEqual(await one("SELECT vault_link_requests_v1('list') v"),[]);
+  assert.equal(await one("SELECT email v FROM clients WHERE id=$1",[client]),mail(buyer));
+});
+
 scenario('Google buyer needs a verified matching identity and never receives seller rights', async () => {
   await login(owner);
   await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)

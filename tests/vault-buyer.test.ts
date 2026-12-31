@@ -17,7 +17,7 @@ const invite = { action:"accept", token:"b".repeat(64), store };
 
 async function simulate(body: unknown, options: {
   header?: string; origin?: string; profile?: unknown; authStatus?: number;
-  settings?: typeof config; rpcStatus?: number; pending?: boolean;
+  settings?: typeof config; rpcStatus?: number; rpcCode?: string; pending?: boolean;
 } = {}) {
   const headers = new Headers({
     "content-type":"application/json", "x-vault-gateway":options.header ?? config.gateway,
@@ -35,6 +35,7 @@ async function simulate(body: unknown, options: {
     if (calls.length === 1) return Response.json(
       "profile" in options ? options.profile : identity, { status:options.authStatus ?? 200 },
     );
+    if (options.rpcCode) return Response.json({code:options.rpcCode, message:"private"}, {status:500});
     return Response.json(String(url).endsWith("orders_v2")
       ? { orders:[{order_id:"test",state:"paid",method:"delivery",fulfillment:"shipped",courier:"Pos Test",tracking_no:"MY-2026",client_id:"private",invoice_id:"private"},
           {order_id:"second",method:"pickup",fulfillment:"ready",tracking_no:"private",recipient:"private"}] }
@@ -87,6 +88,18 @@ test("identity lookup uses the buyer session and only verified email is linked",
   for (const call of calls) assert.equal(call.headers.has("x-vault-gateway"),false);
   assert.equal((await simulate(registration)).calls[1].data.p_name,"New");
   assert.equal((await simulate(invite,{rpcStatus:400})).text,"");
+});
+
+test("missing links and spent tokens are conflicts without disclosing database details",async () => {
+  for (const body of [invite,{action:"orders",store}]) {
+    const missing = await simulate(body,{rpcCode:"P0002"});
+    assert.equal(missing.status,409);
+    assert.equal(missing.text,"");
+    assert.equal((await simulate(body,{rpcCode:"XX000"})).status,503);
+    assert.equal((await simulate(body,{rpcStatus:500})).status,503);
+    assert.equal((await simulate(body,{authStatus:500})).status,503);
+  }
+  assert.equal((await simulate(registration,{rpcCode:"P0002"})).status,503);
 });
 
 test("history omits seller data and cannot attach checkout",async () => {

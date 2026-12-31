@@ -111,3 +111,11 @@ Di kedai contoh staging, buka **Pengurusan Kedai → Jemputan**. Daftarkan pelan
 4. Penolakan atau pembatalan memansuhkan jemputan. Menjana pautan baharu membatalkan permintaan lama. Had asal 30 hari kekal. Nombor yang berubah atau dikongsi, e-mel yang tidak sepadan dan akaun yang dipautkan di kedai itu memerlukan semakan sebelum jemputan baharu.
 
 Migration 120 dan fungsi vault-buyer versi 7 dipasang di rarebits-staging sahaja selepas salinan fungsi asal dan percubaan ROLLBACK. RPC vault_buyer_v2 terhad kepada peranan pelayan. RPC vault_link_requests_v1 memerlukan sesi penjual dan mengehadkan keputusan kepada kedai pemilik. Pengesahan staging meliputi pemasangan, geran dan bilangan rekod. Ujian peralihan status pangkalan data, pelayan dan paparan pelayar menggunakan data rekaan. Ujian dua pihak dengan identiti sebenar masih diperlukan.
+
+## 4G.7E — Ujian jemputan dua pihak
+
+Pada 31 Disember 2026, ujian dua pembeli rekaan di kedai contoh rarebits-staging menemui ralat semasa semakan sejarah sebelum kelulusan. Apabila tiada padanan, PostgREST memulangkan HTTP 500 dengan kod P0002. Fungsi vault-buyer versi 8 mengembalikan 409 tanpa butiran dalaman untuk kes ini semasa menerima jemputan atau membaca sejarah. Ralat pelayan lain masih menghasilkan 503. Versi 7 disandarkan sebelum pemasangan. Tiada migration baharu.
+
+- Ujian tempatan dengan dua kedai aktif mengesahkan penjual kedua tidak dapat melihat, menolak atau meluluskan permintaan kedai pertama. Checkout atas nama pembeli yang menunggu ditolak. Jemputan e-mel masih sah selepas cubaan dengan akaun salah dan hanya boleh ditebus sekali.
+- Di staging, dua akaun Auth sementara menggunakan pengesahan e-mel ujian tanpa penghantaran e-mel. Komponen penjual sebenar menolak permintaan pertama pada lebar 390 piksel dan meluluskan permintaan kedua selepas jemputan baharu pada 1440 piksel. Pautan lama dan cubaan guna semula ditolak. Hanya pembeli kedua mendapat sejarah kosong selepas log masuk semula. E-mel pelanggan kekal kosong.
+- Rekod automatik dibersihkan selepas ujian. Bilangan akaun Auth, pelanggan, pemautan dan pesanan kembali kepada angka asal. Tiada mesej WhatsApp dihantar.
