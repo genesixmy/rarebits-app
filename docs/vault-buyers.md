@@ -86,3 +86,11 @@ Di **Pengurusan Kedai → Jemputan**, taip nama pelanggan dan pilih rekod. Jika 
 Fungsi sedia ada `vault_invite_v1` menyemak pemilik, kedai aktif dan nombor unik dalam kedai. Pautan tempatan luput selepas 30 hari dan boleh dibatalkan. Gunakan pelanggan rekaan sahaja pada kedai contoh yang dikonfigurasi di port 3002. Jangan hantar pautan localhost kepada pelanggan sebenar.
 
 Fasa ini meliputi penjanaan dan pengurusan jemputan penjual. Log masuk e-mel sahaja tidak boleh menebus jemputan telefon. Perkongsian WhatsApp, Google Login dan kelulusan penjual untuk memautkan identiti belum tersedia. Ujian pangkalan data tempatan memastikan cubaan menggunakan e-mel sahaja gagal dan sejarah pesanan tidak boleh dibaca. Ujian komponen pada lebar 390 dan 1440 piksel menggunakan respons rekaan. Tiada migration diperlukan.
+
+## 4G.7B — Pratonton jemputan WhatsApp
+
+Pada kedai contoh tempatan, pilih pelanggan rekaan dengan nombor ujian yang anda kawal. Di **Jemputan**, pilih **Telefon**, jana pautan dan tekan **Jemput melalui WhatsApp**. RareBits menyemak semula status jemputan sebelum memaparkan penerima, mesej dan tarikh luput waktu Malaysia. Menukar pilihan hubungan, menjana semula atau membatalkan jemputan menutup pratonton.
+
+**Buka WhatsApp** membuka draf untuk nombor yang dipilih. Tindakan ini mendedahkan nombor dan teks draf kepada WhatsApp. Penjual masih perlu menghantar mesej sendiri. Dalam ujian tempatan, teks mengandungi tanda UJIAN dan ruang letak pautan. Token dan alamat localhost tidak disertakan. Pautan yang boleh diaktifkan oleh pelanggan memerlukan laman pembeli yang boleh dicapai, log masuk dan aliran kelulusan penjual.
+
+Ujian pelayar dengan respons rekaan pada lebar 390 dan 1440 piksel menyemak sasaran pautan tanpa membuka WhatsApp. Uji penghantaran hujung ke hujung dengan penerima ujian selepas aliran pengaktifan tersedia.

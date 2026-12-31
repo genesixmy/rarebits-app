@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findClients, invitation, invitationContacts, inviteUrl } from '../src/plugins/vault/invitations.js';
+import { findClients, invitation, invitationContacts, inviteUrl, whatsappDraft } from '../src/plugins/vault/invitations.js';
 
 test('invitation search filters by owner and escapes LIKE characters', async () => {
   const calls = [];
@@ -71,6 +71,25 @@ test('phone invitations support multiple saved numbers without requiring email',
     assert.deepEqual(await invitation(client, 'id', action, value, channel), { p_client: 'id', p_action: action });
   }
   await assert.rejects(invitation(client, 'id', 'issue', value, 'other'), /unavailable/);
+});
+
+test('WhatsApp draft uses the selected phone and contains no local invitation or token', () => {
+  const expiry = '2027-01-30T18:00:00Z';
+  const now = Date.parse(expiry) - 1000;
+  const { href, message } = whatsappDraft('+60123456789', expiry, now);
+  const url = new URL(href);
+  assert.equal(url.origin, 'https://wa.me');
+  assert.equal(url.pathname, '/60123456789');
+  assert.deepEqual([...url.searchParams.entries()], [['text', message]]);
+  assert.match(message, /UJIAN/);
+  assert.match(message, /31 Januari 2027/);
+  assert.match(message, /sekali guna/);
+  assert.doesNotMatch(message, /https?:|127\.0\.0\.1|localhost|#invite|[0-9a-f]{64}/);
+  for (const phone of ['0123456789', '+0123456789', '+60123456789?text=x', '', null]) {
+    assert.equal(whatsappDraft(phone, expiry, now), null);
+  }
+  assert.equal(whatsappDraft('+60123456789', expiry, Date.parse(expiry)), null);
+  assert.equal(whatsappDraft('+60123456789', 'invalid', now), null);
 });
 
 test('link is local, single-store and keeps the invitation in a fragment', () => {

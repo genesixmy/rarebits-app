@@ -2,10 +2,49 @@ import React, { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { findClients, invitation, invitationContacts, inviteUrl } from './invitations.js';
+import { findClients, invitation, invitationContacts, inviteUrl, whatsappDraft } from './invitations.js';
 
 const labels = { none: 'Tiada jemputan', linked: 'Akaun dipautkan', pending: 'Menunggu pembeli', expired: 'Jemputan luput' };
 const input = 'block w-full rounded-xl border bg-background p-3 text-sm';
+
+function WhatsAppPreview({ phone, expires, verify }) {
+  const [open, setOpen] = useState(false);
+  const [warning, setWarning] = useState('');
+  const draft = whatsappDraft(phone, expires);
+
+  async function review() {
+    setWarning('');
+    const { data, isError } = await verify();
+    if (isError || data?.state !== 'pending' || data.channel !== 'phone' ||
+        data.expires_at !== expires || !whatsappDraft(phone, expires)) {
+      setWarning('Jemputan tidak dapat disahkan. Semak status sebelum mencuba lagi.');
+      return;
+    }
+    setOpen(true);
+  }
+
+  if (!draft) return <p role="status">Jemputan luput. Jana pautan baharu.</p>;
+  return <div className="space-y-3 border-t pt-3">
+    <Button variant="outline" aria-expanded={open} onClick={() => open ? setOpen(false) : review()}>
+      {open ? 'Tutup pratonton' : 'Jemput melalui WhatsApp'}
+    </Button>
+    {warning && <p role="alert">{warning}</p>}
+    {open && <section aria-label="Pratonton WhatsApp" className="space-y-3 rounded-xl border p-4">
+      <p className="font-medium">Penerima · {phone}</p>
+      <p className="whitespace-pre-line rounded-xl bg-muted p-3">{draft.message}</p>
+      <p className="text-muted-foreground">Draf ujian sahaja. Pautan tempatan tidak disertakan.
+        Semak nombor sebelum membuka WhatsApp. Mesej tidak dihantar secara automatik.</p>
+      <a className="inline-flex rounded-xl bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800"
+        href={draft.href} target="_blank" rel="noopener noreferrer"
+        onClick={event => {
+          if (!whatsappDraft(phone, expires)) {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }}>Buka WhatsApp</a>
+    </section>}
+  </div>;
+}
 
 function Manage({ client, owner, store, active, configured }) {
   const contacts = invitationContacts(client);
@@ -67,13 +106,14 @@ function Manage({ client, owner, store, active, configured }) {
           }}>{state === 'pending' ? 'Jana semula pautan' : 'Jana pautan jemputan'}</Button>
         {state === 'pending' && <Button variant="outline" disabled={busy} onClick={() => change('revoke')}>Batalkan jemputan</Button>}
       </div>
-      {configured && state === 'pending' && issued && issued.expires === expires_at && channel === contact?.channel && <div className="space-y-2">
+      {configured && active && state === 'pending' && issued && issued.expires === expires_at && channel === contact?.channel && <div className="space-y-2">
         <p>Pautan tempatan sekali guna. Salin sebelum meninggalkan tab. Jangan hantar kepada pelanggan sebenar.</p>
         <input className={input} aria-label="Pautan jemputan" readOnly value={issued.url} onFocus={e => e.target.select()} />
         <Button variant="outline" onClick={async () => {
           try { await navigator.clipboard.writeText(issued.url); setNotice('Pautan disalin.'); }
           catch { setNotice('Pilih dan salin pautan secara manual.'); }
         }}>Salin pautan</Button>
+        {channel === 'phone' && <WhatsAppPreview phone={contact.value} expires={expires_at} verify={query.refetch} />}
       </div>}
     </>}
     {notice && <p role="status">{notice}</p>}

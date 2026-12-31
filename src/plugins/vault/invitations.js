@@ -37,6 +37,22 @@ export async function invitation(client, id, action, contact, channel = 'email')
   return data;
 }
 
+// The staging invitation is loopback-only. Keep the token out of WhatsApp.
+export function whatsappDraft(phone, expires, now = Date.now()) {
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || !(Date.parse(expires) > now)) return null;
+  const date = new Date(expires).toLocaleDateString('ms-MY', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur',
+  });
+  const message = [
+    '[UJIAN] Jemputan Kedai Online',
+    'Hai! Anda dijemput untuk mengaktifkan akaun pembeli supaya anda boleh menyemak pesanan anda.',
+    '[Pautan jemputan sekali guna]',
+    `Jemputan ini sah sehingga ${date}. Jangan kongsikan pautan ini dengan orang lain.`,
+    'Pendaftaran adalah pilihan. Anda boleh abaikan mesej ini.',
+  ].join('\n\n');
+  return { message, href: 'https://wa.me/' + phone.slice(1) + '?text=' + encodeURIComponent(message) };
+}
+
 export function inviteUrl(store, result) {
   if (!store || store !== result.store || result.state !== 'pending' || !/^[a-f0-9]{64}$/.test(result.token)) {
     throw Error('Unexpected invitation');
