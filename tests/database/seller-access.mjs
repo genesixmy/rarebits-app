@@ -542,7 +542,17 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
   assert.equal((await read()).state,'held');
   if(late){
     await event('evt_Expired',expired);
+    await event('evt_Expired',expired);
+    await event('evt_ExpiredRetry',expired);
     assert.equal((await read()).state,'expired');
+    assert.equal((await history())[0].state,'expired');
+    await db.exec('SAVEPOINT check_expiry');
+    await operator();
+    for (const table of ['invoices','transactions','inventory_reservations','rarebits_internal.vault_checkout_holds']) {
+      assert.equal(await one('SELECT count(*)::int v FROM '+table),0);
+    }
+    assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-103'"),5);
+    await db.exec('ROLLBACK TO check_expiry');
   }
   await event('evt_Test',paid);
   await event('evt_Test',paid);
@@ -558,6 +568,42 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
     await event('evt_Refund2',refund);
     assert.equal((await read()).state,'partially_refunded');
     assert.equal((await history())[0].refunded_sen,500);
+
+    // A refund changes money, never physical stock. Do not dispatch until reconciled.
+    const checkRefund=async(state,stage,amount,balance)=>{
+      const receipt=(await one('SELECT vault_buyer_orders_v2($1,$2,$3) v',[shop,issuer,buyer])).orders[0];
+      assert.equal(receipt.state,state);
+      assert.equal(receipt.refunded_sen,amount);
+      assert.equal(receipt.fulfillment,stage==='review'?undefined:stage);
+      await db.exec('SAVEPOINT check_refund');
+      await operator();
+      assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-103'"),4);
+      assert.equal(await one("SELECT balance::int v FROM wallets WHERE name='Legacy'"),balance);
+      assert.equal(await one('SELECT (final_total*100)::int v FROM invoices'),3900-amount);
+      const refundCount = state === 'refunded' ? 2 : 1;
+      assert.equal(await one('SELECT count(*)::int v FROM invoice_refunds'),refundCount);
+      assert.equal(await one('SELECT count(*)::int v FROM transactions'),1+refundCount);
+      assert.equal(await one(`SELECT (sum(t.amount)*100)::int v
+        FROM invoice_refunds r JOIN transactions t ON t.id=r.wallet_transaction_id
+        WHERE t.reference_id=r.invoice_id AND t.type='refund'
+          AND NOT r.affects_inventory AND NOT r.inventory_restocked`),amount);
+      await login(owner);
+      const sale=await one('SELECT vault_seller_orders_v2($1) v',[quote.order_id]);
+      assert.equal(sale.state,state);
+      assert.equal(sale.fulfillment,stage);
+      assert.equal(sale.refunded_sen,amount);
+      assert.equal((await one("SELECT vault_seller_orders_v2(NULL,0,'pending') v")).orders.length,0);
+      await denied(()=>one("SELECT vault_fulfill_order_v1($1,'ship','Demo','MY-001') v",[quote.order_id]),/order changed/);
+      await db.exec('ROLLBACK TO check_refund');
+    };
+    await checkRefund('partially_refunded','review',500,71);
+    await db.exec('SAVEPOINT remaining_refund');
+    const remaining={...refund,refund_id:'re_Remaining',amount_sen:3400};
+    await event('evt_Remaining',remaining);
+    await event('evt_RemainingRetry',remaining);
+    assert.equal((await read()).state,'refunded');
+    await checkRefund('refunded','stopped',3900,37);
+    await db.exec('ROLLBACK TO remaining_refund');
   }
   await operator();
   assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-103'"),late?5:4);

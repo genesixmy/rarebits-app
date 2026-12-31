@@ -53,9 +53,17 @@ export async function handle(
     !event || !/^evt_[A-Za-z0-9]{1,160}$/.test(event.id) ||
     event.livemode !== false || event.account ||
     typeof event.data?.object !== "object" ||
-    !event.data?.object || !("livemode" in event.data.object) ||
-    event.data.object.livemode !== false
+    !event.data?.object
   ) return reply(400);
+  // Stripe Refund snapshots omit livemode. The signed event must still be
+  // sandbox-only, and any nested mode must agree with the event.
+  const snapshot = event.data.object;
+  const isRefund = event.type === "refund.created" ||
+    event.type === "refund.updated";
+  if (isRefund && snapshot.object !== "refund") return reply(400);
+  if ("livemode" in snapshot ? snapshot.livemode !== false : !isRefund) {
+    return reply(400);
+  }
   let payload: Payload;
   switch (event.type) {
     case "checkout.session.expired":

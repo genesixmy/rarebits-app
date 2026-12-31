@@ -21,16 +21,17 @@ const refund = {
   payment_intent: "pi_Example",
   currency: "myr",
   amount: 500,
-  livemode: false,
+  object: "refund",
 };
 async function deliver(
   type: string,
   object: object,
   options = { tamper: false, age: 0, fail: false },
+  livemode = false,
 ) {
   const payload = JSON.stringify({
     id: "evt_test",
-    livemode: false,
+    livemode,
     object: "event",
     type,
     data: { object },
@@ -154,7 +155,7 @@ Deno.test("Reject inconsistent signed events and keep unmatched sessions out of 
   );
   assert.equal((await handle(req, secret, () => Promise.reject())).status, 400);
 });
-Deno.test("Expiry and completed refunds only", async () => {
+Deno.test("An expired unpaid session forwards the release event", async () => {
   assert.deepEqual(
     (await deliver("checkout.session.expired", {
       ...session,
@@ -167,21 +168,46 @@ Deno.test("Expiry and completed refunds only", async () => {
       order_id: "20000000-0000-4000-8000-000000000117",
     }]],
   );
-  assert.equal(
-    (await deliver("refund.created", { ...refund, status: "pending" })).calls
-      .length,
-    0,
+});
+Deno.test("Refund needs a signed sandbox event and a matching object", async () => {
+  const rejected = { status: 400, calls: [] };
+  assert.deepEqual(
+    await deliver("refund.created", refund, undefined, true),
+    rejected,
   );
-  assert.deepEqual((await deliver("refund.updated", refund)).calls, [[
-    "evt_test",
-    {
-      kind: "refund",
-      payment_id: "pi_Example",
-      refund_id: refund.id,
-      currency: "MYR",
-      amount_sen: 500,
-    },
-  ]]);
+  for (const patch of [{ livemode: true }, { object: "charge" }]) {
+    assert.deepEqual(
+      await deliver("refund.updated", { ...refund, ...patch }),
+      rejected,
+    );
+  }
+  assert.deepEqual(
+    await deliver("checkout.session.completed", {
+      ...session,
+      livemode: undefined,
+    }),
+    rejected,
+  );
+});
+Deno.test("Only succeeded refunds are forwarded for both event types", async () => {
+  for (const type of ["refund.created", "refund.updated"]) {
+    for (const status of ["pending", "requires_action", "failed", "canceled"]) {
+      assert.deepEqual(await deliver(type, { ...refund, status }), {
+        status: 204,
+        calls: [],
+      });
+    }
+    assert.deepEqual(await deliver(type, refund), {
+      status: 204,
+      calls: [["evt_test", {
+        kind: "refund",
+        payment_id: "pi_Example",
+        refund_id: refund.id,
+        currency: "MYR",
+        amount_sen: 500,
+      }]],
+    });
+  }
 });
 Deno.test("Test session uses immutable quote, cannot redirect until binding succeeds", async () => {
   const quote = {

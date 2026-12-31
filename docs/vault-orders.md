@@ -50,7 +50,7 @@ Pemasangan 30 Disember 2026 di `rarebits-staging` sahaja. [Migration 117](../sup
 - Fungsi menerima acara ujian bertandatangan dalam tempoh lima minit. Ia menghantar hanya maklumat transaksi yang diperlukan kepada `vault_stripe_event_v1`. Pangkalan data menyemak kedai, pautan sesi, pesanan serta jumlah. Jika penyimpanan gagal atau pautan masih belum tersedia, HTTP 503 membolehkan percubaan semula. Semak penghantaran yang berulang kali gagal dalam sandbox.
 - `vault_payment_status_v1` mengesahkan pemilik tempahan. Selepas pulang, Vault menunggu status server. Pembeli berdaftar juga boleh menyemak sejarah. Pembayaran lewat atau kedua bagi pesanan sama memerlukan semakan penjual. Semak di **Vault → Pesanan** sebelum menghubungi pembeli. Tangguhkan penghantaran sehingga padanan transaksi disahkan.
 - Bayaran balik yang berjaya direkodkan sebagai goodwill. Pengesahan pemulangan barang secara fizikal kekal berasingan. Penghantaran acara berulang tidak menggandakan catatan.
-- Bukti setakat ini meliputi ujian Deno bertandatangan rekaan, PostgreSQL tempatan, transaksi staging yang diundur, penolakan semasa rahsia tiada dan pengalihan pelayar rekaan. Penghantaran daripada sandbox Stripe sebenar masih perlu diuji.
+- Bukti setakat ini meliputi ujian Deno bertandatangan rekaan, PostgreSQL tempatan, transaksi staging yang diundur, penolakan semasa rahsia tiada dan pengalihan pelayar rekaan. Hasil penghantaran Stripe Sandbox direkodkan dalam 4G.6E dan 4G.6F.
 
 ## 4G.6D — Urus pesanan dan penghantaran
 
@@ -81,4 +81,21 @@ Dua acara pembayaran menghasilkan dua invois dan dua transaksi. Baki Wallet pern
 
 Pautan Stripe yang diterima menggunakan laluan `/g/pay/`. Vault kini menerima laluan ujian itu dan `/c/pay/`. Pelayan tempatan dimuat semula semasa pembaikan, menyebabkan sesi tab tetamu pertama tamat. Sesi Stripe terikat yang sama digunakan untuk menyelesaikan ujian kurier. Ujian ambil sendiri mengesahkan aliran penuh dalam tab asal termasuk kembali ke Vault, paparan bayaran disahkan dan troli kosong.
 
-Pengguna melaporkan respons HTTP 2xx selepas menghantar semula acara `checkout.session.completed` bernilai RM100.50 daripada Dashboard Stripe Sandbox. Semakan staging pada 31 Disember 2026 mengesahkan setiap pesanan kekal mempunyai satu acara bayaran, satu invois dibayar dan satu catatan Wallet. Baki kekal RM225.50. Stok bebas Biru kekal sifar dan Merah kekal satu dengan satu tempahan terdahulu. Ujian bayaran balik dan sesi luput hanya dijalankan menggunakan simulasi tempatan setakat ini.
+Pengguna melaporkan respons HTTP 2xx selepas menghantar semula acara `checkout.session.completed` bernilai RM100.50 daripada Dashboard Stripe Sandbox. Semakan staging pada 31 Disember 2026 mengesahkan setiap pesanan kekal mempunyai satu acara bayaran, satu invois dibayar dan satu catatan Wallet. Baki kekal RM225.50. Stok bebas Biru kekal sifar dan Merah kekal satu dengan satu tempahan terdahulu. Ujian bayaran balik dan sesi luput diteruskan dalam 4G.6F.
+
+## 4G.6F — Bayaran balik dan sesi luput pada 31 Disember 2026
+
+Ujian ini menggunakan kedai contoh di `rarebits-staging` dan Stripe Sandbox. Pesanan RM125 untuk ambil sendiri kekal sebagai rujukan. Tiada perubahan pada kedai Draf atau production.
+
+Kedua-dua acara `refund.created` dan `refund.updated` mula-mula menerima HTTP 400. Ujian tempatan berjaya mengulangi ralat dengan membuang medan `livemode` yang tersilap ditambah pada objek refund rekaan. Mulai versi 6, `vault-stripe-test` menyemak `livemode: false` pada [acara bertandatangan](https://docs.stripe.com/api/events/object). Hanya dua jenis acara refund di atas boleh menerima [objek refund](https://docs.stripe.com/api/refunds/object) tanpa medan tersebut. Nilai mod yang bercanggah ditolak. Sesi checkout masih perlu menunjukkan mod ujian pada kedua-dua peringkat.
+
+Hanya refund berstatus `succeeded` diteruskan. Jika webhook gagal, periksa status refund dan hantar semula acara sedia ada melalui **Event deliveries**. Jangan cipta refund kedua sebagai cara mencuba semula. Semak jumlah terkumpul, baki invois, catatan Wallet dan stok sebelum meneruskan.
+
+| Semakan staging | Hasil |
+| --- | --- |
+| Robot Mini Biru RM100.50, refund RM10 | Selepas penghantaran semula, dua acara untuk refund yang sama menghasilkan satu pelarasan RM10. Jumlah bersih invois menjadi RM90.50 dan Wallet RM215.50. Pesanan masuk ke **Perlu semakan**. Stok Biru kekal sifar. |
+| Robot Mini Merah RM140, sesi tanpa bayaran | Satu acara `checkout.session.expired` direkodkan. Tiada tempahan aktif untuk sesi ini, invois atau catatan jualan. Daripada dua unit, satu kekal ditempah oleh tempahan asal dan satu kembali tersedia dalam katalog pembeli. |
+| Robot Mini Merah RM125, ambil sendiri | Satu invois dibayar dan satu transaksi jualan kekal. Pesanan masih dalam persediaan. |
+| Bayaran balik penuh | Ujian tempatan lulus. Pengesahan sandbox untuk baki RM90.50 masih tertangguh sehingga jumlah dalam dialog Stripe disemak. |
+
+Ujian tempatan dalam `tests/vault-stripe.test.ts` memeriksa tandatangan, mod, format dan status refund. `tests/database/seller-access.mjs` menguji acara berulang, baki invois dan Wallet, sejarah pembeli, sekatan penghantaran dan pelepasan stok. Ujian pelayar Vault menggunakan respons rekaan. Pesanan tetamu sandbox tidak dipautkan ke akaun pembeli.
