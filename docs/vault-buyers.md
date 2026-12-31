@@ -121,3 +121,9 @@ Pada 31 Disember 2026, ujian dua pembeli rekaan di kedai contoh rarebits-staging
 - Rekod automatik dibersihkan selepas ujian. Bilangan akaun Auth, pelanggan, pemautan dan pesanan kembali kepada angka asal. Tiada mesej WhatsApp dihantar.
 
 Ujian Google kedua pada 31 Disember 2026 menggunakan jemputan telefon tempatan untuk pelanggan rekaan. Selepas pembeli melihat **Menunggu kelulusan penjual**, penjual kedai contoh meluluskan permintaan yang sepadan dengan jemputan itu. Semakan selepas kelulusan mengesahkan dua pembeli berasingan. Fungsi sejarah pesanan memulangkan senarai kosong untuk pembeli baharu. Pesanan asal masih milik pembeli terdahulu. Tiada akses penjual diberikan, e-mel pelanggan kekal kosong dan jemputan sudah digunakan. Pembeli mengesahkan paparan sejarah kosong selepas log masuk semula.
+
+## 4H — Pelayan Vault staging
+
+Pada 31 Disember 2026, fungsi [vault-store-staging](../supabase/functions/vault-store-staging/handler.ts) versi 1 dipasang pada rarebits-staging dengan semakan JWT aktif. Fungsi ini menggunakan tetapan kedai dan rahsia pelayan yang sama dengan vault-buyer. Ia mengehadkan operasi kepada profil kedai, tempahan, semakan kadar, pengesahan pesanan, status dan pembatalan. Identiti pembeli bagi pesanan berpaut disemak semula menggunakan sesi Supabase pembeli. Kunci pentadbir kekal dalam fungsi Supabase. Tiada migration baharu atau perubahan pada fungsi terdahulu.
+
+Jalankan `node --test tests/vault-store-staging.test.ts` untuk menyemak kontrak akses dan pengasingan pembeli dengan data rekaan. Ujian Node tempatan terhadap kedai contoh mengesahkan satu tempahan, sebut harga, status, pembatalan dan pemulangan stok. Tiada bayaran diproses. Domain, alamat kembali OAuth dan Stripe bagi hosting luar serta penghantaran WhatsApp masih belum diuji. Lihat README Vault bahagian 4H untuk prosedur ujian.
