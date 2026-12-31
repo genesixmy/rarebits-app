@@ -94,3 +94,9 @@ Pada kedai contoh tempatan, pilih pelanggan rekaan dengan nombor ujian yang anda
 **Buka WhatsApp** membuka draf untuk nombor yang dipilih. Tindakan ini mendedahkan nombor dan teks draf kepada WhatsApp. Penjual masih perlu menghantar mesej sendiri. Dalam ujian tempatan, teks mengandungi tanda UJIAN dan ruang letak pautan. Token dan alamat localhost tidak disertakan. Pautan yang boleh diaktifkan oleh pelanggan memerlukan laman pembeli yang boleh dicapai, log masuk dan aliran kelulusan penjual.
 
 Ujian pelayar dengan respons rekaan pada lebar 390 dan 1440 piksel menyemak sasaran pautan tanpa membuka WhatsApp. Uji penghantaran hujung ke hujung dengan penerima ujian selepas aliran pengaktifan tersedia.
+
+## 4G.7C — Identiti Google pembeli
+
+Migration [119](../supabase/migrations/20261231000119_vault_google_identity.sql) dipasang pada rarebits-staging pada 31 Disember 2026 selepas salinan fungsi asal dan percubaan ROLLBACK. Fungsi `vault_buyer_identity_v1` mengekalkan semakan kedai, sesi aktif, e-mel disahkan dan tempoh 30 minit. Sesi dengan satu kaedah `oauth` memerlukan identiti Google dengan alamat e-mel disahkan yang sepadan. Sesi OAuth dengan penyedia sosial tambahan ditolak untuk mengelakkan kekeliruan penyedia. Akses penjual masih memerlukan kaedah kata laluan dan kebenaran penjual.
+
+Ujian tempatan dalam `tests/database/seller-access.mjs` menggunakan rekod Auth rekaan. Selepas pemasangan, fungsi masih terhad kepada peranan authenticated. Tetapan staging hanya mengaktifkan e-mel semasa semakan. Lihat README Vault 4G.7C untuk konfigurasi Google dan ujian sebenar. Jemputan telefon belum boleh ditebus dengan e-mel atau Google sahaja.

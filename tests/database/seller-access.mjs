@@ -99,6 +99,8 @@ before(async () => {
   await db.exec(migration('20261230000116_vault_test_payment'));
   await db.exec(migration('20261230000117_vault_stripe_events'));
   await db.exec(migration('20261230000118_vault_fulfillment'));
+  await db.exec('CREATE TABLE auth.identities(user_id uuid REFERENCES auth.users(id), provider text, identity_data jsonb)');
+  await db.exec(migration('20261231000119_vault_google_identity'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -313,6 +315,32 @@ scenario('catalogue and invoice links still resolve for a guest and a buyer', as
     assert.equal((await db.query("SELECT * FROM resolve_invoice_share_link('demo-valid')")).rows.length,1);
     if (guest) await denied(() => db.exec('SELECT * FROM invoices'));
   }
+});
+
+scenario('Google buyer needs a verified matching identity and never receives seller rights', async () => {
+  await login(owner);
+  await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
+    VALUES (auth.uid(),'Demo','tersedia',1,5,10); ${publish}`);
+  await operator();
+  const store = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  const identity = () => one('SELECT vault_buyer_identity_v1($1) v',[store]);
+  const oauth = { amr:[{method:'oauth'}] };
+  await login(owner,oauth);
+  assert.equal(await identity(),null);
+  for (const [email, verified, valid] of [[mail(owner),false,false],[mail(other),true,false],[mail(owner),true,true]]) {
+    await operator();
+    await db.exec('DELETE FROM auth.identities');
+    await db.query("INSERT INTO auth.identities VALUES ($1,'google',$2)",[owner,{email,email_verified:verified}]);
+    await login(owner,oauth);
+    assert.equal(await access(),false);
+    assert.deepEqual(await identity(),valid ? {subject:owner,email:mail(owner)} : null);
+  }
+  await login(owner,{amr:[{method:'oauth'},{method:'password'}]});
+  assert.equal(await identity(),null);
+  await operator();
+  await db.query("INSERT INTO auth.identities VALUES ($1,'other','{}')",[owner]);
+  await login(owner,oauth);
+  assert.equal(await identity(),null);
 });
 
 scenario('active buyer email identity is shop-scoped, separate from seller access and ends at logout', async () => {
