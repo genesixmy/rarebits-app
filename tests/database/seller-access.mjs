@@ -101,6 +101,7 @@ before(async () => {
   await db.exec(migration('20261230000118_vault_fulfillment'));
   await db.exec('CREATE TABLE auth.identities(user_id uuid REFERENCES auth.users(id), provider text, identity_data jsonb)');
   await db.exec(migration('20261231000119_vault_google_identity'));
+  await db.exec(migration('20261231000120_vault_buyer_approval'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -316,6 +317,59 @@ scenario('catalogue and invoice links still resolve for a guest and a buyer', as
     if (guest) await denied(() => db.exec('SELECT * FROM invoices'));
   }
 });
+
+for (const decision of ['approve','reject','reissue','expire','changed phone','changed email','revoke']) {
+  scenario('phone request remains private until valid seller approval: ' + decision, async () => {
+    await login(owner);
+    await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price)
+      VALUES (auth.uid(),'Demo','tersedia',1,5,10); ${publish}`);
+    const shop = await one("SELECT vault_inventory_v1(auth.uid())->>'public_id' v");
+    const client = await one("INSERT INTO clients(user_id,name) VALUES(auth.uid(),'Customer') RETURNING id v");
+    await db.query("INSERT INTO client_phones(client_id,phone_number) VALUES ($1,'012-3456789')",[client]);
+    const issue = () => one("SELECT vault_invite_v1($1,'issue','phone','+60123456789') v",[client]);
+    const token = (await issue()).token;
+    const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+    const request = (id=buyer,code=token) => one("SELECT vault_buyer_v2($1,$2,$3,'Demo',$4,NULL,$5) v",
+      [shop,issuer,id,mail(id),code]);
+    const list = () => one("SELECT vault_link_requests_v1('list') v");
+    const history = () => one("SELECT vault_buyer_orders_v2($1,$2,$3) v",[shop,issuer,buyer]);
+    await denied(() => request());
+    await db.exec('SET ROLE service_role');
+    assert.deepEqual(await request(),{state:'pending_approval'});
+    await denied(() => request(other), /unavailable/);
+    await denied(() => request(), /unavailable/);
+    assert.deepEqual(await request(buyer,null),{state:'pending_approval'});
+    await denied(history,/no rows|unavailable/);
+    await login(owner,{amr:[{method:'oauth'}]});
+    await denied(list,/seller required/);
+    await login(owner);
+    const rows=await list();
+    assert.equal(rows.length,1);
+    assert.equal(rows[0].phone,'+60123456789');
+    assert.equal(rows[0].email,mail(buyer));
+    assert.ok(!JSON.stringify(rows).includes(token));
+    const decide = action => one('SELECT vault_link_requests_v1($1,$2) v',[action,rows[0].id]);
+    await login(other);
+    await denied(() => decide('approve'),/no rows|seller required/);
+    await login(owner);
+    if (decision==='approve' || decision==='reject') {
+      assert.equal((await decide(decision)).state,decision==='approve'?'linked':'rejected');
+    } else if (decision==='reissue') await issue();
+    else if (decision==='revoke') await one("SELECT vault_invite_v1($1,'revoke') v",[client]);
+    else if (decision==='changed phone') await db.query("UPDATE client_phones SET phone_number='01122223333' WHERE client_id=$1",[client]);
+    else {
+      await operator();
+      if(decision==='expire') await db.exec("UPDATE rarebits_internal.vault_invites SET expires_at=now()-interval '1 second'");
+      else await db.query("UPDATE auth.users SET email='changed@example.invalid' WHERE id=$1",[buyer]);
+      await login(owner);
+    }
+    await denied(() => decide('approve'),/no rows|unavailable/);
+    assert.equal(await one("SELECT email v FROM clients WHERE id=$1",[client]),null);
+    await db.exec('SET ROLE service_role');
+    if (decision==='approve') assert.deepEqual((await history()).orders,[]);
+    else await denied(history,/no rows|unavailable/);
+  });
+}
 
 scenario('Google buyer needs a verified matching identity and never receives seller rights', async () => {
   await login(owner);

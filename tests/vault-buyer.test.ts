@@ -17,7 +17,7 @@ const invite = { action:"accept", token:"b".repeat(64), store };
 
 async function simulate(body: unknown, options: {
   header?: string; origin?: string; profile?: unknown; authStatus?: number;
-  settings?: typeof config; rpcStatus?: number;
+  settings?: typeof config; rpcStatus?: number; pending?: boolean;
 } = {}) {
   const headers = new Headers({
     "content-type":"application/json", "x-vault-gateway":options.header ?? config.gateway,
@@ -38,7 +38,7 @@ async function simulate(body: unknown, options: {
     return Response.json(String(url).endsWith("orders_v2")
       ? { orders:[{order_id:"test",state:"paid",method:"delivery",fulfillment:"shipped",courier:"Pos Test",tracking_no:"MY-2026",client_id:"private",invoice_id:"private"},
           {order_id:"second",method:"pickup",fulfillment:"ready",tracking_no:"private",recipient:"private"}] }
-      : { state:"linked",seller_id:"private" }, { status:options.rpcStatus ?? 200 });
+      : { state:options.pending ? "pending_approval" : "linked",seller_id:"private" }, { status:options.rpcStatus ?? 200 });
   };
   const res = await handle(req, options.settings ?? config, send);
   assert.equal(res.headers.get("cache-control"),"no-store");
@@ -63,6 +63,13 @@ test("staging requires an active buyer session and the configured server",async 
   assert.equal((await simulate(invite,{authStatus:503})).status,503);
 });
 
+test("pending phone approval returns no order or seller details",async () => {
+  const {status,text,calls} = await simulate(invite,{pending:true});
+  assert.equal(status,202);
+  assert.equal(calls.length,2);
+  assert.deepEqual(JSON.parse(text),{state:"pending_approval"});
+});
+
 test("identity lookup uses the buyer session and only verified email is linked",async () => {
   const {status,text,calls} = await simulate(invite);
   assert.equal(status,200);
@@ -72,7 +79,7 @@ test("identity lookup uses the buyer session and only verified email is linked",
   assert.equal(calls[0].headers.get("authorization"),"Bearer session");
   assert.equal(calls[0].headers.get("apikey"),config.publicKey);
   assert.equal(calls[1].headers.get("authorization"),"Bearer "+config.serviceKey);
-  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_v1");
+  assert.equal(calls[1].url,config.sellerUrl+"/rest/v1/rpc/vault_buyer_v2");
   assert.deepEqual(calls[1].data,{
     p_store:store,p_issuer:config.sellerUrl+"/auth/v1",p_subject:subject,p_verified_email:identity.email,
     p_verified_phone:null,p_token:invite.token,p_name:null,

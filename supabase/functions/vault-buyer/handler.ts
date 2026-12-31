@@ -77,7 +77,7 @@ export async function handle(
         !identity.email.trim()) return reply(401);
     const base = { p_store: store, p_issuer: staging + "/auth/v1", p_subject: identity.subject };
     const orders = action === "orders";
-    const rpc = orders ? "vault_buyer_orders_v2" : "vault_buyer_v1";
+    const rpc = orders ? "vault_buyer_orders_v2" : "vault_buyer_v2";
     const args = orders ? base : {
       ...base,
       p_name: name?.trim() ?? null,
@@ -102,6 +102,7 @@ export async function handle(
     }
     const result = await res.json();
     if (!orders) {
+      if (result.state === "pending_approval") return reply(202, { state: "pending_approval" });
       if (result.state === "verification_required") return reply(409);
       return result.state === "linked"
         ? reply(200, { state: "linked" })

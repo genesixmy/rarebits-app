@@ -46,6 +46,60 @@ function WhatsAppPreview({ phone, expires, verify }) {
   </div>;
 }
 
+async function linkRequests(action = 'list', request = null) {
+  const { data, error } = await supabase.rpc('vault_link_requests_v1', {
+    p_action: action, p_request: request,
+  });
+  if (error || (action === 'list' ? !Array.isArray(data) :
+    data?.state !== (action === 'approve' ? 'linked' : 'rejected'))) throw Error('Request unavailable');
+  return data;
+}
+
+function LinkRequests({ query, active, onDecision }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function decide(row, approve) {
+    const confirmation = approve
+      ? `Sudah sahkan identiti melalui nombor asal ${row.phone}? Pautkan ${row.email} kepada ${row.name}?`
+      : `Tolak permintaan ${row.email} dan batalkan jemputan ini?`;
+    if (busy || !window.confirm(confirmation)) return;
+    setBusy(true);
+    try {
+      await linkRequests(approve ? 'approve' : 'reject', row.id);
+      setMessage(approve ? 'Akaun dipautkan. Pembeli boleh log masuk semula.' : 'Permintaan ditolak dan jemputan dibatalkan.');
+      onDecision(row.client_id);
+    } catch {
+      setMessage('Keputusan tidak dapat disahkan. Semak semula permintaan dan butiran pelanggan.');
+    } finally {
+      await query.refetch();
+      setBusy(false);
+    }
+  }
+  return <section className="space-y-3 rounded-xl border p-4 text-sm" aria-label="Permintaan pemautan">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">Permintaan pemautan {query.data && `(${query.data.length})`}</h3>
+      <Button variant="outline" disabled={busy || query.isFetching} onClick={() => query.refetch()}>Muat semula</Button>
+    </div>
+    {query.isError ? <p role="alert">Permintaan tidak dapat dimuatkan.</p> :
+      !query.data ? <p role="status">Menyemak permintaan…</p> :
+      !query.data.length ? <p>Tiada permintaan menunggu kelulusan.</p> : <>
+        <p>Hubungi pelanggan melalui nombor asal untuk mengesahkan e-mel sebelum meluluskan. Tolak jika penerima tidak dikenali.</p>
+        {query.data.map(row => <article key={row.id} className="space-y-2 break-words border-t pt-3">
+          <strong>{row.name}</strong>
+          <p>Telefon asal · {row.phone || 'Nombor sudah berubah'}</p>
+          <p>E-mel disahkan · {row.email}</p>
+          <p>Luput · {new Date(row.expires_at).toLocaleDateString('ms-MY')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy || query.isFetching || !active || !row.phone}
+              onClick={() => decide(row, true)}>Luluskan</Button>
+            <Button disabled={busy || query.isFetching} variant="outline" onClick={() => decide(row, false)}>Tolak</Button>
+          </div>
+        </article>)}
+      </>}
+    {message && <p role="status">{message}</p>}
+  </section>;
+}
+
 function Manage({ client, owner, store, active, configured }) {
   const contacts = invitationContacts(client);
   const [selected, setSelected] = useState(contacts.length > 1 && !client.email?.trim() ? '' : '0');
@@ -96,7 +150,7 @@ function Manage({ client, owner, store, active, configured }) {
         </select>
       </label> : <p>Tambah nombor telefon yang sah atau e-mel dalam rekod pelanggan dahulu.</p>}
       {contact?.channel === 'phone' && <p className="rounded-xl bg-muted p-3">
-        Ujian tempatan sahaja. Pautan telefon belum boleh diaktifkan melalui log masuk e-mel.
+        Ujian tempatan sahaja. Pembeli perlu mendapatkan kelulusan anda selepas mengesahkan e-mel atau akaun Google.
         Menjana pautan tidak memberikan akses kepada pesanan.
       </p>}
       <div className="flex flex-wrap gap-2">
@@ -135,6 +189,12 @@ export default function Invitations({ owner, store, active }) {
   const local = import.meta.env.DEV && window.location.origin === 'http://127.0.0.1:3002' &&
     import.meta.env.VITE_SUPABASE_URL === 'https://wjmuqyzwccaaydpkipnb.supabase.co';
   const configured = local && store && store === import.meta.env.VITE_VAULT_BUYER_STORE;
+  const requests = useQuery({
+    queryKey: ['vault-link-requests', owner, store],
+    queryFn: () => linkRequests(), enabled: !!configured, retry: false, gcTime: 0,
+    refetchInterval: 60000,
+  });
+  const waiting = requests.data?.some(row => row.client_id === client?.id);
   const query = useQuery({
     queryKey: ['vault-invite-clients', owner, search],
     queryFn: ({ signal }) => findClients(supabase, owner, search, signal),
@@ -143,6 +203,8 @@ export default function Invitations({ owner, store, active }) {
   return <section className="max-w-3xl space-y-4 rounded-2xl border bg-card p-5">
     <h2 className="text-xl font-bold">Jemput Pelanggan</h2>
     <p className="text-sm">Pilih pelanggan yang mempunyai nombor telefon atau e-mel. Jemputan luput selepas 30 hari. Rekod pelanggan dan invois kekal.</p>
+    {configured && <LinkRequests query={requests} active={active}
+      onDecision={id => { if (client?.id === id) setClient(null); }} />}
     {!configured && <p className="rounded-xl bg-muted p-3 text-sm">
       Sambungan akaun pembeli belum diaktifkan untuk kedai ini. Pautan sebenar belum boleh dijana.
       {local && <a className="ml-1 font-medium text-primary underline" target="_blank" rel="noreferrer noopener"
@@ -179,7 +241,8 @@ export default function Invitations({ owner, store, active }) {
     </div>}
     {client && <>
       <p className="break-words">{client.name}</p>
-      <Manage key={owner + ':' + store + ':' + client.id} client={client} owner={owner} store={store} active={active} configured={configured} />
+      {waiting ? <p role="status">Semak permintaan pemautan pelanggan ini di atas.</p> :
+        <Manage key={owner + ':' + store + ':' + client.id} client={client} owner={owner} store={store} active={active} configured={configured} />}
     </>}
   </section>;
 }

@@ -100,3 +100,14 @@ Ujian pelayar dengan respons rekaan pada lebar 390 dan 1440 piksel menyemak sasa
 Migration [119](../supabase/migrations/20261231000119_vault_google_identity.sql) dipasang pada rarebits-staging pada 31 Disember 2026 selepas salinan fungsi asal dan percubaan ROLLBACK. Fungsi `vault_buyer_identity_v1` mengekalkan semakan kedai, sesi aktif, e-mel disahkan dan tempoh 30 minit. Sesi dengan satu kaedah `oauth` memerlukan identiti Google dengan alamat e-mel disahkan yang sepadan. Sesi OAuth dengan penyedia sosial tambahan ditolak untuk mengelakkan kekeliruan penyedia. Akses penjual masih memerlukan kaedah kata laluan dan kebenaran penjual.
 
 Ujian tempatan dalam `tests/database/seller-access.mjs` menggunakan rekod Auth rekaan. Selepas pemasangan, fungsi masih terhad kepada peranan authenticated. Selepas Google diaktifkan pada 31 Disember 2026, ujian log masuk staging mengesahkan identiti Google pada rekod pembeli asal dan paparan semula pesanan RM93.50 yang dibatalkan. Bilangan penjual aktif kekal dua. Lihat README Vault 4G.7C untuk konfigurasi Google dan ujian sebenar. Jemputan telefon belum boleh ditebus dengan e-mel atau Google sahaja.
+
+## 4G.7D — Kelulusan pemautan pelanggan
+
+Di kedai contoh staging, buka **Pengurusan Kedai → Jemputan**. Daftarkan pelanggan rekaan dengan nama dan telefon unik tanpa e-mel. Pilih telefon, jana pautan dan salin pautan tempatan ke profil pelayar pembeli. Gunakan identiti ujian yang belum dipautkan kepada pelanggan lain. Draf WhatsApp kekal menggunakan ruang letak semasa alamat kedai masih localhost.
+
+1. Pembeli mengesahkan alamat melalui Google atau pautan e-mel. Permintaan telefon menunggu kelulusan tanpa sesi Vault, sejarah atau akses checkout sebagai pembeli itu.
+2. Penjual boleh menekan **Muat semula** atau menunggu semakan setiap minit. Sahkan identiti pemohon melalui nombor asal. Semak nama, nombor dan e-mel. Pilih **Luluskan** atau **Tolak** dan sahkan keputusan.
+3. Selepas kelulusan, pembeli log masuk semula dengan akaun sama. Hanya pesanan Vault yang dipautkan kepada identiti itu boleh dilihat. Invois luar dan pesanan tetamu tidak diimport. E-mel pelanggan asal tidak ditukar.
+4. Penolakan atau pembatalan memansuhkan jemputan. Menjana pautan baharu membatalkan permintaan lama. Had asal 30 hari kekal. Nombor yang berubah atau dikongsi, e-mel yang tidak sepadan dan akaun yang dipautkan di kedai itu memerlukan semakan sebelum jemputan baharu.
+
+Migration 120 dan fungsi vault-buyer versi 7 dipasang di rarebits-staging sahaja selepas salinan fungsi asal dan percubaan ROLLBACK. RPC vault_buyer_v2 terhad kepada peranan pelayan. RPC vault_link_requests_v1 memerlukan sesi penjual dan mengehadkan keputusan kepada kedai pemilik. Pengesahan staging meliputi pemasangan, geran dan bilangan rekod. Ujian peralihan status pangkalan data, pelayan dan paparan pelayar menggunakan data rekaan. Ujian dua pihak dengan identiti sebenar masih diperlukan.
