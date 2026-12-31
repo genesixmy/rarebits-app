@@ -533,6 +533,60 @@ scenario('active buyer email identity is shop-scoped, separate from seller acces
   await denied(() => identity());
 });
 
+scenario('two shops keep the same buyer, SKU and checkout request separate', async () => {
+  const issuer = 'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const invitation = await invite(mail(other));
+  await login(other);
+  assert.equal(await accept(invitation),true);
+  const shops = [];
+  for (const seller of [owner,other]) {
+    await login(seller);
+    await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
+      VALUES(auth.uid(),'Robot','tersedia',3,5,31,'RB-101'); ${publish}`);
+    const shop = await one("SELECT vault_inventory_v1(auth.uid())->>'public_id' v");
+    await operator();
+    const variant = await one('SELECT id v FROM rarebits_internal.vault_listings WHERE user_id=$1',[seller]);
+    const policy = {version:1,pickup:true,freeEnabled:false,aboveSen:15000,zones:Object.fromEntries(
+      ['peninsula','sabah','sarawak','labuan'].map(zone=>[zone,{enabled:true,free:false,rateSen:800}]))};
+    await db.query('INSERT INTO invoice_settings(user_id,shipping_policy) VALUES ($1,$2)',[seller,policy]);
+    shops.push({seller,shop,variant});
+  }
+
+  // Reuse the request ID deliberately. A retry must only resolve inside its own shop.
+  const request = await one('SELECT gen_random_uuid() v');
+  const history = shop => one('SELECT vault_buyer_orders_v2($1,$2,$3) v',[shop,issuer,buyer]);
+  await db.exec('SET ROLE service_role');
+  for (const [i,{shop,variant}] of shops.entries()) {
+    const linked = await one("SELECT vault_buyer_v2($1,$2,$3,'Demo',$4,NULL,NULL) v",
+      [shop,issuer,buyer,mail(buyer)]);
+    assert.equal(linked.state,'linked');
+    assert.deepEqual((await history(shop)).orders,[]);
+    const qty = i+1;
+    await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",
+      [shop,request,[{variant_id:variant,qty,price_sen:3100}]]);
+    const recipient = {method:'pickup',name:'Demo',phone:'0123456789',email:mail(buyer)};
+    const result = await one("SELECT vault_checkout_order_v2($1,$2,'confirm',$3,'pickup',$4,$5) v",
+      [shop,request,buyer,qty*3100,recipient]);
+    assert.equal(result.order.linked,true);
+  }
+  await one("SELECT vault_checkout_order_v2($1,$2,'cancel',$3) v",[shops[0].shop,request,buyer]);
+  const orders = [];
+  for (const {shop} of shops) {
+    const data = await history(shop);
+    assert.equal(data.orders.length,1);
+    orders.push(data.orders[0]);
+  }
+  assert.notEqual(orders[0].order_id,orders[1].order_id);
+  assert.deepEqual(orders.map(row=>[row.total_sen,row.state]),[[3100,'cancelled'],[6200,'held']]);
+  for (const [i,{seller}] of shops.entries()) {
+    await login(seller);
+    const list = await one('SELECT vault_seller_orders_v1() v');
+    assert.deepEqual(list.orders.map(row=>row.order_id),[orders[i].order_id]);
+    assert.equal(await one("SELECT quantity_reserved v FROM items WHERE sku='RB-101'"),i===0?0:2);
+    assert.equal(await one('SELECT count(*)::int v FROM clients WHERE email=$1',[mail(buyer)]),1);
+  }
+});
+
 scenario('confirmed orders retain private recipient and line snapshots for the owning seller only', async () => {
   await login(owner);
   await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)

@@ -1,6 +1,6 @@
 # RareBits documentation
 
-[Repository guide](../README.md) · [Learning center](learning-center/) · [Plugin notes](plugins/) · [Vault readiness](vault-readiness.md)
+[Repository guide](../README.md) · [Learning center](learning-center/) · [Plugin notes](plugins/) · [Vault readiness](vault-readiness.md) · [Vault domains and store isolation](vault-domains.md)
 
 ## Development
 

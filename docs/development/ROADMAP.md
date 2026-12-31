@@ -30,10 +30,31 @@ Run a full sales cycle using representative data. Reconcile stock, invoices and 
 
 ## Phase 4 - Online store
 
-### Planned after [Stripe sandbox verification](../vault-orders.md) — WhatsApp invitations and Google sign-in
+### 4G — Buyer flows after [Stripe sandbox verification](../vault-orders.md)
+
+Google sign-in and seller approval passed the local staging trial. WhatsApp delivery with a public invitation link is still pending. Retain the following acceptance criteria for online verification.
 
 - Extend the [buyer invitation flow](../vault-buyers.md) in staging. Sellers can invite a customer with a name and phone number, without entering an email. Open a prefilled WhatsApp message for the seller to review and send. Keep registration optional.
 - Offer **Teruskan dengan Google** first and retain the email magic link as a fallback. Keep buyer access separate from seller access. Preserve the invitation through sign-in without exposing its token to the identity provider.
 - Keep invitations store-specific, revocable, single-use and valid for 30 days. Previews must not redeem them. Expiry leaves the customer, invoices and account intact.
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
+
+### 4H and 4I.1 — current position
+
+4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two database shops and separate server instances. No domain or deployment was changed.
+
+| Phase | Next deliverable |
+|---|---|
+| 4I.2 | Design and test the private address registry, slug constraints, owner RPCs and rollback locally. |
+| 4I.3 | Resolve a simulated host to one active shop before selecting server handlers. |
+| 4I.4 | Add seller controls in the Kedai Online plugin. |
+| 4I.5 | Simulate custom domain verification, TLS state and primary address changes. |
+| 4I.6 | Scope login, invitations, checkout, payment events and refunds to the shop. |
+| 4I.7 | Exercise several shops concurrently and reconcile each seller independently. |
+| 4J | Confirm domain and hosting choices before an isolated online staging trial. |
+| 4K | Refine store settings and buyer experience using trial feedback. |
+| 4L | Verify recovery, security, reconciliation and user acceptance. |
+| 4M | Prepare the owner launch on the chosen production domain after signoff. |
+
+Domain purchase, DNS changes and activation of live payments remain separate decisions.

@@ -1,0 +1,81 @@
+# 4I.1 — Satu kedai bagi setiap penjual, beberapa alamat bagi setiap kedai
+
+31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
+
+## Pengalaman penjual
+
+Penjual memilih nama pendek seperti `vault` sekali sahaja dalam **Kedai Online → Pengurusan Kedai → Domain**. Paparkan alamat percuma, status domain sendiri, alamat utama dan tindakan yang sesuai. Gunakan nama dan maklumat kedai yang sedia ada. Jangan minta penjual menyalin tetapan stok, harga atau penghantaran.
+
+Contoh di bawah hanya menggunakan data rekaan dalam ujian tempatan. Tiada domain sebenar diperlukan.
+
+| Alamat | Kedai | Hasil apabila kedai aktif |
+|---|---|---|
+| `vault.test` | A | Alamat percuma dan alamat utama asal |
+| `koleksi.test` | A | Domain sendiri yang boleh dijadikan utama selepas disahkan |
+| `kedai-ali.test` | B | Katalog, pelanggan dan pesanan B |
+| `tiada.test` | Tiada | 404 tanpa data kedai |
+
+Jika A memilih `koleksi.test` sebagai utama, lawatan biasa ke `vault.test/store` beralih ke `koleksi.test/store`. Semua data A kekal. Pembeli mungkin perlu log masuk semula pada alamat baharu. Jangan pindahkan sesi melalui URL. B tidak terjejas.
+
+Kekalkan satu tema Vault. Tangguhkan pemilihan domain induk, DNS sebenar, pembelian, pelan langganan dan pelancaran. Jangan ambil alih alamat sedia ada atau sambungkan kedai Hostinger Ecommerce. Nama domain induk mesti datang daripada konfigurasi persekitaran.
+
+## Apa yang sudah ada
+
+| Bukti | Implikasi |
+|---|---|
+| [99](../supabase/migrations/20261229000099_vault_catalog.sql), [101](../supabase/migrations/20261229000101_vault_management.sql) | `vault_stores.user_id` unik. Satu penjual boleh mempunyai satu kedai. `id` dalaman dan `public_id` awam ialah UUID berlainan. Status kedai ialah `draft`, `active` atau `paused`. |
+| [103](../supabase/migrations/20261229000103_vault_checkout_holds.sql), [104](../supabase/migrations/20261229000104_vault_orders.sql), [105](../supabase/migrations/20261229000105_vault_buyers.sql), [108](../supabase/migrations/20261229000108_vault_website_publication.sql) | Listing dan profil merujuk `store_id → id`. Tempahan dan pesanan menggunakan `(shop, request_id)`, dengan `shop → public_id`. Pembeli unik mengikut `(shop, issuer, subject)`. Kekalkan semua kunci ini. |
+| [Pelayan Node](https://github.com/genesixmy/vault-app/blob/45b2850/server/runtime.mjs) dan [HTTP](https://github.com/genesixmy/vault-app/blob/45b2850/server/http.mjs) | Satu konfigurasi dan satu set pengendali semasa proses bermula. Profil `vault-demo`, satu hos loopback, port 3101 atau 4102. Sesi dan had permintaan berada dalam memori. Menambah DNS sahaja belum memilih kedai. |
+| [Katalog](../supabase/functions/vault-catalog/handler.ts), [profil dan checkout](../supabase/functions/vault-store-staging/handler.ts), [pembeli](../supabase/functions/vault-buyer/handler.ts) | API katalog menerima ID kedai awam. Perantara dan pembeli masih dipadankan dengan satu `VAULT_BUYER_STORE`. Kekalkan semakan sedia ada sehingga penggantinya mengesahkan pemetaan di pelayan. |
+| [Jemputan](../src/plugins/vault/Invitations.jsx), [pautan](../src/plugins/vault/invitations.js), [kelulusan](../supabase/migrations/20261231000120_vault_buyer_approval.sql) | UI semasa menyemak penjual tempatan pada port 3002 dan satu ID kedai. Pautan menggunakan port 3101. Token dan kelulusan di pangkalan data sudah terikat kepada kedai. |
+| [Stripe Sandbox](../supabase/functions/vault-checkout-test/handler.ts), [webhook](../supabase/functions/vault-stripe-test/index.ts), [117](../supabase/migrations/20261230000117_vault_stripe_events.sql) | URL kembali masih tempatan. Webhook menghantar satu kedai tetap. Lejar 104 mengandaikan satu akaun Stripe ujian. Binaan Node 4H tidak mengaktifkan bayaran. |
+
+## 4I.2 — Kontrak data yang dicadangkan
+
+Letakkan data baharu dalam `rarebits_internal`. Kekalkan kedai sedia ada walaupun belum mempunyai alamat. Jangan cipta slug automatik daripada nama pelanggan atau nama kedai. Tiada penerbitan tersirat untuk kedai Draf.
+
+| Rekod | Medan penting | Kekangan |
+|---|---|---|
+| `vault_store_addresses` | `store_id`, `slug`, `primary_domain_id` boleh kosong, `revision` | Satu baris bagi setiap ID dalaman kedai. Slug unik dalam persekitaran. Kosong bagi domain utama bermaksud guna alamat platform. |
+| `vault_domains` | `id`, `store_id`, `hostname`, `kind`, `state`, `verified_at`, `tls_ready_at`, `updated_at` | Satu ruang nama unik bagi semua hos platform dan tersuai yang dinormalkan. FK komposit bagi pilihan utama mesti merujuk domain kedai yang sama. Maksimum satu alamat platform semasa bagi setiap kedai. |
+| `vault_domain_challenges` | `domain_id`, bukti pengesahan, masa luput, masa digunakan | Pengesahan DNS berasingan untuk setiap hos. Permintaan belum disahkan tamat tempoh. Cabaran diganti apabila dijana semula. |
+| Log perubahan | ID kedai dan domain, pelaku, tindakan, masa, keputusan | Tiada rahsia, pautan jemputan, maklumat pelanggan atau token sesi. |
+
+- Cadangan awal slug ialah 3–40 aksara ASCII huruf kecil, angka dan sengkang dalaman. Simpan satu label sahaja. Asingkan nama sistem seperti `www`, `app`, `api`, `admin`, `auth`, `help`, `staging` dan ruang nama persekitaran. Nama kedai yang dipaparkan boleh berubah secara bebas.
+- Simpan slug berasingan daripada domain induk. Hasilkan hos platform daripada slug dan konfigurasi semasa dalam transaksi sama. Perubahan domain induk memerlukan semakan konflik, persediaan alamat baharu dan tempoh peralihan untuk alamat lama.
+- Normalisasikan hos kepada huruf kecil. Untuk keluaran awal, terima nama DNS ASCII yang sah sahaja. Tolak URL penuh, port, path, wildcard, alamat IP, nama sistem serta subdomain milik platform sebagai tuntutan domain sendiri. Port ujian dipadankan secara berasingan. Hos akar dan `www` masing-masing memerlukan pemetaan.
+- Keadaan domain sendiri bergerak daripada `pending` kepada `verified`, kemudian `active` selepas semakan pemilikan, sasaran hos dan TLS. Rekod platform hanya aktif selepas laluan platform tersedia. Ujian tempatan menggunakan simulasi. Hanya pemeriksa pelayan boleh mengesahkan pemilikan dan TLS.
+- Jika domain hilang pengesahan, hentikan penyajian pada hos itu. Tukar pilihan utama secara atomik kepada alamat platform yang masih aktif jika tersedia. Kekalkan rekod lama dalam kuarantin dan sahkan semula sebelum guna semula. Jangan lepaskan hos apabila penjual hanya menutup plugin. Pertukaran pemilik mesti membatalkan sesi dan jemputan yang masih boleh digunakan pada alamat lama serta mempertimbangkan pautan lama.
+- Kunci rekod kedai semasa menukar alamat, bandingkan `revision`, naikkan versi pada setiap perubahan dan biarkan kekangan unik memutuskan tuntutan serentak. Satu tuntutan berjaya, satu lagi menerima konflik tanpa butiran penjual lain. Simpan slug dan rekod hos secara atomik. Gunakan FK tertunda atau semakan transaksi untuk memastikan domain utama aktif dan dimiliki kedai itu.
+- RLS ditutup secara lalai. RPC penjual menggunakan `seller_session_v1()` dan `auth.uid()` untuk mendapatkan kedai sendiri. Cadangan tindakan ialah lihat, tempah slug, tambah domain, semak, jadikan utama dan tanggalkan. Tolak arahan menentukan pemilik, status pengesahan atau alamat tujuan bebas daripada pelayar. Uji pemasangan, migrasi semula jika perlu dan rollback pada pangkalan data sementara dahulu.
+
+## 4I.3 — Cara memilih kedai
+
+1. Pintu masuk hosting memeriksa hos dan port. Gunakan maklumat proksi hanya daripada proksi yang dikawal. Semasa ujian, gunakan padanan hos rekaan secara eksplisit pada loopback. Jangan terima `store` daripada query, body atau header pelayar sebagai pilihan kedai.
+2. Pelayan meminta satu pemetaan tepat daripada fungsi khusus pelayan. Input ialah hos normal dan persekitaran ditetapkan oleh pelayan. Hasil dalaman minimum ialah `public_id`, hos diminta, hos utama dan `revision`. Hos tidak dikenali, belum disahkan, digantung atau kedai tidak aktif menghasilkan 404 generik. Jika direktori gagal, pulangkan 503. Tiada kedai lalai.
+3. Pilih pengendali mengikut persekitaran, ID kedai, asal yang sah dan versi. Gunakan semula aset tema. Asingkan data setiap permintaan. Jangan menukar pemboleh ubah global untuk menukar kedai. Mulakan tanpa cache pemetaan. Jika cache ditambah, hadkan saiz dan hayatnya serta batalkan selepas pertukaran status. Semak semula pemetaan sebelum operasi yang mengubah data.
+4. Pelayan menghantar konteks kepada Edge melalui saluran pelayan yang disahkan. Edge menyemak semula pasangan hos dan ID melalui direktori, status kedai dan versi sebelum RPC. Kekalkan pemisahan staging dan production, semakan sesi pembeli dan hak operasi. Jangan sekadar melonggarkan semakan satu kedai atau meletakkan kunci pentadbir dalam Vault. Kekalkan katalog awam untuk pilihan yang diterbitkan sahaja.
+5. Hos alias aktif hanya mengalihkan GET/HEAD halaman biasa ke hos utama yang disimpan, dengan laluan yang dibenarkan. Gunakan pengalihan sementara tanpa cache semasa ujian. Jangan alihkan POST, API, login, callback, jemputan atau checkout aktif secara automatik. Jana pautan sensitif menggunakan asal utama sejak awal. Jika asal berubah, minta sesi atau pautan baharu dan semak pesanan sedia ada sebelum cuba semula.
+
+## 4I.4–4I.6 — Operasi dan sempadan
+
+- **RareBits** — kekalkan tab Domain dalam `src/plugins/vault/` dan laluan plugin. Gunakan manifest serta kawalan akses sedia ada. Menyahaktifkan plugin menutup pengurusan dalaman. Menjeda penerbitan kedai ialah tindakan berasingan. Jemputan mengambil asal sah daripada pelayan. Tiada domain aktif bermakna tiada pautan awam. Akses pratonton Draf kekal peribadi.
+- **Domain sendiri** — paparkan rekod DNS yang perlu disediakan hanya selepas hos dipilih. Periksa bukti TXT unik, rekod sasaran dan status sijil secara berasingan. Jangan sambung secara automatik berdasarkan alamat IP atau nama sahaja. Semak semula pemilikan, hadkan kekerapan semakan dan lindungi tuntutan tertangguh daripada dibiarkan selama-lamanya. Mulakan dengan simulasi tanpa menyentuh DNS.
+- **Sesi** — ikat permintaan login, cabaran PKCE, jemputan, sesi dan tempahan kepada kedai serta asal. Kekalkan cookie khusus hos tanpa atribut Domain. Gunakan Secure dan HttpOnly pada HTTPS. Semak Origin tepat bagi permintaan yang mengubah keadaan. Tambah ID kedai dan versi pemetaan pada kunci storan frontend `vault:buyer:v1` dan `vault-demo:hold:v1`. Buang keadaan lama jika pemetaan berubah. Hadkan permintaan setiap kedai dan pengguna di samping had keseluruhan. [OWASP Multi-Tenant Security](https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html) dan [OWASP Session Management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) menjadi rujukan semakan.
+- **Login Google dan e-mel** — untuk percubaan terhad, daftarkan alamat callback tepat bagi setiap hos utama yang diluluskan mengikut [panduan Supabase](https://supabase.com/docs/guides/auth/redirect-urls). Uji padanan callback sebelum menawarkan login. Jangan hantar token jemputan kepada Google. Jika jumlah domain meningkat, nilai perantara login berpusat secara berasingan. Pengesahan identiti yang sama boleh mempunyai dua pautan pelanggan berbeza. Kelulusan telefon di A tidak memberi akses ke B.
+- **Checkout dan Stripe** — alamat kembali datang daripada konfigurasi sah ketika checkout dicipta. Sahkan webhook bertandatangan, kemudian tentukan kedai daripada pemetaan sesi atau bayaran yang tersimpan. Jangan bergantung pada domain semasa atau halaman kejayaan. Kekalkan semakan jumlah, mata wang, pemilik dan pemprosesan sekali bagi acara berulang. Kedai dijeda atau berubah domain tetap perlu menyelesaikan bayaran dan refund terdahulu. Jika rujukan tidak sepadan, hentikan pemprosesan dan tandakan untuk semakan. Sebelum bayaran berbilang penjual, tentukan akaun penerima, sempadan akaun Stripe dan kunci unik acara bagi setiap akaun serta mod. Jangan lalukan wang semua penjual ke satu akaun secara tersirat.
+- **Pemulihan** — pulihkan konfigurasi domain dalam keadaan belum aktif. Sahkan pemilikan semula sebelum menghidupkannya. Jika pelancaran gagal, kembalikan konfigurasi satu kedai 4H pada loopback sahaja dan hentikan laluan baharu. Simpan pesanan, tempahan, pembayaran dan audit untuk semakan. Jangan gunakan kedai contoh sebagai laluan gantian bagi hos lain.
+
+## 4I.7 — Bukti dan ujian penerimaan
+
+| Senario | Hasil yang diperlukan | Bukti setakat 4I.1 |
+|---|---|---|
+| Dua kedai dengan pembeli, SKU dan ID permintaan yang sama | Pesanan A dibatalkan, tempahan dua unit B kekal. Setiap pihak hanya melihat pesanannya. | Lulus dalam [PGlite](../tests/database/seller-access.mjs) dengan transaksi dibatalkan selepas ujian |
+| Dua pengendali 4H berasingan | Cabaran, sesi dan token tempahan A tidak diterima B. Permintaan salah dihentikan sebelum panggilan luar. | Lulus dengan respons rekaan di Vault, tanpa DNS |
+| Dua tuntutan serentak, nama terpelihara, nama bertindih dan versi lapuk | Tepat satu pemilik, tiada perubahan separa atau pendedahan identiti | 4I.2 |
+| Hos A, B, alias, Draf, jeda, hos tidak dikenali, direktori tergendala | Produk, gambar, profil dan harga tepat. Tiada fallback kepada A. | 4I.3 |
+| Penjual kedua, plugin dimatikan, domain dibuang dan dipulihkan | Tiada kuasa silang. Suis pengurusan tidak mengubah penerbitan. Pemulihan tidak mengaktifkan domain. | 4I.4–4I.5 |
+| Domain berganti semasa login atau pembayaran, token lama, webhook pendua dan refund lewat | Tiada sesi berpindah, invois atau kredit berganda. Semak stok, pelanggan dan wallet kedua-dua kedai. | 4I.6–4I.7 |
+| Google, pautan e-mel, WhatsApp, sijil dan Stripe melalui HTTPS | Lulus dalam pelayar telefon dan desktop dengan kedai ujian pada hosting terasing | 4J selepas pilihan domain dan hos |
+
+Jalankan `seller-access.mjs` mengikut [panduan makmal](../tests/database/README.md) dan `node --test tests/hosting.test.js` di repo Vault. Ujian 4I.1 menggunakan rekod rekaan tanpa memilih domain atau mengakses Supabase. Ia belum membuktikan penghalaan berbilang domain pada pelayan yang sama.
