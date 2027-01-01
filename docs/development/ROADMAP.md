@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4I.6B — current position
+### 4H through 4I.6C — current position
 
 4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two database shops and separate server instances. No domain or deployment was changed.
 
@@ -52,7 +52,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4I.5 | [Domain verification simulation](../vault-domains.md) passed locally with expiry, quarantine and primary fallback. Use the updated 121–122 with 123. No DNS or deployment changes. |
 | 4I.6A | [Seller funds policy and sandbox isolation](../vault-domains.md) tested locally. Zero sales commission. No custody, payouts, refund initiation or platform guarantee of seller losses. Migration 124 remains local. |
 | 4I.6B | [Buyer scope and invitations](../vault-domains.md) tested locally with two shops and simulated Google login. Migration 125 remains local. |
-| 4I.6C | Scope carts, reservations and order history to the shop. Rehearse seller-specific sales and refund records with synthetic events only. Keep live payments disabled. |
+| 4I.6C | [Scoped checkout and reconciliation](../vault-domains.md) passed locally with two shops and synthetic sales and refund records. Migration 126 remains local. Live payments stay disabled. |
 | 4I.7 | Exercise several shops concurrently and reconcile each seller independently. |
 | 4J | Confirm domain and hosting choices before an isolated online staging trial. |
 | 4K | Refine store settings and buyer experience using trial feedback. |

@@ -109,7 +109,9 @@ before(async () => {
   await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec(migration('20270101000124_vault_demo_scope'));
   await db.exec(migration('20270101000125_vault_buyer_origins'));
+  await db.exec(migration('20270102000126_vault_checkout_origins'));
   await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regprocedure('rarebits_internal.check_vault_checkout_origin(uuid,uuid,text,bigint)') v"),null);
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.require_vault_origin(uuid,text,bigint)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_demo_scope') v"),null);
   assert.equal(await one("SELECT has_function_privilege('service_role','public.vault_event_v1(text,jsonb)','EXECUTE') v"),true);
@@ -121,6 +123,7 @@ before(async () => {
   await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec(migration('20270101000124_vault_demo_scope'));
   await db.exec(migration('20270101000125_vault_buyer_origins'));
+  await db.exec(migration('20270102000126_vault_checkout_origins'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -923,8 +926,7 @@ scenario('domain challenge rotates, stays private and expires only unverified cl
   assert.equal((await addresses('detach',2,null,fresh.domain_id)).domains.length,1);
 });
 
-scenario('two shops keep the same buyer, SKU and checkout request separate', async () => {
-  const issuer = 'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+async function checkoutShops() {
   const invitation = await invite(mail(other));
   await login(other);
   assert.equal(await accept(invitation),true);
@@ -942,6 +944,134 @@ scenario('two shops keep the same buyer, SKU and checkout request separate', asy
     shops.push({seller,shop,variant});
   }
 
+  return shops;
+}
+
+scenario('domain checkout pins a hold to its original address revision until expiry',async()=>{
+  const [a,b]=await domainCheckoutShops();
+  const id=await one('SELECT gen_random_uuid() v');
+  const line={variant_id:a.variant,qty:1,price_sen:3100};
+  const quote=(action,cart=null,host=a.host,revision=2)=>one(
+    'SELECT vault_checkout_quote_v1($1,$2,$3,$4,$5,$6) v',[action,a.shop,id,cart,host,revision]);
+  await login(owner);
+  await denied(()=>quote('reserve',[line]));
+  await db.exec('SET ROLE service_role');
+  await denied(()=>one("SELECT vault_checkout_v1('reserve',$1,$2,$3) v",[a.shop,id,[line]]));
+  await denied(()=>one("SELECT vault_checkout_order_v1($1,$2,'status',NULL) v",[a.shop,id]));
+  await denied(()=>quote('reserve',[line],b.host),/scope unavailable/);
+  await denied(()=>quote('reserve',[line],null,null),/scope unavailable/);
+  await denied(()=>quote('reserve',[line,{...line,variant_id:b.variant}]),/missing listing|offer changed/);
+  assert.equal((await quote('reserve',[line])).state,'held');
+  assert.equal((await quote('reserve',[line])).state,'held');
+  await login(owner);
+  assert.equal(await one("SELECT quantity_reserved v FROM items WHERE sku='RB-101'"),1);
+  await addresses('add',2,'other.test');
+  await db.exec('SET ROLE service_role');
+  await denied(()=>quote('cancel'),/scope unavailable/);
+  for(const action of ['reserve','status','cancel']) {
+    await denied(()=>quote(action,action==='reserve'?[line]:null,a.host,3),/Checkout address changed/);
+  }
+  await denied(()=>one("SELECT vault_checkout_order_v2($1,$2,'cancel',NULL,NULL,NULL,NULL,$3,3) v",
+    [a.shop,id,a.host]),/Checkout address changed/);
+  await operator();
+  await db.query("UPDATE rarebits_internal.vault_checkouts SET expires_at=now()-interval '1 second' WHERE shop=$1",[a.shop]);
+  assert.equal(await one('SELECT rarebits_internal.expire_checkouts() v'),1);
+  assert.equal(await one('SELECT sum(quantity_reserved)::int v FROM items'),0);
+});
+
+async function domainCheckoutShops(){
+  const shops=await checkoutShops();
+  await db.exec("INSERT INTO rarebits_internal.vault_address_settings(suffix) VALUES('shop.test')");
+  for(const [i,row] of shops.entries()){
+    await login(row.seller);
+    const slug=i?'kedai-ali':'vault';
+    const platform=await addresses('reserve',0,slug);
+    row.host=slug+'.shop.test';
+    await operator();
+    await observe(db,platform.domains[0].id,row.host,1);
+  }
+  return shops;
+}
+
+scenario('domain sales, duplicate events, refunds and buyer receipts reconcile per seller',async()=>{
+  const shops=await domainCheckoutShops();
+  const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const request=await one('SELECT gen_random_uuid() v');
+  // Synthetic provider records in this rolled-back fixture only. No demo
+  // authorisation, external provider, public event grant or payment endpoint.
+  await db.exec(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
+      $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+    CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
+      $$ SELECT current_setting('request.jwt.claims',true)::jsonb->>'role' $$;
+    RESET request.jwt.claim.sub; SET request.jwt.claims='{"role":"service_role"}'; SET ROLE service_role`);
+  const history=async row=>(await one("SELECT vault_buyer_orders_v2($1,$2,$3,$4,2) v",
+    [row.shop,issuer,buyer,row.host])).orders;
+  for(const [i,row] of shops.entries()){
+    const {shop,host,variant}=row;
+    assert.deepEqual(await one("SELECT vault_test_payment_v1($1,NULL,NULL,'ready') v",[shop]),{enabled:false});
+    await one("SELECT vault_buyer_v2($1,$2,$3,'Demo',$4,NULL,NULL,$5,2) v",[shop,issuer,buyer,mail(buyer),host]);
+    const qty=i+1;
+    const amount=qty*3100;
+    await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3,$4,2) v",
+      [shop,request,[{variant_id:variant,qty,price_sen:3100}],host]);
+    const recipient={method:'pickup',name:'Demo',phone:'0123456789',email:mail(buyer)};
+    const confirm=origin=>one("SELECT vault_checkout_order_v2($1,$2,'confirm',$3,'pickup',$4,$5,$6,2) v",
+      [shop,request,buyer,amount,recipient,origin]);
+    await denied(()=>confirm(shops[1-i].host),/scope unavailable/);
+    assert.equal((await confirm(host)).order.total_sen,amount);
+    assert.equal((await confirm(host)).order.linked,true);
+    await denied(()=>one("SELECT vault_checkout_quote_v1('cancel',$1,$2,NULL,$3,2) v",
+      [shop,request,host]),/Use order status/);
+    await denied(()=>one("SELECT vault_checkout_order_v2($1,$2,'cancel',NULL,NULL,NULL,NULL,$3,2) v",
+      [shop,request,host]),/different buyer/);
+    const orders=await history(row);
+    assert.equal(orders.length,1);
+    row.id=orders[0].order_id;
+    row.paid={kind:'paid',order_id:row.id,session_id:'cs_test_Lab'+i,payment_id:'pi_Lab'+i,currency:'MYR',amount_sen:amount};
+    await denied(()=>one("SELECT vault_stripe_event_v1($1,'evt_Lab',$2) v",[shop,row.paid]),/Demo event unavailable/);
+  }
+  await operator();
+  const [a,b]=shops;
+  assert.notEqual(a.id,b.id);
+  for(const {shop,id,paid} of shops){
+    const deadline=await one(`UPDATE rarebits_internal.vault_orders SET test_session_deadline=
+      floor(extract(epoch FROM created_at))::bigint+1850 WHERE id=$1 RETURNING test_session_deadline::int v`,[id]);
+    const {session_id,order_id,amount_sen,currency}=paid;
+    await one("SELECT vault_order_v1($1,$2,'bind',$3) v",
+      [shop,request,{session_id,order_id,amount_sen,currency,expires_at:deadline}]);
+  }
+  const emit=(row,id,payload)=>one("SELECT rarebits_internal.vault_stripe_event_v1($1,$2,$3) v",[row.shop,id,payload]);
+  await denied(()=>emit(b,'evt_A',a.paid),/no rows/);
+  await emit(a,'evt_A',a.paid);
+  await emit(a,'evt_A',a.paid);
+  await denied(()=>emit(b,'evt_A',b.paid),/event conflict/);
+  assert.equal((await history(b))[0].state,'held');
+  await emit(b,'evt_B',b.paid);
+  const refund={kind:'refund',payment_id:a.paid.payment_id,refund_id:'re_Lab',amount_sen:500,currency:'MYR'};
+  await denied(()=>emit(b,'evt_R',refund),/no rows/);
+  await emit(a,'evt_R',refund);
+  await emit(a,'evt_R2',refund);
+  for(const [i,row] of shops.entries()){
+    await operator();
+    await db.exec('SET ROLE service_role');
+    const orders=await history(row);
+    const state=i?'paid':'partially_refunded';
+    assert.deepEqual(orders.map(o=>[o.order_id,o.state,o.refunded_sen]),[[row.id,state,i?0:500]]);
+    await login(row.seller);
+    const list=await one('SELECT vault_seller_orders_v2() v');
+    assert.deepEqual(list.orders.map(o=>[o.order_id,o.state]),[[row.id,state]]);
+    assert.equal(await one("SELECT count(*)::int v FROM invoices"),1);
+    assert.equal(await one("SELECT (final_total*100)::int v FROM invoices"),i?6200:2600);
+    assert.equal(await one("SELECT count(*)::int v FROM transactions"),i?1:2);
+    assert.equal(await one("SELECT (balance*100)::int v FROM wallets WHERE account_type='Business'"),i?6200:6300);
+    assert.equal(await one("SELECT quantity v FROM items WHERE sku='RB-101'"),i?1:2);
+    assert.equal(await one("SELECT quantity_reserved v FROM items WHERE sku='RB-101'"),0);
+  }
+});
+
+scenario('two shops keep the same buyer, SKU and checkout request separate', async () => {
+  const issuer = 'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  const shops=await checkoutShops();
   // Reuse the request ID deliberately. A retry must only resolve inside its own shop.
   const request = await one('SELECT gen_random_uuid() v');
   const history = shop => one('SELECT vault_buyer_orders_v2($1,$2,$3) v',[shop,issuer,buyer]);

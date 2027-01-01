@@ -2,6 +2,16 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.6C — Troli dan tempahan mengikut kedai
+
+2 Januari 2027 · Makmal tempatan sahaja. Gunakan [migrasi 126](../supabase/migrations/20270102000126_vault_checkout_origins.sql) selepas 121–125 dalam transaksi. Belum dipasang pada Supabase.
+
+- Direktori menentukan kedai, hos utama dan revisi alamat. Pelayan mengasingkan akses troli dan pembeli. Pelayar hanya menyimpan pengecam sementara dan label item dalam tab. Troli biasa masih dalam memori.
+- RPC sebut harga dan pesanan menerima hos serta revisi daripada pelayan. Kedai tanpa pemetaan kekal serasi dengan parameter lama. Selepas alamat berubah, tempahan lama tidak boleh dituntut semula dengan revisi baharu. Stok kekal ditempah sehingga tempoh asal tamat. Pastikan tugas luput tempahan berjalan sebelum hosting.
+- Selepas pesanan disahkan, gunakan RPC pesanan untuk status dan pembatalan supaya semakan pembeli kekal berkuat kuasa. Panggilan terus peranan perkhidmatan kepada `vault_checkout_v1` dan `vault_checkout_order_v1` ditutup. Semak pemanggil lama sebelum pemasangan.
+- Ujian PGlite dalam `tests/database/seller-access.mjs` menggunakan dua penjual dengan SKU, identiti pembeli dan ID permintaan yang sama. Ujian memeriksa campuran variasi, perubahan alamat, pelepasan stok, pemilikan invois, transaksi, baki dan sejarah pesanan. Rekod penyedia rekaan hanya dimasukkan oleh pemilik pangkalan data ujian dan transaksi dibatalkan selepas ujian. Tiada akses acara baharu diberikan.
+- Ujian pelayar Vault menggunakan respons simulasi untuk tempahan dan identiti. Ujian SQL menggunakan migrasi sebenar secara berasingan. Ujian sambungan terus ke Supabase melalui HTTPS masih belum dijalankan. Bayaran kekal dimatikan dalam makmal berbilang kedai.
+
 ## 4I.6B — Login dan jemputan mengikut kedai
 
 2 Januari 2027 · Ujian tempatan sahaja. [Migrasi 125](../supabase/migrations/20270101000125_vault_buyer_origins.sql) belum dipasang pada Supabase. Tetapan Google dan alamat kembali staging kekal di port 3101.
