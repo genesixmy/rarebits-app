@@ -40,14 +40,14 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4I.2 — current position
+### 4H through 4I.3 — current position
 
 4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two database shops and separate server instances. No domain or deployment was changed.
 
 | Phase | Next deliverable |
 |---|---|
 | 4I.2 | [Address registry and seller RPC](../vault-domains.md) passed local rollback and PostgreSQL concurrency tests. Migration 121 has not been deployed. |
-| 4I.3 | Resolve a simulated host to one active shop before selecting server handlers. |
+| 4I.3 | [Local host routing](../vault-domains.md) passed with two shops on one server, aliases and a simulated Edge reader. Migration 122 remains local. |
 | 4I.4 | Add seller controls in the Kedai Online plugin. |
 | 4I.5 | Simulate custom domain verification, TLS state and primary address changes. |
 | 4I.6 | Scope login, invitations, checkout, payment events and refunds to the shop. |

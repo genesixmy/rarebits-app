@@ -9,7 +9,8 @@ export async function addressRaces({ sql, overlap, auth }) {
   sql(`CREATE FUNCTION public.seller_session_v1() RETURNS boolean LANGUAGE sql STABLE AS
     $$ SELECT auth.uid() IN ('${owner}'::uuid,'${other}'::uuid) $$;
     INSERT INTO rarebits_internal.vault_stores(user_id) VALUES ('${other}');`);
-  const migration=readFileSync(new URL('../../supabase/migrations/20270101000121_vault_addresses.sql',import.meta.url),'utf8');
+  const migration=readFileSync(new URL('../../supabase/migrations/20270101000121_vault_addresses.sql',import.meta.url),'utf8')
+    + '\n' + readFileSync(new URL('../../supabase/migrations/20270101000122_vault_host_resolution.sql',import.meta.url),'utf8');
   sql('BEGIN;'+migration+'\nROLLBACK;');
   assert.equal(sql("SELECT to_regclass('rarebits_internal.vault_domains') IS NULL"),'t');
   sql('BEGIN;'+migration+'\nCOMMIT;');
@@ -30,5 +31,10 @@ export async function addressRaces({ sql, overlap, auth }) {
   assert.deepEqual(list(auth).domains.map(d=>d.hostname),['vault.shop.test','first.test']);
   assert.equal(sql('SELECT count(*) FROM rarebits_internal.vault_domain_challenges'),'2');
   assert.equal(sql('SELECT count(*) FROM rarebits_internal.vault_address_events'),'4');
+  sql("UPDATE rarebits_internal.vault_stores SET state='active'; UPDATE rarebits_internal.vault_domains SET state='active',verified_at=now(),tls_ready_at=now() WHERE kind='platform'");
+  const resolved=JSON.parse(sql("SET ROLE service_role; SELECT vault_resolve_host_v1('vault.shop.test')"));
+  assert.equal(resolved.public_id,sql("SELECT public_id FROM rarebits_internal.vault_stores WHERE user_id='"+owner+"'"));
+  assert.equal(resolved.primary_host,'vault.shop.test');
+  assert.equal(sql("SELECT vault_resolve_host_v1('first.test') IS NULL"),'t');
   console.log('PASS address rollback, concurrent slug and hostname claims, stale seller tab');
 }

@@ -2,6 +2,15 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.3 — Penghalaan domain tempatan
+
+1 Januari 2027 · [Migrasi 122](../supabase/migrations/20270101000122_vault_host_resolution.sql) menambah `public.vault_resolve_host_v1(p_host text)` untuk pelayan. Hanya `service_role` antara peranan API mendapat akses. Vault tidak menerima kunci pentadbir. Migrasi 121 dan 122 masih tempatan.
+
+- Fungsi menerima hos ASCII huruf kecil tanpa port. Hasil ialah `public_id`, `hostname`, `primary_host` dan `revision`. Satu bacaan menyemak alamat masuk, status kedai, konfigurasi platform dan alamat utama aktif milik kedai yang sama. Alamat platform dipilih apabila pilihan domain sendiri kosong. Tiada pemetaan sah menghasilkan SQL NULL.
+- [Pelayan ujian Vault](https://github.com/genesixmy/vault-app/blob/develop/server/domains.mjs) menyemak hos setiap permintaan tanpa cache. Hos yang tidak tersedia memberi 404. Direktori gagal, respons rosak atau carian melebihi tiga saat memberi 503. Hanya GET dan HEAD untuk halaman awam tertentu tanpa query boleh dialihkan sementara. Semua pengalihan mengosongkan fragmen.
+- [Ujian pelayar](https://github.com/genesixmy/vault-app/blob/develop/tests/domains.mjs) menggunakan migrasi sebenar dalam PGlite, dua profil dan katalog rekaan serta pembaca Edge simulasi. Ujian mengesahkan harga dan gambar pada lebar 390 dan 1440 piksel, menolak gambar kedai lain, menukar alamat utama dan menjeda satu kedai. Pembaca menolak konteks lama. PostgreSQL 18 sementara turut menguji fungsi selepas tuntutan alamat serentak.
+- Pelayan 4H kekal terikat pada satu kedai staging. Sebelum trafik berbilang kedai dibenarkan, sediakan saluran pelayan ke Edge yang disahkan dan ulang semakan konteks dalam Edge sebenar. Sesi, jemputan dan operasi pembelian berbilang kedai kekal dalam skop 4I.6. Tiada DNS, TLS, domain live atau data Supabase diubah.
+
 ## 4I.2 — Keputusan pelaksanaan tempatan
 
 1 Januari 2027 · [Migration 121](../supabase/migrations/20270101000121_vault_addresses.sql) diuji dalam PGlite dan PostgreSQL 18 sementara sahaja. Belum dipasang pada Supabase. Bahagian 4I.1 di bawah kekal sebagai rekod reka bentuk.
