@@ -2,6 +2,23 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.7 — Ujian empat kedai serentak
+
+2 Januari 2027 · PostgreSQL 18 tempatan. [Arahan ujian](../tests/database/README.md#four-shop-concurrency-4i7) menggunakan data rekaan dan acara simulasi. Tiada perubahan pada Supabase, Stripe, DNS atau hosting.
+
+Ujian awal menemui kunci seluruh jadual invois ketika menjana nombor. Jualan kedua menunggu sehingga had ujian 15 saat kerana ujian sengaja menahan transaksi pertama. [Migrasi 127](../supabase/migrations/20270102000127_invoice_number_lock.sql) menukar kunci tersebut kepada kunci transaksi bagi setiap penjual. Sisipan invois bernombor `RB-INV-` menggunakan kunci yang sama. Nombor sedia ada, format, zon waktu dan semakan pemilik dikekalkan.
+
+| Kedai | Senario | Jualan | Dipulangkan | Baki awal | Baki akhir | Baki unit |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | Dibayar | RM31 | RM0 | RM100 | RM131 | 0 |
+| 2 | Bayaran balik separa | RM62 | RM5 | RM200 | RM257 | 0 |
+| 3 | Bayaran balik penuh | RM93 | RM93 | RM300 | RM300 | 0 |
+| 4 | Dibatalkan | RM0 | RM0 | RM400 | RM400 | 4 |
+
+Empat penjual menggunakan SKU, pembeli dan ID permintaan yang sama. Sebelum ujian nombor invois tambahan, semakan mendapati tiga invois, lima transaksi, dua rekod bayaran balik dan tiada tempahan aktif. Bayaran balik sahaja tidak memulangkan barang ke stok.
+
+**Had ujian.** Permintaan manual yang menjana nombor dan menyimpan dalam dua panggilan masih boleh bertembung jika nombor telah digunakan antara panggilan. Kekangan unik setiap penjual menolak nombor berganda. Ujian empat kedai menilai pertindihan transaksi database. Ujian pelayar dua kedai menggunakan respons simulasi. Ujian penuh melalui HTTPS di staging masih diperlukan.
+
 ## 4I.6C — Troli dan tempahan mengikut kedai
 
 2 Januari 2027 · Makmal tempatan sahaja. Gunakan [migrasi 126](../supabase/migrations/20270102000126_vault_checkout_origins.sql) selepas 121–125 dalam transaksi. Belum dipasang pada Supabase.

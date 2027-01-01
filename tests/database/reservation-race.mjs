@@ -44,16 +44,21 @@ function race(first, second, reason) {
 // Each contender must actually be waiting on a database lock before commit.
 // Pass full sessions so the simulated server never inherits the seller JWT.
 async function overlap(first, contenders) {
-  const holder = spawn('psql', args, { env, windowsHide: true });
-  let log = '';
-  holder.stderr.on('data', buf => { log += buf; });
-  const closed = once(holder, 'close');
-  try {
-    holder.stdin.write("BEGIN; " + first + "\n\\echo locked\n");
-    const ready = await Promise.race([
-      once(holder.stdout, 'data').then(([buf]) => String(buf)), closed.then(() => ''),
+  // With multiple stores, all winning transactions must acquire their locks
+  // before any commits. A lock shared across shops fails the barrier.
+  const holders = [first].flat().map(statement => {
+    const proc = spawn('psql', args, { env, windowsHide: true });
+    let log = '';
+    proc.stderr.on('data', buf => { log += buf; });
+    const closed = once(proc, 'close');
+    const ready = Promise.race([
+      once(proc.stdout,'data').then(([buf]) => String(buf)), closed.then(() => ''),
     ]);
-    assert.ok(ready.includes('locked'), log);
+    proc.stdin.write("BEGIN; SET LOCAL statement_timeout='15s'; " + statement + "\n\\echo locked\n");
+    return { proc, closed, ready, error: () => log };
+  });
+  try {
+    for (const h of holders) assert.ok((await h.ready).includes('locked'), h.error());
     const waiters = contenders.map(([statement, reason]) => {
       const waiter = spawn('psql', args, { env: { ...env, PGAPPNAME: 'rb_waiter' }, windowsHide: true });
       const done = once(waiter, 'close');
@@ -69,8 +74,8 @@ async function overlap(first, contenders) {
       }
       await new Promise(resolve => setTimeout(resolve, 60));
     }
-    holder.stdin.end('COMMIT;\n');
-    assert.equal((await closed)[0], 0, log);
+    for (const h of holders) h.proc.stdin.end('COMMIT;\n');
+    for (const h of holders) assert.equal((await h.closed)[0], 0, h.error());
     for (const w of waiters) {
       const [exitCode] = await w.done;
       if (w.reason) {
@@ -81,7 +86,10 @@ async function overlap(first, contenders) {
       }
     }
   } finally {
-    if (!holder.stdin.writableEnded) holder.stdin.end('ROLLBACK;\n');
+    for (const h of holders) {
+      if (h.proc.stdin.writable) h.proc.stdin.end('ROLLBACK;\n');
+    }
+    await Promise.all(holders.map(h=>h.closed));
   }
 }
 
@@ -98,6 +106,21 @@ try {
   const setup = [];
   await installFixture({ exec: statement => setup.push(statement) });
   sql(setup.join('\n'));
+  if (process.argv.includes('--shops')) {
+    const { shopRaces } = await import('./vault-shop-race.mjs');
+    await shopRaces({ sql, overlap });
+  } else {
+    await baselineRaces();
+  }
+} finally {
+  if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
+  await db.close();
+  assert.equal(dirname(realpathSync(tmp)),realpathSync(tmpdir()));
+  assert.match(basename(tmp),/^rarebit-3g1-[A-Za-z0-9]{6}$/);
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 4 });
+}
+
+async function baselineRaces() {
   sql(auth + " INSERT INTO wallets(user_id,name,balance) VALUES(auth.uid(),'Test',100);" +
     " INSERT INTO items(id,user_id,name,status,quantity,cost_price,selling_price) VALUES('" + item + "',auth.uid(),'Demo','tersedia',1,10,25);");
   sql('RESET ROLE; ' + vaultSchema + auth + publish);
@@ -155,10 +178,4 @@ try {
   await orderRaces({ sql, overlap, auth, item });
   await buyerRaces({ sql, overlap, auth });
   await addressRaces({ sql, overlap, auth });
-} finally {
-  if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
-  await db.close();
-  assert.equal(dirname(realpathSync(tmp)),realpathSync(tmpdir()));
-  assert.match(basename(tmp),/^rarebit-3g1-[A-Za-z0-9]{6}$/);
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 4 });
 }

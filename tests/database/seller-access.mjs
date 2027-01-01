@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { beforeReview, sellerReview, afterReview, domainSchema } from './seller-fixture.mjs';
 import { after, before, test } from 'node:test';
 import { db, initializeDatabase, owner, other } from './fixture.mjs';
 import { observe } from './vault-check-fixture.mjs';
-import { vaultOrderSchema, publish } from './vault-fixture.mjs';
-
-const migration = name => readFileSync(new URL('../../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8');
+import { publish } from './vault-fixture.mjs';
 const one = async (sql, args = []) => (await db.query(sql, args)).rows[0].v;
 const buyer = '10000000-0000-4000-8000-000000000003';
 const mail = id => id.slice(-3) + '@example.invalid';
@@ -47,27 +45,9 @@ async function counts(id = buyer) {
 
 before(async () => {
   await initializeDatabase();
-  await db.exec('RESET ROLE; ' + vaultOrderSchema);
-  for (const name of ['20261229000106_shipping_policy','20261229000107_vault_website_drafts',
-    '20261229000108_vault_website_publication','20261230000109_vault_checkout_quotes']) {
-    await db.exec(migration(name));
-  }
-  // Reproduce the two Auth triggers missing from a public-only dump.
-  await db.exec(`
-    ALTER TABLE auth.users ADD COLUMN email_confirmed_at timestamptz DEFAULT now(),
-      ADD COLUMN banned_until timestamptz, ADD COLUMN is_anonymous boolean DEFAULT false,
-      ADD COLUMN deleted_at timestamptz;
-    CREATE TABLE auth.sessions(id uuid PRIMARY KEY, user_id uuid REFERENCES auth.users(id), not_after timestamptz);
-    CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS
-      $$ SELECT current_setting('request.jwt.claims',true)::jsonb $$;
-    CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users
-      FOR EACH ROW EXECUTE FUNCTION public.create_default_wallet_on_signup();
-    CREATE TRIGGER on_auth_user_created_profile AFTER INSERT ON auth.users
-      FOR EACH ROW EXECUTE FUNCTION public.create_profile_on_signup();
-    UPDATE auth.users SET email=right(id::text,3)||'@example.invalid';
-    INSERT INTO wallets(user_id,name,balance,account_type) VALUES ('${owner}','Legacy',37,'Business');
-  `);
-  const sql = migration('20261230000110_invite_only_sellers');
+  await db.exec(beforeReview);
+  await db.query("INSERT INTO wallets(user_id,name,balance,account_type) VALUES ($1,'Legacy',37,'Business')",[owner]);
+  const sql = sellerReview;
   for (const list of ['', '{' + buyer + '}', '{' + owner + ',' + owner + '}']) {
     await db.exec('BEGIN');
     await db.query("SELECT set_config('rarebits.reviewed_sellers',$1,true)", [list]);
@@ -77,40 +57,12 @@ before(async () => {
   await db.exec('BEGIN');
   await db.query("SELECT set_config('rarebits.reviewed_sellers',$1,true)", ['{' + owner + '}']);
   await db.exec(sql);
-  // Model Storage owner policies and a permissive legacy image policy.
-  await db.exec(`
-    CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
-      $$ SELECT current_setting('role') $$;
-    -- The public-only dump omits hosted service grants.
-    GRANT USAGE ON SCHEMA public,auth TO service_role;
-    GRANT EXECUTE ON FUNCTION public.generate_invoice_number(uuid) TO service_role;
-    GRANT USAGE ON SCHEMA storage TO authenticated,anon;
-    GRANT ALL ON storage.objects TO authenticated,anon;
-    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
-    CREATE POLICY legacy_image ON storage.objects FOR ALL TO authenticated,anon
-      USING (owner_id=auth.uid()::text) WITH CHECK (owner_id=auth.uid()::text);
-    GRANT USAGE ON SCHEMA public,auth TO anon;
-  `);
-  await db.exec(migration('20261230000111_seller_access'));
-  await db.exec('ALTER TABLE auth.sessions ADD COLUMN created_at timestamptz DEFAULT now()');
-  await db.exec(migration('20261230000112_vault_buyer_identity'));
-  await db.exec(migration('20261230000113_vault_buyer_email_methods'));
-  await db.exec(migration('20261230000114_vault_checkout_order'));
-  await db.exec(migration('20261230000115_vault_order_details'));
-  await db.exec(migration('20261230000116_vault_test_payment'));
-  await db.exec(migration('20261230000117_vault_stripe_events'));
-  await db.exec(migration('20261230000118_vault_fulfillment'));
-  await db.exec('CREATE TABLE auth.identities(user_id uuid REFERENCES auth.users(id), provider text, identity_data jsonb)');
-  await db.exec(migration('20261231000119_vault_google_identity'));
-  await db.exec(migration('20261231000120_vault_buyer_approval'));
+  await db.exec(afterReview);
   await db.exec('SAVEPOINT addresses');
-  await db.exec(migration('20270101000121_vault_addresses'));
-  await db.exec(migration('20270101000122_vault_host_resolution'));
-  await db.exec(migration('20270101000123_vault_domain_checks'));
-  await db.exec(migration('20270101000124_vault_demo_scope'));
-  await db.exec(migration('20270101000125_vault_buyer_origins'));
-  await db.exec(migration('20270102000126_vault_checkout_origins'));
+  await db.exec(domainSchema);
   await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regprocedure('rarebits_internal.lock_invoice_insert()') v"),null);
+  assert.match(await one("SELECT pg_get_functiondef('generate_invoice_number(uuid)'::regprocedure) v"),/LOCK TABLE public.invoices/);
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.check_vault_checkout_origin(uuid,uuid,text,bigint)') v"),null);
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.require_vault_origin(uuid,text,bigint)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_demo_scope') v"),null);
@@ -118,12 +70,7 @@ before(async () => {
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.apply_vault_domain_check(uuid,text,bigint,timestamptz,bytea,boolean,timestamptz)') v"),null);
   assert.equal(await one("SELECT to_regprocedure('public.vault_resolve_host_v1(text)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_domains') v"),null);
-  await db.exec(migration('20270101000121_vault_addresses'));
-  await db.exec(migration('20270101000122_vault_host_resolution'));
-  await db.exec(migration('20270101000123_vault_domain_checks'));
-  await db.exec(migration('20270101000124_vault_demo_scope'));
-  await db.exec(migration('20270101000125_vault_buyer_origins'));
-  await db.exec(migration('20270102000126_vault_checkout_origins'));
+  await db.exec(domainSchema);
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -306,6 +253,7 @@ scenario('seller RPCs require an approved password session and retain owner chec
   await login(owner);
   assert.ok(await one('SELECT generate_invoice_number($1) v',[owner]));
   await denied(() => db.query('SELECT ensure_user_wallet_exists($1)',[other]), /Account does not match/);
+  await denied(() => db.query('SELECT generate_invoice_number($1)',[other]), /Account does not match/);
   await db.exec('SET ROLE service_role');
   assert.ok(await one('SELECT generate_invoice_number($1) v',[owner]));
 });

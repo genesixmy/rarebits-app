@@ -194,6 +194,25 @@ try {
 
 Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
 
+### Four-shop concurrency (4I.7)
+
+Use the same private schema lab and PostgreSQL prerequisites. Run from the repository root with `$lab` set as above.
+
+```powershell
+$race = (Resolve-Path -LiteralPath tests/database/reservation-race.mjs).Path
+Push-Location -LiteralPath $lab -ErrorAction Stop
+try {
+  node $race --shops
+  if ($LASTEXITCODE) { throw 'Shop concurrency checks failed' }
+} finally {
+  Pop-Location
+}
+```
+
+The disposable cluster uses the seller test fixture through migration 127. Four transactions must hold independent shop reservations at the same time. The runner observes blocked contenders before releasing the holders. The same barrier checks confirmations, three synthetic sales alongside one cancellation, duplicate events, refunds and invoice number generation. Each seller session sees its own stock, ledger and invoice totals. Each buyer history must match the corresponding seller order. No external provider is called.
+
+Expected net sales in sen are 3100, 5700, 0 and 0. There must be no remaining holds. The last test adds isolated drafts to check that same-owner writers wait for one another while different owners generate numbers concurrently. A separate number preview does not guarantee a later insert can claim that number.
+
 Rehearse in staging before rollout. Back up the prior functions and affected tables. Check for existing overbooked items and mismatches between active holds and counters before deployment. Pause writes, apply 93, 94 and 95 in order after the reviewed core migrations through 92, update restore-full-backup-to-account and deploy the matching frontend together. Exclude pending Tournament migrations. Verify a reserved item edit, walk-in sale, matched payment, reversal and recovery before resuming writes. The new form requires save_item_with_reservations. Older payments lack reservation snapshots and cannot recreate consumed holds automatically. For rollback pause writes again, revert the UI and handler, restore the prior payment functions, remove the new triggers and functions, and reconcile any intervening payments separately.
 
 ## Phase 3G.4 sold inventory
