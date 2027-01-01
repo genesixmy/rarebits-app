@@ -9,6 +9,8 @@ Run these checks separately from `npm test`. The runner loads a schema-only expo
 
 For [4F buyer identities](../../docs/vault-buyers.md), include `vault-buyers.mjs` and `vault-orders.mjs`. Run `reservation-race.mjs` separately for concurrent signups and claims. From the repository root run `node --test tests/vault-buyer.test.ts` for the simulated Auth boundary.
 
+For [4I.2 domain registration](../../docs/vault-domains.md), run `seller-access.mjs` from the isolated lab. It applies migration 121 after 120 and tests rollback before loading it again. The `reservation-race.mjs` runner also calls `vault-address-race.mjs` in its disposable cluster. This second suite uses two fixture sellers after migration 105 with a simulated seller gate to isolate real lock contention. It requires a complete PostgreSQL installation including `share/postgres.bki` and pgcrypto. The test suffix is confined to the disposable databases.
+
 ## Reproduce locally
 
 Use Node 24. Export a trusted **schema-only** copy of the development project's public schema to a private temporary folder. Do not commit the dump. The checked-in initial schema migration and production_dump.sql were empty at baseline. Neither can provision the original tables.

@@ -4,7 +4,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdtempSync, writeFileSync, unlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { addressRaces } from './vault-address-race.mjs';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import assert from 'node:assert/strict';
@@ -153,8 +154,11 @@ try {
   console.log('PASS concurrent grouping of the same standalone item');
   await orderRaces({ sql, overlap, auth, item });
   await buyerRaces({ sql, overlap, auth });
+  await addressRaces({ sql, overlap, auth });
 } finally {
   if (running) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
   await db.close();
+  assert.equal(dirname(realpathSync(tmp)),realpathSync(tmpdir()));
+  assert.match(basename(tmp),/^rarebit-3g1-[A-Za-z0-9]{6}$/);
   rmSync(tmp, { recursive: true, force: true, maxRetries: 4 });
 }

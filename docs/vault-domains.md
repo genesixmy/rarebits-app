@@ -2,6 +2,29 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.2 — Keputusan pelaksanaan tempatan
+
+1 Januari 2027 · [Migration 121](../supabase/migrations/20270101000121_vault_addresses.sql) diuji dalam PGlite dan PostgreSQL 18 sementara sahaja. Belum dipasang pada Supabase. Bahagian 4I.1 di bawah kekal sebagai rekod reka bentuk.
+
+- Tiada domain induk lalai. Operator menyediakan satu rekod persekitaran dalam `rarebits_internal.vault_address_settings`. Makmal menggunakan `shop.test`. Jika belum dikonfigurasi, senarai tetap boleh dibaca dan perubahan ditolak. Tiada alamat dicipta untuk kedai sedia ada. Jangan tukar suffix dengan mengedit tetapan sahaja selepas alamat ditempah.
+- Penjual yang mempunyai kedai memanggil `public.vault_addresses_v1(p_action, p_revision, p_value, p_domain)`. Kedai dipilih melalui sesi penjual. Parameter pilihan yang tidak berkenaan mesti kosong. Semua perubahan memerlukan nombor revisi terkini. Muat semula senarai selepas konflik. Akses terus ke jadual dan fungsi dalaman ditutup.
+- Slug 3–40 aksara dinormalkan kepada huruf kecil, disemak terhadap senarai nama sistem dan ditempah sekali. Perubahan slug dan pertukaran pemilik ditangguhkan. Setiap hos tersuai menerima tuntutan berasingan. Nama hos DNS ASCII sahaja diterima dalam versi ini. Alamat yang belum aktif tidak boleh digunakan untuk trafik awam.
+
+| Tindakan | Parameter tambahan | Hasil |
+|---|---|---|
+| `list` | Tiada | Status konfigurasi, slug, revisi, pilihan domain utama dan senarai alamat kedai. Revisi awal 0. |
+| `reserve` | Nama pendek dalam `p_value` | Simpan slug dan hos platform dalam satu transaksi. Status awal pending. Kedai Draf kekal Draf. |
+| `add` | Hos dalam `p_value` | Cipta tuntutan domain tersuai dan cabaran 24 jam. |
+| `renew` | UUID dalam `p_domain` | Ganti cabaran pending. Hanya hash disimpan. Bukti asal hanya dipulangkan semasa add atau renew. |
+| `primary` | UUID dalam `p_domain` | Pilih hos aktif milik kedai. Pilihan platform diwakili oleh `primary_domain_id` kosong. |
+| `detach` | UUID dalam `p_domain` | Lepaskan tuntutan yang belum pernah disahkan atau kuarantin domain yang sudah disahkan. Alamat platform dilindungi. |
+
+Keputusan berjaya direkodkan tanpa bukti TXT. Perubahan status domain turut menaikkan revisi. Kehilangan status aktif membatalkan pilihan utama tersebut. Dalam 4I.3, alamat platform hanya boleh menjadi laluan gantian jika aktif dan kedai diterbitkan. Jika tiada laluan sah, hentikan penyajian. Jangan pilih kedai lain.
+
+**Had semasa.** Pengesahan DNS dan TLS masih disimulasikan dalam ujian. Fungsi dalaman `expire_vault_domain_claims()` melepaskan sehingga 100 tuntutan pending yang luput dan belum disahkan bagi setiap panggilan. Tiada penjadual dipasang. Sebelum hosting, sediakan pemeriksa yang mengunci kedai dahulu, had tuntutan, jadual luput, kawalan pertukaran pemilik dan prosedur penutupan kedai. FK alamat menghalang pemadaman kedai yang masih mempunyai rekod alamat. Kuarantin tidak dilepaskan secara automatik.
+
+**Bukti.** [Ujian sesi dan alamat](../tests/database/seller-access.mjs) lulus 39 senario termasuk pembatalan pemasangan dan pemasangan semula, akses penjual, penukaran cabaran, pilihan utama dan kuarantin. [Ujian dua sambungan](../tests/database/vault-address-race.mjs) mengesahkan satu pemenang bagi slug dan domain yang sama, konflik tab lama dan tiada rekod separa. Ujian persaingan menggunakan dua penjual rekaan dengan semakan sesi simulasi. Ujian PGlite menggunakan fungsi sesi sebenar dengan identiti rekaan.
+
 ## Pengalaman penjual
 
 Penjual memilih nama pendek seperti `vault` sekali sahaja dalam **Kedai Online → Pengurusan Kedai → Domain**. Paparkan alamat percuma, status domain sendiri, alamat utama dan tindakan yang sesuai. Gunakan nama dan maklumat kedai yang sedia ada. Jangan minta penjual menyalin tetapan stok, harga atau penghantaran.

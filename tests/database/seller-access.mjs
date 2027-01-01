@@ -102,6 +102,11 @@ before(async () => {
   await db.exec('CREATE TABLE auth.identities(user_id uuid REFERENCES auth.users(id), provider text, identity_data jsonb)');
   await db.exec(migration('20261231000119_vault_google_identity'));
   await db.exec(migration('20261231000120_vault_buyer_approval'));
+  await db.exec('SAVEPOINT addresses');
+  await db.exec(migration('20270101000121_vault_addresses'));
+  await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_domains') v"),null);
+  await db.exec(migration('20270101000121_vault_addresses'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -531,6 +536,132 @@ scenario('active buyer email identity is shop-scoped, separate from seller acces
   assert.equal(await identity(),null);
   await db.exec('SET ROLE anon');
   await denied(() => identity());
+});
+
+const addresses = (action='list',revision=null,value=null,domain=null) =>
+  one('SELECT vault_addresses_v1($1,$2,$3,$4) v',[action,revision,value,domain]);
+async function addressShop(configured=true) {
+  if (configured) await db.exec("INSERT INTO rarebits_internal.vault_address_settings(suffix) VALUES('shop.test')");
+  await login(owner);
+  await db.exec("SELECT vault_manage_v1(auth.uid(),'create')");
+}
+async function secondAddressShop() {
+  await operator();
+  const token=await invite(mail(other));
+  await login(other);
+  assert.equal(await accept(token),true);
+  await db.exec("SELECT vault_manage_v1(auth.uid(),'create')");
+}
+
+scenario('address registry starts empty and never publishes a draft',async()=>{
+  await addressShop(false);
+  assert.deepEqual(await addresses(),{configured:false,revision:0,domains:[],slug:null,primary_domain_id:null});
+  await denied(()=>addresses('reserve',0,'vault'),/not configured/);
+  await operator();
+  await db.exec("INSERT INTO rarebits_internal.vault_address_settings(suffix) VALUES('shop.test')");
+  await login(owner);
+  await denied(()=>addresses('add',0,'custom.test'),/Reserve slug/);
+  const first=await addresses('reserve',0,' VaUlt ');
+  assert.equal(first.slug,'vault');
+  assert.equal(first.revision,1);
+  assert.equal(first.domains.length,1);
+  assert.equal(first.domains[0].hostname,'vault.shop.test');
+  assert.equal(first.domains[0].state,'pending');
+  assert.equal(await one("SELECT vault_inventory_v1(auth.uid())->>'state' v"),'draft');
+  await denied(()=>addresses('reserve',1,'other'),/already reserved/);
+  await denied(()=>addresses('detach',1,null,first.domains[0].id),/protected/);
+  await denied(()=>addresses('primary',1,null,first.domains[0].id),/not active/);
+  assert.deepEqual(await addresses(),first);
+});
+
+scenario('address RPC requires a seller session and private tables stay closed',async()=>{
+  await addressShop();
+  await denied(()=>addresses('activate',0,'shop'),/Invalid address/);
+  await denied(()=>addresses('reserve',null,'vault'),/Stale/);
+  await denied(()=>addresses('reserve',0,'vault',owner),/Invalid address/);
+  await login(owner,{amr:[{method:'oauth'}]});
+  await denied(()=>addresses(),/seller required/);
+  await login(buyer);
+  await denied(()=>addresses(),/seller required/);
+  for(const role of ['authenticated','anon','service_role']){
+    await db.exec('SET ROLE '+role);
+    if(role!=='authenticated') await denied(()=>addresses());
+    for(const table of ['vault_domains','vault_store_addresses','vault_address_settings','vault_address_events','vault_domain_challenges']){
+      await denied(()=>db.exec('SELECT * FROM rarebits_internal.'+table));
+    }
+    await denied(()=>db.exec('SELECT rarebits_internal.expire_vault_domain_claims()'));
+  }
+});
+
+scenario('slug and domain validation rejects reserved names and ambiguous hosts',async()=>{
+  await addressShop();
+  for(const name of ['','ab','a'.repeat(41),'WWW','app','api','AUTH','admin','help','staging','dev-demo',
+    'staging-vault','-my','my-','a b','a.b','a_b','kédai','xn--vault','demo\n']){
+    await denied(()=>addresses('reserve',0,name),/Invalid slug/);
+  }
+  await addresses('reserve',0,'a-1');
+  for(const value of ['shop.test','www.shop.test','a.b.shop.test','127.0.0.1','localhost','a:80','abc.test:443',
+    'foo.test/','https://custom.test','*.test','abc.test.','abc..test','a@b.test','-foo.test',
+    'a-.test','a'.repeat(64)+'.test','xn--abc.test','ké.test','abc.test\n']){
+    await denied(()=>addresses('add',1,value),/Invalid custom/);
+  }
+  assert.equal((await addresses()).revision,1);
+});
+
+scenario('domain ownership, primary selection, revocation and quarantine stay isolated',async()=>{
+  await addressShop();
+  const platform=(await addresses('reserve',0,'vault')).domains[0].id;
+  const a=await addresses('add',1,' Koleksi.TEST ');
+  assert.equal(a.domains.find(d=>d.id===a.domain_id).hostname,'koleksi.test');
+  await denied(()=>addresses('primary',2,null,a.domain_id),/not active/);
+  await denied(()=>addresses('add',1,'other.test'),/Stale/);
+  await secondAddressShop();
+  await denied(()=>addresses('reserve',0,'VAULT'),/Address unavailable/);
+  assert.equal((await addresses()).revision,0);
+  await addresses('reserve',0,'kedai-ali');
+  await denied(()=>addresses('add',1,'koleksi.test'),/Address unavailable/);
+  for(const action of ['primary','renew','detach']) await denied(()=>addresses(action,1,null,a.domain_id),/Domain unavailable/);
+  assert.equal((await addresses()).domains.length,1);
+  await operator();
+  // Simulate the later trusted DNS/TLS worker. The seller RPC cannot do this.
+  await denied(()=>db.query("UPDATE rarebits_internal.vault_domains SET state='active' WHERE id=$1",[a.domain_id]),/check constraint/);
+  await db.query("UPDATE rarebits_internal.vault_domains SET state='active',verified_at=now(),tls_ready_at=now() WHERE id IN ($1,$2)",[a.domain_id,platform]);
+  await denied(()=>db.query("UPDATE rarebits_internal.vault_store_addresses SET primary_domain_id=$1 WHERE slug='kedai-ali'",[a.domain_id]),/foreign key/);
+  await login(owner);
+  assert.equal((await addresses('primary',4,null,a.domain_id)).primary_domain_id,a.domain_id);
+  assert.equal((await addresses('primary',5,null,platform)).primary_domain_id,null);
+  await addresses('primary',6,null,a.domain_id);
+  const after=await addresses('detach',7,null,a.domain_id);
+  assert.equal(after.revision,8);
+  assert.equal(after.primary_domain_id,null);
+  assert.deepEqual(after.domains.map(d=>d.id),[platform]);
+  await login(other);
+  await denied(()=>addresses('add',1,'koleksi.test'),/Address unavailable/);
+});
+
+scenario('domain challenge rotates, stays private and expires only unverified claims',async()=>{
+  await addressShop();
+  await addresses('reserve',0,'vault');
+  const first=await addresses('add',1,'myshop.test');
+  const renewed=await addresses('renew',2,null,first.domain_id);
+  assert.match(renewed.challenge,/^[a-f0-9]{64}$/);
+  assert.notEqual(renewed.challenge,first.challenge);
+  assert.equal((await addresses()).challenge,undefined);
+  await operator();
+  assert.equal(await one("SELECT proof_hash=sha256(convert_to($1,'UTF8')) v FROM rarebits_internal.vault_domain_challenges",[renewed.challenge]),true);
+  assert.equal(await one('SELECT rarebits_internal.expire_vault_domain_claims() v'),0);
+  await db.exec("UPDATE rarebits_internal.vault_domain_challenges SET expires_at=now()-interval '1 second'");
+  assert.equal(await one('SELECT rarebits_internal.expire_vault_domain_claims() v'),1);
+  assert.equal(await one('SELECT rarebits_internal.expire_vault_domain_claims() v'),0);
+  assert.equal(await one('SELECT count(*)::int v FROM rarebits_internal.vault_address_events'),4);
+  await login(owner);
+  assert.equal((await addresses()).revision,4);
+  assert.equal((await addresses()).domains.length,1);
+  await secondAddressShop();
+  await addresses('reserve',0,'kedai-ali');
+  const fresh=await addresses('add',1,'myshop.test');
+  assert.notEqual(fresh.domain_id,first.domain_id);
+  assert.equal((await addresses('detach',2,null,fresh.domain_id)).domains.length,1);
 });
 
 scenario('two shops keep the same buyer, SKU and checkout request separate', async () => {
