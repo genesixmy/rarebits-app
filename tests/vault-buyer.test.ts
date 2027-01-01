@@ -64,6 +64,27 @@ test("staging requires an active buyer session and the configured server",async 
   assert.equal((await simulate(invite,{authStatus:503})).status,503);
 });
 
+test("only a server-selected domain and revision accompany the verified shop identity",async()=>{
+  const domain={hostname:"vault.shop.test",revision:7};
+  const settings={...config,domain};
+  for (const body of [invite,registration,{action:"orders",store}]) {
+    const {calls,status}=await simulate(body,{settings});
+    assert.equal(status,200);
+    assert.deepEqual(calls[0].data,{p_store:store});
+    assert.equal(calls[1].data.p_subject,subject);
+    assert.equal(calls[1].data.p_hostname,domain.hostname);
+    assert.equal(calls[1].data.p_revision,domain.revision);
+    assert.equal(calls[1].data.p_store,store);
+  }
+  for(const extra of [{hostname:domain.hostname},{revision:7},{domain}]) {
+    assert.equal((await simulate({...invite,...extra},{settings})).calls.length,0);
+  }
+  for(const patch of [{revision:0},{hostname:"vault.shop.test:80"},{hostname:"vault.example.com"}]) {
+    const invalid={...settings,domain:{...domain,...patch}};
+    assert.equal((await simulate(invite,{settings:invalid})).calls.length,0);
+  }
+});
+
 test("pending phone approval returns no order or seller details",async () => {
   const {status,text,calls} = await simulate(invite,{pending:true});
   assert.equal(status,202);

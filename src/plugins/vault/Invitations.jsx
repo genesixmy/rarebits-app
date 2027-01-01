@@ -153,14 +153,17 @@ function Manage({ client, owner, store, active, configured }) {
         Ujian tempatan sahaja. Pembeli perlu mendapatkan kelulusan anda selepas mengesahkan e-mel atau akaun Google.
         Menjana pautan tidak memberikan akses kepada pesanan.
       </p>}
+      {query.data?.scoped && <p role="status" className="rounded-xl bg-muted p-3">
+        Kedai ini menggunakan domain sendiri atau alamat platform. Jemputan melalui pelayan tempatan ditutup untuk kedai ini.
+      </p>}
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !active || !configured || !contact || query.isFetching}
+        <Button disabled={busy || !active || !configured || query.data?.scoped || !contact || query.isFetching}
           onClick={() => {
             if (state !== 'pending' || window.confirm('Jana semula pautan dan batalkan jemputan lama?')) change('issue');
           }}>{state === 'pending' ? 'Jana semula pautan' : 'Jana pautan jemputan'}</Button>
         {state === 'pending' && <Button variant="outline" disabled={busy} onClick={() => change('revoke')}>Batalkan jemputan</Button>}
       </div>
-      {configured && active && state === 'pending' && issued && issued.expires === expires_at && channel === contact?.channel && <div className="space-y-2">
+      {configured && active && !query.data?.scoped && state === 'pending' && issued && issued.expires === expires_at && channel === contact?.channel && <div className="space-y-2">
         <p>Pautan tempatan sekali guna. Salin sebelum meninggalkan tab. Jangan hantar kepada pelanggan sebenar.</p>
         <input className={input} aria-label="Pautan jemputan" readOnly value={issued.url} onFocus={e => e.target.select()} />
         <Button variant="outline" onClick={async () => {

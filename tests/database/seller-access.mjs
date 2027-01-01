@@ -108,7 +108,9 @@ before(async () => {
   await db.exec(migration('20270101000122_vault_host_resolution'));
   await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec(migration('20270101000124_vault_demo_scope'));
+  await db.exec(migration('20270101000125_vault_buyer_origins'));
   await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regprocedure('rarebits_internal.require_vault_origin(uuid,text,bigint)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_demo_scope') v"),null);
   assert.equal(await one("SELECT has_function_privilege('service_role','public.vault_event_v1(text,jsonb)','EXECUTE') v"),true);
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.apply_vault_domain_check(uuid,text,bigint,timestamptz,bytea,boolean,timestamptz)') v"),null);
@@ -118,6 +120,7 @@ before(async () => {
   await db.exec(migration('20270101000122_vault_host_resolution'));
   await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec(migration('20270101000124_vault_demo_scope'));
+  await db.exec(migration('20270101000125_vault_buyer_origins'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -233,7 +236,7 @@ scenario('buyer registration and seller activation preserve separate shop/custom
   await operator();
   const shop = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
   await db.exec('SET ROLE service_role');
-  const result = await one("SELECT vault_buyer_v1($1,'lab',$2,'Demo',$3) v",[shop,buyer,mail(buyer)]);
+  const result = await one("SELECT vault_buyer_v2($1,'https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1',$2,'Demo',$3,NULL,NULL) v",[shop,buyer,mail(buyer)]);
   assert.equal(result.state,'linked');
   assert.deepEqual(await counts(),[0,0,0]);
   const token = await invite();
@@ -695,9 +698,10 @@ scenario('server directory resolves active hosts only, with no seller or cross-s
   assert.equal(await resolve(a),null);
   assert.deepEqual(await resolve(b),independent);
   await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
-  await observe(db,custom.domain_id,alias,6,{txt:null});
+  await denied(()=>observe(db,custom.domain_id,alias,6,{txt:null}),/Stale address revision/);
+  await observe(db,custom.domain_id,alias,7,{txt:null});
   assert.equal(await resolve(alias),null);
-  assert.deepEqual(await resolve(a),{...route,revision:7});
+  assert.deepEqual(await resolve(a),{...route,revision:8});
   await db.exec("UPDATE rarebits_internal.vault_address_settings SET suffix='new.test'");
   assert.equal(await resolve(a),null);
   await db.exec("DELETE FROM rarebits_internal.vault_address_settings");
@@ -712,6 +716,69 @@ scenario('active alias without a usable primary cannot serve another store',asyn
   await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
   await observe(db,custom.domain_id,'koleksi.test',2,{txt:custom.challenge});
   assert.equal(await one("SELECT vault_resolve_host_v1('koleksi.test') v"),null);
+});
+
+scenario('domain invites and order reads require current primary, revision and verified buyer',async()=>{
+  await addressShop();
+  const platform=(await addresses('reserve',0,'vault')).domains[0].id;
+  const alias=await addresses('add',1,'koleksi.test');
+  const client=await one("INSERT INTO clients(user_id,name,email) VALUES(auth.uid(),'Customer',$1) RETURNING id v",[mail(buyer)]);
+  const issue=revision=>one("SELECT vault_invite_v1($1,'issue','email',$2,$3) v",[client,mail(buyer),revision]);
+  const primary='vault.shop.test', custom='koleksi.test';
+  const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
+  await secondAddressShop();
+  const otherPlatform=(await addresses('reserve',0,'kedai-ali')).domains[0].id;
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  const shop=uid=>one('SELECT public_id v FROM rarebits_internal.vault_stores WHERE user_id=$1',[uid]);
+  const a=await shop(owner), b=await shop(other);
+  await login(owner);
+  await denied(()=>issue(2),/scope unavailable/);
+  await operator();
+  await observe(db,platform,primary,2);
+  await observe(db,alias.domain_id,custom,3,{txt:alias.challenge});
+  await observe(db,otherPlatform,'kedai-ali.shop.test',1);
+  await login(owner);
+  assert.equal((await one("SELECT vault_invite_v1($1,'status') v",[client])).scoped,true);
+  await denied(()=>issue(null),/scope unavailable/);
+  const initial=await issue(4);
+  assert.equal(initial.hostname,primary);
+  assert.equal(initial.revision,4);
+  const redeem=(token,host,revision,store=a)=>one(
+    "SELECT vault_buyer_v2($1,$2,$3,NULL,$4,NULL,$5,$6,$7) v",
+    [store,issuer,buyer,mail(buyer),token,host,revision]);
+  const read=(host,rev)=>one('SELECT vault_buyer_orders_v2($1,$2,$3,$4,$5) v',[a,issuer,buyer,host,rev]);
+  await denied(()=>read(primary,4));
+  await db.exec('SET ROLE service_role');
+  await denied(()=>redeem(initial.token,null,null),/scope unavailable/);
+  await denied(()=>redeem(initial.token,custom,4),/scope unavailable/);
+  await denied(()=>redeem(initial.token,primary,4,b),/scope unavailable/);
+  await denied(()=>redeem(initial.token,'kedai-ali.shop.test',2,b),/no rows/);
+  await denied(()=>one("SELECT vault_buyer_v1($1,$2,$3,'Demo',$4) v",[a,issuer,buyer,mail(buyer)]));
+  await login(owner);
+  await addresses('primary',4,null,alias.domain_id);
+  await db.exec('SET ROLE service_role');
+  await denied(()=>redeem(initial.token,primary,4),/scope unavailable/);
+  await denied(()=>redeem(initial.token,custom,5),/unavailable/);
+  await login(owner);
+  const fresh=await issue(5);
+  await denied(()=>issue(4),/scope unavailable/);
+  assert.equal(fresh.hostname,custom);
+  assert.equal(fresh.revision,5);
+  await db.exec('SET ROLE service_role');
+  assert.deepEqual(await redeem(fresh.token,custom,5),{state:'linked'});
+  await denied(()=>redeem(fresh.token,custom,5),/no rows/);
+  assert.deepEqual((await read(custom,5)).orders,[]);
+  await denied(()=>read(primary,5),/scope unavailable/);
+  await denied(()=>read(null,null),/scope unavailable/);
+  await operator();
+  await db.query("UPDATE rarebits_internal.vault_stores SET state='paused' WHERE public_id=$1",[a]);
+  await db.query("UPDATE rarebits_internal.vault_stores SET state='active' WHERE public_id=$1",[a]);
+  await db.exec('SET ROLE service_role');
+  await denied(()=>read(custom,5),/scope unavailable/);
+  assert.deepEqual((await read(custom,6)).orders,[]);
+  await operator();
+  assert.equal(await one("SELECT client_id v FROM rarebits_internal.vault_buyers WHERE shop=$1",[a]),client);
 });
 
 scenario('domain checker requires trusted evidence, current host, revision and unused TXT',async()=>{
@@ -1096,7 +1163,7 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
   const issuer='https://wjmuqyzwccaaydpkipnb.supabase.co/auth/v1';
   const read=(who=buyer)=>one('SELECT vault_payment_status_v1($1,$2,$3) v',[shop,request,who]);
   const event=(id,payload,store=shop)=>one('SELECT vault_stripe_event_v1($1,$2,$3) v',[store,id,payload]);
-  const history=async()=> (await one('SELECT vault_buyer_orders_v1($1,$2,$3) v',[shop,issuer,buyer])).orders;
+  const history=async()=> (await one('SELECT vault_buyer_orders_v2($1,$2,$3) v',[shop,issuer,buyer])).orders;
   await login(owner);
   await denied(()=>read());
   await denied(()=>event('evt_Test',{}));
@@ -1109,7 +1176,7 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
     CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
       $$ SELECT current_setting('request.jwt.claims',true)::jsonb->>'role' $$;
     RESET request.jwt.claim.sub; SET request.jwt.claims='{"role":"service_role"}'; SET ROLE service_role`);
-  await one("SELECT vault_buyer_v1($1,$2,$3,'Demo',$4) v",[shop,issuer,buyer,mail(buyer)]);
+  await one("SELECT vault_buyer_v2($1,$2,$3,'Demo',$4,NULL,NULL) v",[shop,issuer,buyer,mail(buyer)]);
   await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,request,[{variant_id:variant,qty:1,price_sen:3100}]]);
   const person={name:'Demo',phone:'0123456789',email:mail(buyer),method:'delivery',
     address:'Test road',city:'Ipoh',postcode:'30000',state:'Perak'};
@@ -1227,7 +1294,7 @@ for(const pickup of [false,true]) scenario(pickup?'pickup never enters the posta
     CREATE OR REPLACE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS
     $$ SELECT current_setting('request.jwt.claims',true)::jsonb->>'role' $$`);
   await service();
-  await one("SELECT vault_buyer_v1($1,$2,$3,'Demo',$4) v",[shop,issuer,buyer,mail(buyer)]);
+  await one("SELECT vault_buyer_v2($1,$2,$3,'Demo',$4,NULL,NULL) v",[shop,issuer,buyer,mail(buyer)]);
   await one("SELECT vault_checkout_quote_v1('reserve',$1,$2,$3) v",[shop,request,[{variant_id:variant,qty:1,price_sen:3100}]]);
   const person={name:'Demo',phone:'0123456789',email:mail(buyer),method:'pickup'};
   if(!pickup) Object.assign(person,{method:'delivery',address:'Test road',city:'Ipoh',postcode:'30000',state:'Perak'});

@@ -2,6 +2,17 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.6B — Login dan jemputan mengikut kedai
+
+2 Januari 2027 · Ujian tempatan sahaja. [Migrasi 125](../supabase/migrations/20270101000125_vault_buyer_origins.sql) belum dipasang pada Supabase. Tetapan Google dan alamat kembali staging kekal di port 3101.
+
+- **Sesi.** Pelayan makmal Vault menggunakan konteks daripada direktori bagi setiap permintaan. Satu pengendali menyimpan cabaran dan sesi berasingan untuk asal, ID awam dan revisi kedai. Semakan diulangi selepas pengesahan dan sebelum memulangkan pesanan. Pelayar menyimpan pengenal sesi sementara mengikut kedai dan revisi dalam tab serta asal yang sama. Metadata halaman hanya membantu mengesan halaman lapuk. Ia tidak membuktikan identiti.
+- **Perubahan alamat.** Tindakan menutup kedai yang mempunyai alamat menaikkan revisi. Setiap perubahan revisi alamat termasuk perubahan domain kedua membatalkan sesi terdahulu dan meluputkan jemputan yang belum ditebus. Penjual perlu mengeluarkan pautan baharu. Permintaan telefon yang telah dikemukakan untuk kelulusan penjual dan pelanggan yang sudah dipautkan dikekalkan. Tiada perubahan pada rekod jualan.
+- **Jemputan.** Fungsi penjual menyemak revisi ketika mengeluarkan token dan mendapatkan hos utama daripada direktori. Versi lapuk membatalkan transaksi, termasuk sebarang penggantian token. Paparan staging satu kedai menyekat penjanaan untuk kedai beralamat. Pembina URL makmal memerlukan hos `.test` dan port ujian yang dinyatakan secara eksplisit. Tiada pautan sebenar atau mesej WhatsApp dihantar.
+- **Akses pelayan.** Gateway membekalkan hos dan revisi yang telah disahkan kepada RPC v2 untuk kedai beralamat. Database mengunci kedai dan memeriksa pemetaan sekali lagi dalam transaksi pemautan atau bacaan pesanan. Akses API terus ke fungsi pembeli v1 ditutup. RPC v2 tanpa konteks alamat hanya digunakan untuk kedai tanpa pemetaan. Semakan identiti dan kelulusan telefon sedia ada kekal.
+- **Bukti.** Ujian PGlite menggunakan migrasi sebenar dan pengguna rekaan. Ujian Edge menggunakan permintaan simulasi. Ujian pelayar di Vault menggunakan dua kedai pada satu pelayan dengan jawapan Google, Supabase dan pesanan rekaan. Header Fetch Metadata disimulasikan dalam skrip ujian HTTP sahaja. Port 3101 diuji dengan pintasan permintaan login tanpa e-mel sebenar.
+- **Sebelum hosting.** Adapter berbilang kedai masih terhad kepada makmal. Sediakan pengesahan saluran pelayan ke Edge, konfigurasi alamat kembali HTTPS bagi setiap domain, penjanaan pautan penjual HTTPS dan pengurusan sesi merentas proses. Semak pemanggil lama RPC serta hak akses sebelum pemasangan. Uji login Google sebenar, pautan e-mel dan kelulusan penjual pada HTTPS terasing sebelum pelancaran.
+
 ## 4I.6A — Dasar wang penjual dan pengasingan Sandbox
 
 RareBits mengurus produk, stok, pelanggan, pesanan, invois dan rekod jualan. Komisen RareBits atas jualan ialah **0%**. Tiada caj aplikasi, pemotongan hasil jualan, akaun kutipan bersama, baki yang boleh ditebus, pemindahan antara penjual atau kawalan bayaran keluar. Yuran pembekal pembayaran adalah perkara berasingan. Tiada keputusan harga langganan dibuat dalam fasa ini.

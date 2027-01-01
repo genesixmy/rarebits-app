@@ -53,9 +53,21 @@ export function whatsappDraft(phone, expires, now = Date.now()) {
   return { message, href: 'https://wa.me/' + phone.slice(1) + '?text=' + encodeURIComponent(message) };
 }
 
-export function inviteUrl(store, result) {
+export function inviteUrl(store, result, labPort) {
   if (!store || store !== result.store || result.state !== 'pending' || !/^[a-f0-9]{64}$/.test(result.token)) {
     throw Error('Unexpected invitation');
+  }
+  if ('hostname' in result || 'revision' in result) {
+    // Only an explicit offline test port can use a simulated domain.
+    // Never send scoped tokens to the fixed staging shop.
+    const { hostname, revision } = result;
+    if (!Number.isInteger(labPort) || labPort < 1024 || labPort > 65535 ||
+        !Number.isSafeInteger(revision) || revision < 1 ||
+        typeof hostname !== 'string' || hostname.length > 253 || !hostname.endsWith('.test') ||
+        !hostname.split('.').every(s => !s.startsWith('xn--') && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) {
+      throw Error('Domain invitation unavailable');
+    }
+    return 'http://' + hostname + ':' + labPort + '/invite#invite=' + result.token;
   }
   return 'http://127.0.0.1:3101/invite#invite=' + result.token;
 }

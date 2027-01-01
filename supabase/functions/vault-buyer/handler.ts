@@ -6,6 +6,9 @@ export type Settings = {
   publicKey: string;
   gateway: string;
   storeId: string;
+  // Injected only by a trusted server adapter. The single-store staging
+  // entry point never reads routing information from request headers/body.
+  domain?: { hostname: string; revision: number };
 };
 const staging = "https://wjmuqyzwccaaydpkipnb.supabase.co";
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
@@ -19,7 +22,13 @@ export async function handle(
     new Response(data ? JSON.stringify(data) : null, { status, headers });
   if (req.headers.has("origin")) return reply(403);
   if (req.method !== "POST") return reply(405);
-  const { sellerUrl, serviceKey, publicKey, gateway, storeId } = config;
+  const { sellerUrl, serviceKey, publicKey, gateway, storeId, domain } = config;
+  if (domain !== undefined && (
+    !domain || typeof domain.hostname !== "string" || domain.hostname.length > 253 ||
+    !domain.hostname.endsWith(".test") ||
+    !domain.hostname.split(".").every(part => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part)) ||
+    !Number.isSafeInteger(domain.revision) || domain.revision < 1
+  )) return reply(503);
   if (sellerUrl !== staging || !serviceKey || !publicKey || serviceKey === publicKey ||
       !uuid.test(storeId) || !/^[a-f0-9]{64}$/.test(gateway)) return reply(503);
   if (req.headers.get("x-vault-gateway") !== gateway) return reply(403);
@@ -75,7 +84,10 @@ export async function handle(
     const identity = await check.json();
     if (!identity || !uuid.test(identity.subject) || typeof identity.email !== "string" ||
         !identity.email.trim()) return reply(401);
-    const base = { p_store: store, p_issuer: staging + "/auth/v1", p_subject: identity.subject };
+    const base = {
+      p_store: store, p_issuer: staging + "/auth/v1", p_subject: identity.subject,
+      ...(domain && { p_hostname: domain.hostname, p_revision: domain.revision }),
+    };
     const orders = action === "orders";
     const rpc = orders ? "vault_buyer_orders_v2" : "vault_buyer_v2";
     const args = orders ? base : {

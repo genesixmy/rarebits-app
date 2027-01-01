@@ -92,6 +92,16 @@ test('WhatsApp draft uses the selected phone and contains no local invitation or
   assert.equal(whatsappDraft('+60123456789', 'invalid', now), null);
 });
 
+test('a scoped invitation is never sent to the staging default or a different host',()=>{
+  const data={store:'a',state:'pending',hostname:'koleksi.test',revision:5,token:'a'.repeat(64)};
+  assert.equal(inviteUrl('a',data,4141),'http://koleksi.test:4141/invite#invite='+data.token);
+  assert.throws(()=>inviteUrl('a',data));
+  assert.throws(()=>inviteUrl('b',data,4141));
+  for(const hostname of ['a.test@other.test','a.test/path','a.test:443','example.com',null]){
+    assert.throws(()=>inviteUrl('a',{...data,hostname},4141));
+  }
+});
+
 test('link is local, single-store and keeps the invitation in a fragment', () => {
   const token = 'a'.repeat(64);
   const data = { state: 'pending', store: 'demo', token };
