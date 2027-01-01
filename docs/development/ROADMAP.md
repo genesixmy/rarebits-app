@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4J.3A — current position
+### 4H through 4J.3B — current position
 
 4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -57,8 +57,8 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4J.1 | The owner connected rarebits.my to Business Web Hosting. DNS and HTTPS checks passed on the apex and www on 2027-01-02. |
 | 4J.2 | [Standalone Vault UAT package](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed local Node 24 checks, including simulated HTTPS login and two-shop regression tests. Migrations 121–127 remain local. |
 | 4J.3A | The provider does not guarantee a stable proxy IP. A separate [transport test ZIP](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed local checks. The first upload to vault-uat.rarebits.my returned 503 because startup rejected PORT before listen(). Diagnostic ZIP 4J3A2 passed local tests with valid, missing and invalid PORT. After redeployment, all 20 HTTPS checks passed on 2027-01-02 MYT, including the 401 → 204 → 401 sequence on six sample routes. Loopback was observed on /check. No store credentials were used. |
-| 4J.3B | Confirm the 4J3A2 startup PORT status, listener isolation, protocol header replacement and static routing with the host. Reconcile the 4J.2 listener requirements before trying store probe mode. Do not trust one observed address. |
-| 4J.4–6 | After the probe passes, verify the private demo catalog, buyer sign-in and then checkout on staging. Payments remain disabled. |
+| 4J.3B | Hostinger confirmed absent PORT and managed routing isolation. The isolated [4J3B probe](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) shares the private UAT listener, exact peer, host and HTTPS checks. Both extracted packages passed local tests. A separate upload and nine HTTPS checks are pending. The store ZIP embeds UI assets. Header overwrite and sensitive log redaction remain unconfirmed. |
+| 4J.4–6 | After the probe passes, resolve credential and log protections before testing the private demo catalog, buyer sign-in and then checkout on staging. Payments remain disabled. |
 | 4K | Refine store settings and buyer experience using trial feedback. |
 | 4L | Verify recovery, security, reconciliation and user acceptance. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
