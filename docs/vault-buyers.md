@@ -122,6 +122,14 @@ Pada 31 Disember 2026, ujian dua pembeli rekaan di kedai contoh rarebits-staging
 
 Ujian Google kedua pada 31 Disember 2026 menggunakan jemputan telefon tempatan untuk pelanggan rekaan. Selepas pembeli melihat **Menunggu kelulusan penjual**, penjual kedai contoh meluluskan permintaan yang sepadan dengan jemputan itu. Semakan selepas kelulusan mengesahkan dua pembeli berasingan. Fungsi sejarah pesanan memulangkan senarai kosong untuk pembeli baharu. Pesanan asal masih milik pembeli terdahulu. Tiada akses penjual diberikan, e-mel pelanggan kekal kosong dan jemputan sudah digunakan. Pembeli mengesahkan paparan sejarah kosong selepas log masuk semula.
 
+## 4J.5 — Pratonton pembeli dengan katalog Hostinger
+
+Pada 2 Januari 2027, pemilik mengesahkan login Google di [port 4105](http://127.0.0.1:4105/login) memaparkan pesanan lama **RM93.50 · Dibatalkan**. Ujian pelayar pada dua saiz skrin menyemak katalog sebenar kedai contoh. Ujian jemputan dan kelulusan tertunda pada port ini menggunakan data rekaan.
+
+Gunakan `Buka-Pembeli-UAT.cmd` dalam repo Vault selepas restart. Di `rarebits-staging`, URL pulang `http://127.0.0.1:4105/auth/callback` ditambah bersama URL asal `http://127.0.0.1:3101/auth/callback`. Kekalkan kedua-dua alamat tepat untuk ujian. Hanya bacaan katalog melalui hos. Proses tempatan mengurus sesi dan sejarah melalui Supabase staging. Checkout dan bayaran ditutup untuk 4J.5.
+
+Lihat [panduan Vault 4J.5](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) untuk ujian, had tempoh dan cara menerima pautan daripada Pengurusan Kedai. Jangan pasang pelayan pembeli tempatan pada hos awam.
+
 ## 4H — Pelayan Vault staging
 
 Pada 31 Disember 2026, fungsi [vault-store-staging](../supabase/functions/vault-store-staging/handler.ts) versi 1 dipasang pada rarebits-staging dengan semakan JWT aktif. Fungsi ini menggunakan tetapan kedai dan rahsia pelayan yang sama dengan vault-buyer. Ia mengehadkan operasi kepada profil kedai, tempahan, semakan kadar, pengesahan pesanan, status dan pembatalan. Identiti pembeli bagi pesanan berpaut disemak semula menggunakan sesi Supabase pembeli. Kunci pentadbir kekal dalam fungsi Supabase. Tiada migration baharu atau perubahan pada fungsi terdahulu.
