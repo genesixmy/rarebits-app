@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4J.2 — current position
+### 4H through 4J.3A — current position
 
 4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -56,7 +56,8 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4I.7 | [Four-shop concurrency and reconciliation](../vault-domains.md) passed on disposable PostgreSQL. Migration 127 removes the table-wide invoice numbering lock and remains local. |
 | 4J.1 | The owner connected rarebits.my to Business Web Hosting. DNS and HTTPS checks passed on the apex and www on 2027-01-02. |
 | 4J.2 | [Standalone Vault UAT package](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed local Node 24 checks, including simulated HTTPS login and two-shop regression tests. Migrations 121–127 remain local. |
-| 4J.3 | Confirm the managed Node proxy and routing requirements before a credential-free probe on vault-uat.rarebits.my. No UAT site has been deployed. |
+| 4J.3A | The provider does not guarantee a stable proxy IP. A separate [transport test ZIP](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed local checks. It contains no storefront or credentials. Online checks on vault-uat.rarebits.my are pending. |
+| 4J.3B | Confirm port isolation, proxy trust and route handling before trying the 4J.2 store package in probe mode. Do not trust one observed address. |
 | 4J.4–6 | After the probe passes, verify the private demo catalog, buyer sign-in and then checkout on staging. Payments remain disabled. |
 | 4K | Refine store settings and buyer experience using trial feedback. |
 | 4L | Verify recovery, security, reconciliation and user acceptance. |
