@@ -54,6 +54,10 @@ Deno.test("Reject browser, foreign shop, injected totals, non-staging and non-te
   for (
     const body of [
       { ...payload, total: 1 },
+      { ...payload, application_fee_amount: 1 },
+      { ...payload, transfer_data: { destination: "other" } },
+      { ...payload, action: "refund" },
+      { ...payload, action: "payout" },
       { ...payload, store: crypto.randomUUID() },
       { ...payload, request: null },
       { ...payload, subject: "buyer" },
@@ -89,6 +93,30 @@ Deno.test("Reject browser, foreign shop, injected totals, non-staging and non-te
     )).status,
     503,
   );
+});
+
+Deno.test("Readiness requires explicit demo approval and fails closed", async () => {
+  const ready = { store: config.store, action: "ready" };
+  for (const enabled of [true, false, "true", null]) {
+    const calls: unknown[] = [];
+    const result = await handle(post(ready), config, (_, init) => {
+      calls.push(JSON.parse(String(init?.body)));
+      return Promise.resolve(Response.json({ enabled }));
+    });
+    assert.deepEqual(calls, [{
+      p_store: config.store,
+      p_request: null,
+      p_subject: null,
+      p_action: "ready",
+    }]);
+    assert.deepEqual(await result.json(), { enabled: enabled === true });
+  }
+  const offline = await handle(
+    post(ready),
+    config,
+    () => Promise.resolve(new Response(null, { status: 503 })),
+  );
+  assert.deepEqual(await offline.json(), { enabled: false });
 });
 
 Deno.test("Checkout returns the hosted URL only after binding. Retries retrieve a matching open test session", async () => {
@@ -142,7 +170,20 @@ Deno.test("Checkout returns the hosted URL only after binding. Retries retrieve 
     assert.equal(success.href, cancel.href);
     return startTestSession(key, q, success, cancel, bind, () =>
       ({
-        create: () => {
+        create: (params: Record<string, unknown>, options: object) => {
+          // No platform fee, transfer destination or connected-account override.
+          assert.deepEqual(Object.keys(params).sort(), [
+            "cancel_url",
+            "expires_at",
+            "line_items",
+            "metadata",
+            "mode",
+            "payment_method_types",
+            "success_url",
+          ]);
+          assert.deepEqual(options, {
+            idempotencyKey: "vault-test-" + quote.order_id,
+          });
           calls.push("create");
           return Promise.resolve(response);
         },

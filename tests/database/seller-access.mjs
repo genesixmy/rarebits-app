@@ -107,13 +107,17 @@ before(async () => {
   await db.exec(migration('20270101000121_vault_addresses'));
   await db.exec(migration('20270101000122_vault_host_resolution'));
   await db.exec(migration('20270101000123_vault_domain_checks'));
+  await db.exec(migration('20270101000124_vault_demo_scope'));
   await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_demo_scope') v"),null);
+  assert.equal(await one("SELECT has_function_privilege('service_role','public.vault_event_v1(text,jsonb)','EXECUTE') v"),true);
   assert.equal(await one("SELECT to_regprocedure('rarebits_internal.apply_vault_domain_check(uuid,text,bigint,timestamptz,bytea,boolean,timestamptz)') v"),null);
   assert.equal(await one("SELECT to_regprocedure('public.vault_resolve_host_v1(text)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_domains') v"),null);
   await db.exec(migration('20270101000121_vault_addresses'));
   await db.exec(migration('20270101000122_vault_host_resolution'));
   await db.exec(migration('20270101000123_vault_domain_checks'));
+  await db.exec(migration('20270101000124_vault_demo_scope'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -980,12 +984,54 @@ scenario('confirmed orders retain private recipient and line snapshots for the o
   assert.equal(await detail(send.order_id),null);
 });
 
+const enableDemo = shop => db.query(`INSERT INTO rarebits_internal.vault_demo_scope(store_id,seller_id,enabled)
+  SELECT id,user_id,true FROM rarebits_internal.vault_stores WHERE public_id=$1`,[shop]);
+
+scenario('demo checkout is opt-in for one fixed shop, without a shared seller fallback',async()=>{
+  await addressShop();
+  await secondAddressShop();
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  const shop=uid=>one('SELECT public_id v FROM rarebits_internal.vault_stores WHERE user_id=$1',[uid]);
+  const a=await shop(owner), b=await shop(other);
+  const ready=store=>one("SELECT vault_test_payment_v1($1,NULL,NULL,'ready') v",[store]);
+  const start=store=>one("SELECT vault_test_payment_v1($1,gen_random_uuid(),NULL,'start') v",[store]);
+  assert.deepEqual(await ready(a),{enabled:false});
+  await denied(()=>start(a),/Demo checkout unavailable/);
+  await enableDemo(a);
+  await denied(()=>enableDemo(b),/unique constraint/);
+  await denied(()=>db.exec("DELETE FROM rarebits_internal.vault_demo_scope"),/identity is fixed/);
+  await denied(()=>db.query("UPDATE rarebits_internal.vault_demo_scope SET seller_id=$1",[other]),/identity is fixed/);
+  for(const role of ['anon','authenticated','service_role']){
+    await operator();
+    await db.exec('SET ROLE '+role);
+    await denied(()=>db.exec('SELECT * FROM rarebits_internal.vault_demo_scope'));
+    await denied(()=>db.exec('UPDATE rarebits_internal.vault_demo_scope SET enabled=true'));
+    await denied(()=>one("SELECT vault_event_v1('evt_demo','{}') v"));
+    await denied(()=>one("SELECT vault_order_v1($1,gen_random_uuid(),'status') v",[a]));
+    await denied(()=>one("SELECT rarebits_internal.vault_test_payment_v1($1,NULL,NULL,'start') v",[a]));
+    if(role!=='service_role') await denied(()=>ready(a));
+  }
+  assert.deepEqual(await ready(a),{enabled:true});
+  assert.deepEqual(await ready(b),{enabled:false});
+  await denied(()=>start(b),/Demo checkout unavailable/);
+  await denied(()=>one("SELECT vault_stripe_event_v1($1,'evt_Foreign','{}') v",[b]),/Demo event unavailable/);
+  await operator();
+  await db.query("UPDATE rarebits_internal.vault_stores SET state='paused' WHERE public_id=$1",[a]);
+  assert.deepEqual(await ready(a),{enabled:false});
+  await denied(()=>start(a),/Demo checkout unavailable/);
+  for(const table of ['transactions','invoices','rarebits_internal.vault_events']){
+    assert.equal(await one('SELECT count(*)::int v FROM '+table),0);
+  }
+});
+
 scenario('Stripe test start is owner-scoped and only a matching bind extends a confirmed hold', async () => {
   await login(owner);
   await db.exec(`INSERT INTO items(user_id,name,status,quantity,cost_price,selling_price,sku)
     VALUES(auth.uid(),'Robot','tersedia',5,5,31,'RB-102'); ${publish}`);
   await operator();
   const shop = await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  await enableDemo(shop);
   const variant = await one('SELECT id v FROM rarebits_internal.vault_listings');
   const request = await one('SELECT gen_random_uuid() v');
   const cart = [{variant_id:variant,qty:1,price_sen:3100}];
@@ -1041,6 +1087,7 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
     VALUES(auth.uid(),'Robot','tersedia',5,5,31,'RB-103'); ${publish}`);
   await operator();
   const shop=await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  await enableDemo(shop);
   const variant=await one('SELECT id v FROM rarebits_internal.vault_listings');
   const request=await one('SELECT gen_random_uuid() v');
   const policy={version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
@@ -1074,7 +1121,7 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
   const refund={kind:'refund',refund_id:'re_Demo',payment_id:'pi_Demo',currency:'MYR',amount_sen:500};
   await denied(()=>event('evt_Test',paid),/no rows/);
   await one("SELECT vault_test_payment_v1($1,$2,$3,'bind',$4) v",[shop,request,buyer,session]);
-  await denied(()=>event('evt_Test',paid,other),/no rows/);
+  await denied(()=>event('evt_Test',paid,other),/Demo event unavailable/);
   await denied(()=>read(null),/different buyer/);
   await denied(()=>event('evt_Test',{...paid,amount_sen:3800}),/amount mismatch/);
   await denied(()=>event('evt_Refund',refund),/no rows/);
@@ -1093,6 +1140,10 @@ for (const late of [false,true]) scenario(late ? 'expired test checkout and late
     assert.equal(await one("SELECT quantity::int v FROM items WHERE sku='RB-103'"),5);
     await db.exec('ROLLBACK TO check_expiry');
   }
+  // The seller has disabled new checkouts. Historical events still belong to this store.
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_demo_scope SET enabled=false; SET ROLE service_role");
+  await denied(()=>one("SELECT vault_test_payment_v1($1,$2,$3,'start') v",[shop,request,buyer]),/Demo checkout unavailable/);
   await event('evt_Test',paid);
   await event('evt_Test',paid);
   await event('evt_Retry',paid);
@@ -1161,6 +1212,7 @@ for(const pickup of [false,true]) scenario(pickup?'pickup never enters the posta
     VALUES(auth.uid(),'Mini','tersedia',2,5,31,'RB-104'); ${publish}`);
   await operator();
   const shop=await one('SELECT public_id v FROM rarebits_internal.vault_stores');
+  await enableDemo(shop);
   const variant=await one('SELECT id v FROM rarebits_internal.vault_listings');
   const request=await one('SELECT gen_random_uuid() v');
   const policy={version:1,pickup:true,freeEnabled:true,aboveSen:15000,zones:Object.fromEntries(
@@ -1193,7 +1245,7 @@ for(const pickup of [false,true]) scenario(pickup?'pickup never enters the posta
   await service();
   const binding={order_id:id,session_id:'cs_test_Fixture',currency:'MYR',amount_sen:total,expires_at:quote.session_deadline};
   await one("SELECT vault_test_payment_v1($1,$2,$3,'bind',$4) v",[shop,request,buyer,binding]);
-  await one("SELECT vault_event_v1('evt_Fixture',$1) v",[{...binding,kind:'paid',payment_id:'pi_Fixture'}]);
+  await one("SELECT vault_stripe_event_v1($1,'evt_Fixture',$2) v",[shop,{...binding,kind:'paid',payment_id:'pi_Fixture'}]);
   await denied(send);
   await db.exec('SET ROLE anon');
   await denied(detail);

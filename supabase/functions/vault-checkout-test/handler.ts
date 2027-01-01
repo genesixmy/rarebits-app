@@ -65,7 +65,14 @@ export async function handle(
   const enabled = config.webhookConfigured &&
     /^sk_test_[A-Za-z0-9]{16,}$/.test(testKey);
   if (body.action === "ready" && Object.keys(body).length === 2) {
-    return reply(200, { enabled });
+    // A working test key alone never makes a shop eligible.
+    if (!enabled) return reply(200, { enabled: false });
+    try {
+      const result = await rpc("ready");
+      return reply(200, { enabled: result?.enabled === true });
+    } catch {
+      return reply(200, { enabled: false });
+    }
   }
   if (!enabled) return reply(503);
   if (
@@ -89,8 +96,8 @@ export async function handle(
         },
         body: JSON.stringify({
           p_store: store,
-          p_request: body.request,
-          p_subject: body.subject,
+          p_request: body.request ?? null,
+          p_subject: body.subject ?? null,
           p_action,
           p_session,
         }),

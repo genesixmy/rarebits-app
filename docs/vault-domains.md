@@ -2,6 +2,24 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.6A — Dasar wang penjual dan pengasingan Sandbox
+
+RareBits mengurus produk, stok, pelanggan, pesanan, invois dan rekod jualan. Komisen RareBits atas jualan ialah **0%**. Tiada caj aplikasi, pemotongan hasil jualan, akaun kutipan bersama, baki yang boleh ditebus, pemindahan antara penjual atau kawalan bayaran keluar. Yuran pembekal pembayaran adalah perkara berasingan. Tiada keputusan harga langganan dibuat dalam fasa ini.
+
+- **Penjual** ialah pihak yang menjual kepada pelanggan dan mengurus akaun pembayarannya sendiri. Maklumat bank, arahan pengeluaran, kelulusan refund serta pertikaian diurus melalui penyedia pembayaran. RareBits tidak meminta kunci rahsia penjual.
+- **RareBits** menyelaraskan rekod selepas menerima pengesahan daripada sumber yang sah. Wallet ialah rekod perakaunan. Merekod refund tidak menghantar wang atau membuktikan barang telah diterima semula. Bayaran keluar ke bank tidak boleh dikira sebagai jualan baharu. Payout automatik dalam Wallet di luar skop.
+- **Kedai tanpa sambungan yang diluluskan** kekal boleh mengurus katalog. Jangan beralih kepada akaun platform atau kedai lain. Jangan tandakan pesanan dibayar berdasarkan halaman kejayaan. Apabila semakan gagal, hentikan checkout baharu dan asingkan rekod yang meragukan untuk semakan.
+- **Sebelum pertimbangan live**, sahkan identiti penjual sebagai penjual berdaftar untuk transaksi, caj penyedia dan pertikaian, tanggungjawab baki negatif dan kawalan akaun melalui konfigurasi serta terma penyedia sebenar. Jangan aktifkan aliran yang memerlukan RareBits memegang wang atau menjamin kerugian penjual. Jika syarat ini tidak dapat dipastikan, kekalkan pengurusan produk sahaja. Keputusan reka bentuk ini tidak menghapuskan tanggungjawab RareBits sendiri. Rujuk [Stripe SaaS](https://docs.stripe.com/connect/saas) dan [tanggungjawab risiko](https://docs.stripe.com/connect/risk-management).
+
+### Pelaksanaan dan had ujian
+
+[Migrasi 124](../supabase/migrations/20270101000124_vault_demo_scope.sql) mengehadkan laluan Stripe Sandbox asal kepada satu pasangan kedai dan pemilik rekaan. Tiada akaun penjual sebenar atau pemindahan dana. Kedai kedua tidak boleh menggunakan laluan itu. Hanya pemeriksa pelayan mempunyai akses ke RPC awam berkaitan. Laluan rekod lama yang lebih umum tidak lagi boleh dipanggil terus oleh peranan API.
+
+- Pemasangan kosong menolak semua kedai. Fungsi [checkout ujian](../supabase/functions/vault-checkout-test/handler.ts) menyemak kesediaan dengan pangkalan data. Semakan gagal atau kedai dijeda menutup pilihan bayaran. Pelayan menyemak semula semasa membuka dan mengikat sesi.
+- Penutupan checkout tidak memadam identiti asal. Status, notifikasi bayaran lewat dan refund yang disahkan masih dipadankan dengan pesanan ujian terdahulu. Pemprosesan berulang diuji dalam [makmal SQL](../tests/database/seller-access.mjs).
+- **Belum dipasang pada Supabase.** Sebelum sebarang pemasangan staging, semak semua pemanggil RPC lama, sandarkan skema dan padankan sejarah sesi dengan kedai demo asal. Kekalkan pasangan asal secara atomik ketika pemasangan untuk mengelakkan gangguan pada webhook tertunda. Jika sejarah tidak boleh dipadankan dengan satu kedai, jangan pasang. Jangan gunakan migrasi ujian ini sebagai pendaftaran penjual production.
+- Pengesahan masa depan untuk beberapa penjual perlu mengikat penyedia, mod, akaun, pesanan dan sesi secara kekal. Kunci pendua mesti diasingkan mengikut akaun dan mod. Jangan tentukan pemilik transaksi daripada hos semasa, metadata pelayar atau ID kedai yang dihantar pelanggan. Endpoint Sandbox sedia ada menolak acara akaun bersambung.
+
 ## 4I.5 — Simulasi pengesahan domain
 
 1 Januari 2027 · Gunakan versi terkini migrasi 121, 122 dan 123 bersama pada pangkalan data sementara kosong yang sudah mempunyai skema asas ujian. Definisi 121 dan 122 yang belum dipasang telah dikemas kini untuk menyimpan dan menyemak tempoh sah. Tiada perubahan Supabase, DNS, TLS atau Hostinger. Semua nama hos dan jawapan rangkaian ialah rekaan.

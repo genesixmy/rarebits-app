@@ -28,9 +28,11 @@ async function deliver(
   object: object,
   options = { tamper: false, age: 0, fail: false },
   livemode = false,
+  account?: string,
 ) {
   const payload = JSON.stringify({
     id: "evt_test",
+    account,
     livemode,
     object: "event",
     type,
@@ -55,6 +57,20 @@ async function deliver(
   });
   return { status: reply.status, calls };
 }
+Deno.test("Single-store sandbox never records another merchant or a payout", async () => {
+  for (
+    const [type, object] of [
+      ["checkout.session.completed", session],
+      ["refund.updated", refund],
+    ] as const
+  ) {
+    const result = await deliver(type, object, undefined, false, "acct_Other");
+    assert.deepEqual(result, { status: 400, calls: [] });
+  }
+  const payout = await deliver("payout.paid", { livemode: false });
+  assert.deepEqual(payout, { status: 204, calls: [] });
+});
+
 Deno.test("Stripe test signature over original bytes and paid status required", async () => {
   const kind = "checkout.session.completed";
   const ok = await deliver(kind, session);
