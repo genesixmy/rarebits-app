@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { db, initializeDatabase, owner, other } from './fixture.mjs';
+import { observe } from './vault-check-fixture.mjs';
 import { vaultOrderSchema, publish } from './vault-fixture.mjs';
 
 const migration = name => readFileSync(new URL('../../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8');
@@ -105,11 +106,14 @@ before(async () => {
   await db.exec('SAVEPOINT addresses');
   await db.exec(migration('20270101000121_vault_addresses'));
   await db.exec(migration('20270101000122_vault_host_resolution'));
+  await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec('ROLLBACK TO addresses');
+  assert.equal(await one("SELECT to_regprocedure('rarebits_internal.apply_vault_domain_check(uuid,text,bigint,timestamptz,bytea,boolean,timestamptz)') v"),null);
   assert.equal(await one("SELECT to_regprocedure('public.vault_resolve_host_v1(text)') v"),null);
   assert.equal(await one("SELECT to_regclass('rarebits_internal.vault_domains') v"),null);
   await db.exec(migration('20270101000121_vault_addresses'));
   await db.exec(migration('20270101000122_vault_host_resolution'));
+  await db.exec(migration('20270101000123_vault_domain_checks'));
   await db.exec('COMMIT');
   await db.query(`INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES ($1,$2,'{"role":"seller"}')`, [buyer,mail(buyer)]);
   for (const id of [buyer,owner,other]) await db.query('INSERT INTO auth.sessions VALUES ($1,$2,NULL)',[session(id),id]);
@@ -627,9 +631,10 @@ scenario('domain ownership, primary selection, revocation and quarantine stay is
   for(const action of ['primary','renew','detach']) await denied(()=>addresses(action,1,null,a.domain_id),/Domain unavailable/);
   assert.equal((await addresses()).domains.length,1);
   await operator();
-  // Simulate the later trusted DNS/TLS worker. The seller RPC cannot do this.
+  // Only the trusted checker can validate the address.
   await denied(()=>db.query("UPDATE rarebits_internal.vault_domains SET state='active' WHERE id=$1",[a.domain_id]),/check constraint/);
-  await db.query("UPDATE rarebits_internal.vault_domains SET state='active',verified_at=now(),tls_ready_at=now() WHERE id IN ($1,$2)",[a.domain_id,platform]);
+  await observe(db,platform,'vault.shop.test',2);
+  await observe(db,a.domain_id,'koleksi.test',3,{txt:a.challenge});
   await denied(()=>db.query("UPDATE rarebits_internal.vault_store_addresses SET primary_domain_id=$1 WHERE slug='kedai-ali'",[a.domain_id]),/foreign key/);
   await login(owner);
   assert.equal((await addresses('primary',4,null,a.domain_id)).primary_domain_id,a.domain_id);
@@ -659,7 +664,9 @@ scenario('server directory resolves active hosts only, with no seller or cross-s
   const id=uid=>one('SELECT public_id v FROM rarebits_internal.vault_stores WHERE user_id=$1',[uid]);
   const first=await id(owner), second=await id(other);
   assert.notEqual(first,second);
-  await db.exec("UPDATE rarebits_internal.vault_domains SET state='active',verified_at=now(),tls_ready_at=now() WHERE kind='platform'");
+  const platformId=host=>one('SELECT id v FROM rarebits_internal.vault_domains WHERE hostname=$1',[host]);
+  await observe(db,await platformId(a),a,2);
+  await observe(db,await platformId(b),b,1);
   assert.equal(await resolve(a),null); // Draft
   await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'; SET ROLE service_role");
   for(const host of [null,alias,'unknown.test','app.shop.test','VAULT.shop.test',a+'.',a+':80','https://'+a]){
@@ -670,9 +677,9 @@ scenario('server directory resolves active hosts only, with no seller or cross-s
   const independent={public_id:second,hostname:b,primary_host:b,revision:2};
   assert.deepEqual(await resolve(b),independent);
   await operator();
-  await db.exec("UPDATE rarebits_internal.vault_domains SET state='verified',verified_at=now() WHERE kind='custom'");
+  await observe(db,custom.domain_id,alias,3,{txt:custom.challenge,certificate:null});
   assert.equal(await resolve(alias),null);
-  await db.exec("UPDATE rarebits_internal.vault_domains SET state='active',tls_ready_at=now() WHERE kind='custom'");
+  await observe(db,custom.domain_id,alias,4,{txt:custom.challenge});
   assert.deepEqual(await resolve(alias),{...route,hostname:alias,revision:5});
   await login(owner);
   await addresses('primary',5,null,custom.domain_id);
@@ -684,7 +691,7 @@ scenario('server directory resolves active hosts only, with no seller or cross-s
   assert.equal(await resolve(a),null);
   assert.deepEqual(await resolve(b),independent);
   await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
-  await db.exec("UPDATE rarebits_internal.vault_domains SET state='quarantined' WHERE kind='custom'");
+  await observe(db,custom.domain_id,alias,6,{txt:null});
   assert.equal(await resolve(alias),null);
   assert.deepEqual(await resolve(a),{...route,revision:7});
   await db.exec("UPDATE rarebits_internal.vault_address_settings SET suffix='new.test'");
@@ -696,10 +703,128 @@ scenario('server directory resolves active hosts only, with no seller or cross-s
 scenario('active alias without a usable primary cannot serve another store',async()=>{
   await addressShop();
   await addresses('reserve',0,'vault');
-  await addresses('add',1,'koleksi.test');
+  const custom=await addresses('add',1,'koleksi.test');
   await operator();
-  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'; UPDATE rarebits_internal.vault_domains SET state='active',verified_at=now(),tls_ready_at=now() WHERE kind='custom'");
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  await observe(db,custom.domain_id,'koleksi.test',2,{txt:custom.challenge});
   assert.equal(await one("SELECT vault_resolve_host_v1('koleksi.test') v"),null);
+});
+
+scenario('domain checker requires trusted evidence, current host, revision and unused TXT',async()=>{
+  await addressShop();
+  await addresses('reserve',0,'vault');
+  const old=await addresses('add',1,'koleksi.test');
+  const id=old.domain_id;
+  const fresh=await addresses('renew',2,null,id);
+  const check=(txt,revision=3,host='koleksi.test')=>observe(db,id,host,revision,{txt});
+  for (const role of ['authenticated','anon','service_role']) {
+    await operator();
+    await db.exec('SET ROLE '+role);
+    await denied(()=>check(fresh.challenge));
+  }
+  await operator();
+  await denied(()=>check(old.challenge,2),/Stale address revision/);
+  await denied(()=>check(fresh.challenge,3,'wrong.test'),/Unavailable domain/);
+  await denied(()=>check(undefined),/Incomplete observation/);
+  assert.equal(await check(old.challenge),'pending');
+  assert.equal(await one('SELECT used_at IS NULL v FROM rarebits_internal.vault_domain_challenges'),true);
+  await db.exec("UPDATE rarebits_internal.vault_domain_challenges SET expires_at=now()-interval '1 second'");
+  assert.equal(await check(fresh.challenge),'expired');
+  assert.equal(await one('SELECT rarebits_internal.expire_vault_domain_claims() v'),1);
+  await denied(()=>check(fresh.challenge),/Unavailable domain/);
+});
+
+scenario('DNS target and certificate gate publication, loss of TXT quarantines only the affected shop',async()=>{
+  await addressShop();
+  const platform=(await addresses('reserve',0,'vault')).domains[0].id;
+  const custom=await addresses('add',1,'koleksi.test');
+  const id=custom.domain_id;
+  const host='koleksi.test', base='vault.shop.test';
+  const resolve=hostname=>one('SELECT public.vault_resolve_host_v1($1) v',[hostname]);
+  const check=(revision,options)=>observe(db,id,host,revision,{txt:custom.challenge,...options});
+  await secondAddressShop();
+  const otherPlatform=(await addresses('reserve',0,'kedai-ali')).domains[0].id;
+  await operator();
+  assert.equal(await observe(db,otherPlatform,'kedai-ali.shop.test',1),'active');
+  assert.equal(await observe(db,platform,base,2),'active');
+  assert.equal(await check(3,{target:'wrong.test'}),'verified');
+  const used=await one('SELECT used_at::text v FROM rarebits_internal.vault_domain_challenges');
+  assert.ok(used);
+  await login(owner);
+  const pending=(await addresses()).domains.find(row=>row.id===id);
+  assert.equal(pending.target_ok,false);
+  assert.equal(pending.expires_at,null);
+  await denied(()=>addresses('primary',4,null,id),/not active/);
+  await operator();
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  for(const certificate of [null,{host:base,trusted:true,days:1},{host,trusted:false,days:1},{host,trusted:true,days:-1}]){
+    assert.equal(await check(4,{certificate}),'verified');
+    assert.equal(await resolve(host),null);
+  }
+  assert.equal(await check(4,{}),'active');
+  assert.equal(await one('SELECT used_at::text v FROM rarebits_internal.vault_domain_challenges'),used);
+  assert.equal(await one("SELECT valid_until<=checked_at+interval '24 hours' v FROM rarebits_internal.vault_domains WHERE kind='custom'"),true);
+  await login(owner);
+  await addresses('primary',5,null,id);
+  await operator();
+  assert.equal((await resolve(base)).primary_host,host);
+  assert.equal(await check(6,{certificate:null}),'verified');
+  assert.equal(await resolve(host),null);
+  assert.equal((await resolve(base)).primary_host,base);
+  assert.equal(await check(7,{}),'active');
+  assert.equal((await resolve(host)).primary_host,base);
+  await login(owner);
+  await addresses('primary',8,null,id);
+  await operator();
+  assert.equal(await check(9,{txt:null}),'quarantined');
+  assert.equal(await resolve(host),null);
+  assert.equal((await resolve(base)).primary_host,base);
+  assert.equal((await resolve('kedai-ali.shop.test')).primary_host,'kedai-ali.shop.test');
+  await denied(()=>check(10,{}),/Unavailable domain/);
+  await login(owner);
+  assert.equal((await addresses()).domains.find(d=>d.id===id).state,'quarantined');
+  await denied(()=>addresses('renew',10,null,id),/Domain unavailable/);
+  await login(other);
+  await denied(()=>addresses('add',2,host),/Address unavailable/);
+});
+
+scenario('short certificate caps routing, inconclusive reads preserve the prior deadline',async()=>{
+  await addressShop();
+  await addresses('reserve',0,'vault');
+  const host='koleksi.test';
+  const {domain_id:id,challenge:txt}=await addresses('add',1,host);
+  await operator();
+  const certificate={host,trusted:true,days:1/24};
+  assert.equal(await observe(db,id,host,2,{txt,certificate}),'active');
+  const deadline=()=>one('SELECT valid_until::text v FROM rarebits_internal.vault_domains WHERE id=$1',[id]);
+  const initial=await deadline();
+  assert.equal(await one(`SELECT valid_until-checked_at BETWEEN interval '59 minutes' AND interval '61 minutes' v
+    FROM rarebits_internal.vault_domains WHERE id=$1`,[id]),true);
+  await denied(()=>observe(db,id,host,3),/Incomplete observation/);
+  assert.equal(await deadline(),initial);
+  assert.equal(await observe(db,id,host,3,{txt,target:'wrong.test'}),'verified');
+  assert.equal(await deadline(),null);
+  assert.equal(await one('SELECT target_ok v FROM rarebits_internal.vault_domains WHERE id=$1',[id]),false);
+});
+
+scenario('expired checks stop both routes and stale evidence cannot restore a domain',async()=>{
+  await addressShop();
+  const platform=(await addresses('reserve',0,'vault')).domains[0].id;
+  const custom=await addresses('add',1,'koleksi.test');
+  const host='koleksi.test',base='vault.shop.test';
+  await operator();
+  await observe(db,platform,base,2);
+  await observe(db,custom.domain_id,host,3,{txt:custom.challenge});
+  await db.exec("UPDATE rarebits_internal.vault_stores SET state='active'");
+  await denied(()=>db.query(`SELECT rarebits_internal.apply_vault_domain_check(id,hostname,4,checked_at,NULL,true,clock_timestamp()+interval '1 day')
+    FROM rarebits_internal.vault_domains WHERE kind='platform'`),/Stale observation/);
+  await db.exec("UPDATE rarebits_internal.vault_domains SET checked_at=now()-interval '2 days',valid_until=now()-interval '1 hour' WHERE kind='platform'");
+  for (const name of [base,host]) assert.equal(await one('SELECT vault_resolve_host_v1($1) v',[name]),null);
+  await login(owner);
+  await denied(()=>addresses('primary',4,null,platform),/not active/);
+  await operator();
+  assert.equal(await observe(db,platform,base,4),'active');
+  assert.equal((await one('SELECT vault_resolve_host_v1($1) v',[host])).revision,5);
 });
 
 scenario('domain challenge rotates, stays private and expires only unverified claims',async()=>{

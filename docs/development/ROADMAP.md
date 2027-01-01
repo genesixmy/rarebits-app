@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4I.4 — current position
+### 4H through 4I.5 — current position
 
 4H verified a private Node package against the demo staging store. Real callbacks remain on loopback port 3101. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two database shops and separate server instances. No domain or deployment was changed.
 
@@ -49,7 +49,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4I.2 | [Address registry and seller RPC](../vault-domains.md) passed local rollback and PostgreSQL concurrency tests. Migration 121 has not been deployed. |
 | 4I.3 | [Local host routing](../vault-domains.md) passed with two shops on one server, aliases and a simulated Edge reader. Migration 122 remains local. |
 | 4I.4 | [Seller domain controls](../vault-domains.md) passed local tests with simulated responses. Migrations 121–122 remain local. |
-| 4I.5 | Simulate custom domain verification, TLS state and primary address changes. |
+| 4I.5 | [Domain verification simulation](../vault-domains.md) passed locally with expiry, quarantine and primary fallback. Use the updated 121–122 with 123. No DNS or deployment changes. |
 | 4I.6 | Scope login, invitations, checkout, payment events and refunds to the shop. |
 | 4I.7 | Exercise several shops concurrently and reconcile each seller independently. |
 | 4J | Confirm domain and hosting choices before an isolated online staging trial. |

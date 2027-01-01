@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addresses, addressMessage, inputError } from '../src/plugins/vault/domains.js';
+import { addresses, addressMessage, inputError, domainStatus, canUseDomain } from '../src/plugins/vault/domains.js';
+
+test('the seller sees why a domain cannot become primary',()=>{
+  const active={state:'active',valid_until:'2027-01-02T01:00:00Z'};
+  const now=Date.parse(active.valid_until);
+  assert.equal(canUseDomain(active,now-1),true);
+  assert.equal(canUseDomain(active,now),false);
+  assert.equal(canUseDomain({state:'active'}),false);
+  assert.equal(canUseDomain({...active,state:'quarantined'},now-1),false);
+  assert.match(domainStatus(active,now),/semakan semula/);
+  assert.match(domainStatus({state:'verified',target_ok:false}),/DNS/);
+  assert.match(domainStatus({state:'verified',target_ok:true}),/SSL/);
+  assert.match(domainStatus({state:'quarantined'}),/Dikuarantin/);
+  assert.match(domainStatus({state:'pending',expires_at:active.valid_until},now),/luput/);
+});
 
 test('address input separates slugs from custom DNS names', () => {
   for (const value of ['-abc','abc-','ab','a'.repeat(41),'xn--label','a.b','kedai saya']) {

@@ -2,6 +2,29 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.5 — Simulasi pengesahan domain
+
+1 Januari 2027 · Gunakan versi terkini migrasi 121, 122 dan 123 bersama pada pangkalan data sementara kosong yang sudah mempunyai skema asas ujian. Definisi 121 dan 122 yang belum dipasang telah dikemas kini untuk menyimpan dan menyemak tempoh sah. Tiada perubahan Supabase, DNS, TLS atau Hostinger. Semua nama hos dan jawapan rangkaian ialah rekaan.
+
+[Pemeriksa simulasi](../tests/database/vault-check-fixture.mjs) hanya menggunakan hos `.test`. Ia memadankan sasaran rekaan `hosting.shop.test` serta nama hos, tanda kepercayaan dan tarikh luput sijil rekaan. Ia tidak membuat pertanyaan rangkaian atau mengesahkan sijil sebenar. Jangan gunakan nama sasaran ujian dalam DNS.
+
+[Fungsi dalaman 123](../supabase/migrations/20270101000123_vault_domain_checks.sql) menerima ID domain, nama hos tepat, revisi, masa pemerhatian, hash bukti, keputusan sasaran dan tempoh sijil daripada pemeriksa yang dipercayai. Tiada peranan API boleh menghantar keputusan. Fungsi mengunci kedai dahulu, membaca semula keadaan dan menolak keputusan lama atau bercanggah. Pemeriksa mesti mengulang semakan dari awal selepas konflik.
+
+| Keadaan | Kesan |
+|---|---|
+| Kod TXT lama, salah atau luput sebelum tuntutan pertama | Tiada pengaktifan. Kod luput boleh diganti selagi tuntutan belum dilepaskan. |
+| Pemilikan sah, sasaran salah atau sijil belum sah | Tab Domain membezakan masalah DNS daripada sijil. Laluan awam disekat. |
+| Semakan lengkap | Tempoh laluan ialah yang lebih pendek antara baki hayat sijil dan 24 jam dari pemerhatian. Kedai mesti aktif. |
+| Semakan tergendala | Tiada lanjutan. Selepas tempoh sah, hos masuk dan alamat utama masing-masing perlu disahkan semula sebelum digunakan. |
+| Sijil atau sasaran gagal semasa semakan semula | Domain kembali ke keadaan disahkan tanpa akses awam. Pilihan utama tersuai dibatalkan. Pulih selepas semakan berjaya tanpa mengambil semula pilihan utama. |
+| Bukti TXT yang pernah disahkan hilang atau berubah secara muktamad | Domain dikuarantin dan kekal ditempah. Penjual tidak boleh mengaktifkan atau menuntutnya semula. Alamat platform hanya berfungsi jika masih sah. |
+
+Kod tuntutan pertama sah 24 jam. Selepas digunakan, hash yang sama digunakan untuk memeriksa kewujudan berterusan rekod TXT. Kegagalan rangkaian tidak boleh dilaporkan sebagai kehilangan bukti. Dalam simulasi, hash kosong bermaksud ketiadaan yang disahkan dan NULL pada domain tersuai bermaksud keputusan tidak lengkap. Alamat platform tidak menggunakan TXT penjual.
+
+**Had sebelum hosting.** Tempoh pemerhatian lima minit dan tempoh sah maksimum 24 jam ialah tetapan ujian. Sediakan pemeriksa DNS dan sijil sebenar dengan kawalan akses, had permintaan, jadual semakan awal, pemantauan kegagalan, prosedur kuarantin dan semakan pemilik secara manual sebelum 4J. Jangan berikan akses fungsi dalaman kepada pelayar. Integrasi pembeli dan pembayaran berbilang kedai kekal dalam 4I.6.
+
+**Ujian tempatan.** PGlite meliputi 45 senario sesi dan data termasuk tuntutan, luput dan kuarantin. PostgreSQL 18 menguji pembaharuan TXT dan pertukaran alamat utama serentak. Ujian Vault menggunakan RPC alamat dengan sesi penjual simulasi pada dua kedai. Tab Domain turut diuji dengan respons rekaan pada lebar 390 dan 1440 piksel. Laluan pengurusan kekal di bawah kawalan plugin sedia ada.
+
 ## 4I.4 — Kawalan penjual
 
 Tab **Domain** dalam **Kedai Online → Pengurusan Kedai** tersedia selepas kedai dicipta. Mengurus alamat tidak membuka kedai Draf atau mengaktifkan semula kedai yang dijeda. Menutup plugin hanya menyekat pengurusan dalaman.

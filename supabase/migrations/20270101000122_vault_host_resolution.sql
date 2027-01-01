@@ -14,6 +14,7 @@ RETURNS jsonb LANGUAGE sql STABLE STRICT SECURITY DEFINER SET search_path='' AS 
     AND (CASE WHEN a.primary_domain_id IS NULL THEN dest.kind='platform'
               ELSE dest.active_custom_id=a.primary_domain_id END)
   WHERE d.hostname=p_host AND d.state='active'
+    AND d.valid_until>statement_timestamp() AND dest.valid_until>statement_timestamp()
     AND rarebits_internal.valid_vault_host(p_host)
     AND NOT EXISTS (
       SELECT FROM (VALUES (d.kind,d.hostname),(dest.kind,dest.hostname)) AS route(kind,host)

@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button';
 import {
   AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogCancel,
 } from '@/components/ui/alert-dialog';
-import { addresses, addressMessage, inputError } from './domains.js';
+import { addresses, addressMessage, inputError, domainStatus, canUseDomain } from './domains.js';
 
 const labels = { reserve: 'Tempah alamat', add: 'Tambah domain', primary: 'Jadikan utama',
   renew: 'Jana kod baharu', detach: 'Tanggalkan domain' };
-const states = { pending: 'Menunggu pengesahan', verified: 'Disahkan · Menunggu sijil SSL', active: 'Aktif' };
+const localTime = date => new Date(date).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' });
 
 export default function Domains({ owner, active, client }) {
   const cache = useQueryClient();
@@ -21,7 +21,8 @@ export default function Domains({ owner, active, client }) {
   const [proof, setProof] = useState(null);
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: key, queryFn: async () => (await addresses(client)).directory,
-    gcTime: 0, retry: false, refetchOnWindowFocus: !review && !busy && !proof,
+    gcTime: 0, retry: false, refetchInterval: review || busy || proof ? false : 60000,
+    refetchOnWindowFocus: !review && !busy && !proof,
   });
   if (isError) return <section className="rounded-xl border p-5 text-sm" role="alert">
     Pengurusan domain belum tersedia. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button>
@@ -38,7 +39,7 @@ export default function Domains({ owner, active, client }) {
 
   function ask(action, domain) {
     setNotice('');
-    const fallback = platform?.state === 'active' ? 'Alamat percuma akan menjadi alamat utama.'
+    const fallback = canUseDomain(platform) ? 'Alamat percuma akan menjadi alamat utama.'
       : 'Kedai tidak boleh dicapai sehingga alamat utama aktif.';
     const warnings = {
       reserve: 'Nama ini hanya boleh dipilih sekali. Tempahan tidak membuka kedai secara automatik.',
@@ -106,20 +107,21 @@ export default function Domains({ owner, active, client }) {
           <h3 className="break-all font-semibold">{domain.hostname}</h3>
           {domain === primary && <span className="rounded-full bg-primary/10 px-3 py-1 text-xs text-primary">Utama</span>}
         </div>
-        <p>{custom ? 'Domain sendiri' : 'Alamat percuma'} · {pending && !custom ? 'Dalam persediaan'
-          : pending && expired ? 'Kod telah luput' : states[domain.state]}</p>
+        <p>{custom ? 'Domain sendiri' : 'Alamat percuma'} · {domainStatus(domain)}</p>
+        {domain.checked_at && <p className="text-muted-foreground">Semakan terakhir · {localTime(domain.checked_at)} (MYT)</p>}
+        {domain.state === 'quarantined' && <p>Alamat ini disekat. Hubungi pentadbir untuk semakan pemilikan.</p>}
         {pending && custom && !expired && Number.isFinite(expiry) && <p className="text-muted-foreground">
-          Kod sah sehingga {new Date(expiry).toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur' })} (MYT)</p>}
-        {pending && proof?.id === domain.id && <div className="space-y-2 rounded-lg bg-muted p-3">
+          Kod sah sehingga {localTime(expiry)} (MYT)</p>}
+        {pending && !expired && proof?.id === domain.id && <div className="space-y-2 rounded-lg bg-muted p-3">
           <p>Simpan kod pengesahan TXT ini sebelum meninggalkan tab atau memuat semula. Kod hanya dipaparkan sekali.</p>
           <code className="block select-all break-all">{proof.value}</code>
           <Button variant="outline" size="sm" onClick={() => setProof(null)}>Sembunyikan kod</Button>
         </div>}
         <div className="flex flex-wrap gap-2">
-          {domain.state === 'active' && domain !== primary && <Button disabled={disabled}
+          {canUseDomain(domain) && domain !== primary && <Button disabled={disabled}
             onClick={() => ask('primary', domain)}>{labels.primary}</Button>}
           {custom && pending && <Button variant="outline" disabled={disabled} onClick={() => ask('renew', domain)}>{labels.renew}</Button>}
-          {custom && <Button variant="outline" className="text-destructive" disabled={disabled}
+          {custom && domain.state !== 'quarantined' && <Button variant="outline" className="text-destructive" disabled={disabled}
             onClick={() => ask('detach', domain)}>{labels.detach}</Button>}
         </div>
       </article>;

@@ -35,13 +35,18 @@ CREATE TABLE rarebits_internal.vault_domains (
   state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','verified','active','quarantined')),
   verified_at timestamptz,
   tls_ready_at timestamptz,
+  checked_at timestamptz,
+  target_ok boolean,
+  valid_until timestamptz,
+  ownership_lost_at timestamptz,
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   active_custom_id uuid GENERATED ALWAYS AS (
     CASE WHEN kind='custom' AND state='active' THEN id END
   ) STORED,
   UNIQUE(store_id,active_custom_id),
   CHECK(state NOT IN ('verified','active') OR verified_at IS NOT NULL),
-  CHECK(state<>'active' OR tls_ready_at IS NOT NULL)
+  CHECK(state<>'active' OR (tls_ready_at IS NOT NULL AND target_ok IS TRUE
+    AND checked_at IS NOT NULL AND valid_until IS NOT NULL AND valid_until>checked_at))
 );
 CREATE UNIQUE INDEX vault_current_platform ON rarebits_internal.vault_domains(store_id)
   WHERE kind='platform' AND state<>'quarantined';
@@ -179,7 +184,7 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Domain unavailable'; END IF;
     target:=domain_row.id;
     IF p_action='primary' THEN
-      IF domain_row.state<>'active' THEN RAISE EXCEPTION 'Domain not active'; END IF;
+      IF domain_row.state<>'active' OR domain_row.valid_until<=clock_timestamp() THEN RAISE EXCEPTION 'Domain not active'; END IF;
       UPDATE rarebits_internal.vault_store_addresses
         SET primary_domain_id=CASE WHEN domain_row.kind='custom' THEN target END WHERE store_id=shop;
       PERFORM rarebits_internal.vault_address_changed(shop,target,p_action);
@@ -189,7 +194,7 @@ BEGIN
         DELETE FROM rarebits_internal.vault_domains WHERE id=target;
         PERFORM rarebits_internal.vault_address_changed(shop,target,p_action);
       ELSE
-        UPDATE rarebits_internal.vault_domains SET state='quarantined' WHERE id=target;
+        UPDATE rarebits_internal.vault_domains SET state='quarantined',tls_ready_at=NULL,valid_until=NULL WHERE id=target;
         DELETE FROM rarebits_internal.vault_domain_challenges WHERE domain_id=target;
       END IF;
     ELSIF domain_row.state<>'pending' OR domain_row.verified_at IS NOT NULL THEN
@@ -206,10 +211,11 @@ BEGIN
   SELECT jsonb_build_object('configured',base IS NOT NULL,'suffix',base,'slug',a.slug,'revision',coalesce(a.revision,0),
     'primary_domain_id',a.primary_domain_id,'domains',coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',d.id,'hostname',d.hostname,'kind',d.kind,'state',d.state,
+        'target_ok',d.target_ok,'checked_at',d.checked_at,'valid_until',d.valid_until,
         'expires_at',CASE WHEN d.state='pending' THEN c.expires_at END)
         ORDER BY d.kind DESC,d.hostname)
       FROM rarebits_internal.vault_domains d LEFT JOIN rarebits_internal.vault_domain_challenges c ON c.domain_id=d.id
-      WHERE d.store_id=shop AND d.state<>'quarantined'
+      WHERE d.store_id=shop AND (d.state<>'quarantined' OR d.ownership_lost_at IS NOT NULL)
     ),'[]'::jsonb)) INTO result
     FROM (SELECT 1) seed LEFT JOIN rarebits_internal.vault_store_addresses a ON a.store_id=shop;
   IF proof IS NOT NULL THEN result:=result||jsonb_build_object('challenge',proof,'domain_id',target); END IF;

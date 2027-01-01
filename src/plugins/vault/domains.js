@@ -1,3 +1,20 @@
+export function domainStatus(domain, now = Date.now()) {
+  if (domain.state === 'quarantined') return 'Dikuarantin · Pemilikan tidak lagi disahkan';
+  if (domain.state === 'pending') {
+    if (domain.kind === 'platform') return 'Dalam persediaan';
+    return Date.parse(domain.expires_at) <= now ? 'Kod telah luput' : 'Menunggu pengesahan TXT';
+  }
+  if (domain.state === 'verified') {
+    return domain.target_ok ? 'Menunggu sijil SSL yang sah' : 'Menunggu sasaran DNS yang betul';
+  }
+  if (canUseDomain(domain, now)) return 'Aktif';
+  return 'Menunggu semakan semula';
+}
+
+export function canUseDomain(domain, now = Date.now()) {
+  return domain?.state === 'active' && Date.parse(domain.valid_until) > now;
+}
+
 export function inputError(value, suffix, reserve) {
   if (reserve) {
     if (!/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(value) || value.startsWith('xn--')) {
