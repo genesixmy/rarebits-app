@@ -1,3 +1,4 @@
+import Domains from './Domains.jsx';
 import Orders from './Orders.jsx';
 import Invitations from './Invitations.jsx';
 import React, { useState } from 'react';
@@ -97,7 +98,8 @@ export default function VaultPage({ owner }) {
   const website = params.get('tab') === 'website';
   const invitations = params.get('tab') === 'invitations';
   const orders = params.get('tab') === 'orders';
-  const catalog = !website && !invitations && !orders;
+  const domains = params.get('tab') === 'domains';
+  const catalog = !domains && !website && !invitations && !orders;
   const [visited, setVisited] = useState(website);
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
@@ -196,11 +198,14 @@ export default function VaultPage({ owner }) {
             onClick={() => setParams({})}>Senarai Produk</Button>
           <Button variant={website ? 'default' : 'outline'} aria-pressed={website}
             onClick={() => { setVisited(true); setParams({ tab: 'website' }); }}>Laman Kedai</Button>
+          <Button variant={domains ? 'default' : 'outline'} aria-pressed={domains}
+            onClick={() => setParams({ tab: 'domains' })}>Domain</Button>
           <Button variant={invitations ? 'default' : 'outline'} aria-pressed={invitations}
             onClick={() => setParams({ tab: 'invitations' })}>Jemputan Pelanggan</Button>
           <Button variant={orders ? 'default' : 'outline'} aria-pressed={orders}
             onClick={() => setParams({ tab: 'orders' })}>Pesanan</Button>
         </nav>
+        {domains && <Domains key={owner} owner={owner} active={active} client={supabase} />}
         {orders && <Orders key={owner} />}
         {invitations && <Invitations owner={owner} active={active} store={data.public_id} />}
         {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} active={active} visible={website} /></div>}

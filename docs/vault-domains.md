@@ -2,6 +2,15 @@
 
 31 Disember 2026 · Audit RareBits `f0ad206c` dan [Vault `45b2850`](https://github.com/genesixmy/vault-app/tree/45b2850). Reka bentuk untuk 4I.2–4I.7. Belum ada perubahan skema, pelayan, DNS atau hosting dalam 4I.1.
 
+## 4I.4 — Kawalan penjual
+
+Tab **Domain** dalam **Kedai Online → Pengurusan Kedai** tersedia selepas kedai dicipta. Mengurus alamat tidak membuka kedai Draf atau mengaktifkan semula kedai yang dijeda. Menutup plugin hanya menyekat pengurusan dalaman.
+
+- Migrasi 121 yang belum dipasang kini memulangkan `suffix` untuk pratonton alamat penuh. Tiada domain induk dalam kod pelayar. Jika API belum dipasang, tab menawarkan percubaan semula. Jika suffix belum ditetapkan, tindakan perubahan dilumpuhkan.
+- Semak nama pendek sebelum mengesahkan tempahan sekali sahaja. Domain sendiri memerlukan alamat platform terlebih dahulu. Salin kod TXT apabila dipaparkan. Kod tidak disimpan dalam cache pertanyaan. Menjana kod baharu membatalkan kod lama. Pengesahan pemilikan dan sijil akan disimulasikan dalam 4I.5.
+- Hanya alamat aktif boleh dipilih sebagai utama. Alamat platform dilindungi. Penanggalan domain utama mengembalikan pilihan kepada alamat platform. Jika alamat itu belum aktif, tiada laluan awam. Versi dalam dialog digunakan ketika menyimpan. Konflik memuatkan semula senarai untuk semakan penjual.
+- Ujian komponen dalam Edge pada lebar 390 dan 1440 piksel menggunakan respons rekaan. Ujian sesi dan kontrak SQL menggunakan PGlite sementara. Tiada pemasangan Supabase atau perubahan DNS.
+
 ## 4I.3 — Penghalaan domain tempatan
 
 1 Januari 2027 · [Migrasi 122](../supabase/migrations/20270101000122_vault_host_resolution.sql) menambah `public.vault_resolve_host_v1(p_host text)` untuk pelayan. Hanya `service_role` antara peranan API mendapat akses. Vault tidak menerima kunci pentadbir. Migrasi 121 dan 122 masih tempatan.

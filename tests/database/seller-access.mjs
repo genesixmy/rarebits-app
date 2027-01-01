@@ -558,13 +558,14 @@ async function secondAddressShop() {
 
 scenario('address registry starts empty and never publishes a draft',async()=>{
   await addressShop(false);
-  assert.deepEqual(await addresses(),{configured:false,revision:0,domains:[],slug:null,primary_domain_id:null});
+  assert.deepEqual(await addresses(),{configured:false,suffix:null,revision:0,domains:[],slug:null,primary_domain_id:null});
   await denied(()=>addresses('reserve',0,'vault'),/not configured/);
   await operator();
   await db.exec("INSERT INTO rarebits_internal.vault_address_settings(suffix) VALUES('shop.test')");
   await login(owner);
   await denied(()=>addresses('add',0,'custom.test'),/Reserve slug/);
   const first=await addresses('reserve',0,' VaUlt ');
+  assert.equal(first.suffix,'shop.test');
   assert.equal(first.slug,'vault');
   assert.equal(first.revision,1);
   assert.equal(first.domains.length,1);

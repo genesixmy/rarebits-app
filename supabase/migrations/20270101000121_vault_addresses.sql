@@ -203,7 +203,7 @@ BEGIN
       ON CONFLICT(domain_id) DO UPDATE SET proof_hash=excluded.proof_hash,expires_at=excluded.expires_at,used_at=NULL;
     PERFORM rarebits_internal.vault_address_changed(shop,target,p_action);
   END IF;
-  SELECT jsonb_build_object('configured',base IS NOT NULL,'slug',a.slug,'revision',coalesce(a.revision,0),
+  SELECT jsonb_build_object('configured',base IS NOT NULL,'suffix',base,'slug',a.slug,'revision',coalesce(a.revision,0),
     'primary_domain_id',a.primary_domain_id,'domains',coalesce((
       SELECT jsonb_agg(jsonb_build_object('id',d.id,'hostname',d.hostname,'kind',d.kind,'state',d.state,
         'expires_at',CASE WHEN d.state='pending' THEN c.expires_at END)
