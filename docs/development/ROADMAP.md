@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4L.4 — current position
+### 4H through 4L.5 — current position
 
 4H verified a private Node package against the demo staging store. Staging buyer callbacks are restricted to loopback ports 3101 and 4105. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -70,7 +70,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4L.2 | [Staging installation](../operations/VAULT_4L2_STAGING.md) completed with migrations 121–127. Seller access, checkout cancellation, hold release and reconciliation passed. New sandbox payments stay off. |
 | 4L.3 | [UAT hosting checks](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed for the restricted catalog and simulated HTTPS login. Hosted buyer access remains closed pending proxy and log controls. HSTS tested locally only. |
 | 4L.4 | [Local recovery](../operations/VAULT_4L4_RECOVERY.md) verified the staging database, simulated sessions and file copies. Five source PDFs were unreadable and 12 objects lacked owners. Full Supabase Auth and Storage recovery remains open. |
-| 4L.5 | Complete owner acceptance on the approved hosting path before launch. |
+| 4L.5 | [Local UAT](../operations/VAULT_4L5_ACCEPTANCE.md) passed automated cart and order scenarios. Owner acceptance on the approved hosted path is still pending. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 
 Subdomain setup, production deployment and activation of live payments remain separate decisions.
