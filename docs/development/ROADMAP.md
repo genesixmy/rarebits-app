@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4J.5 — current position
+### 4H through 4J.6 — current position
 
 4H verified a private Node package against the demo staging store. Staging buyer callbacks are restricted to loopback ports 3101 and 4105. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -60,7 +60,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4J.3B | Hostinger confirmed absent PORT and managed routing isolation. The isolated [4J3B probe](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) shares the private UAT listener, exact peer, host and HTTPS checks. Both extracted packages passed local tests. The deployed probe passed all nine HTTPS checks on 2027-01-02 at 05:47 MYT. Four readiness requests returned 204 and five inactive routes returned 404. All responses were empty with no-store and no Set-Cookie. The store ZIP embeds UI assets. Header overwrite and sensitive log redaction remain unconfirmed. |
 | 4J.4 | [Device-restricted catalog](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed local and extracted ZIP checks with the actual staging demo shop on 2027-01-02. Four products, seven variants, photo and stock reads, search and an in-memory cart were tested at 390 and 1440 px. The shop has no published website profile. No buyer gateway, sessions or writes. Hostinger verification passed on 2027-01-02 at 06:06 MYT at both viewport widths. Unsigned store and catalog reads returned 403, login and checkout returned 404, and the reservation button was disabled. |
 | 4J.5 | On 2027-01-02 the owner verified Google sign-in and the existing cancelled RM93.50 order on port 4105. The device reads the hosted 4J.4 catalog while the local server handles buyer sessions with staging. Invitation and pending approval checks on 4105 used simulated data. Hosted login stays closed pending log protection review. |
-| 4J.6 | Test reservation and checkout on the isolated staging demo shop, including release of reserved stock after cancellation. Keep payments disabled. |
+| 4J.6 | On 2027-01-02 the port 4105 device preview verified staging guest checkout, regional and free shipping, pickup, order reload, cancellation and restoration of one- and two-product holds using the hosted demo catalog. Linked buyer history passed with simulated identity at both screen sizes. Payment requests are rejected. Hosted checkout stays closed. |
 | 4K | Refine store settings and buyer experience using trial feedback. |
 | 4L | Verify recovery, security, reconciliation and user acceptance. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |

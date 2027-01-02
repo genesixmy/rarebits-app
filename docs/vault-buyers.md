@@ -122,6 +122,12 @@ Pada 31 Disember 2026, ujian dua pembeli rekaan di kedai contoh rarebits-staging
 
 Ujian Google kedua pada 31 Disember 2026 menggunakan jemputan telefon tempatan untuk pelanggan rekaan. Selepas pembeli melihat **Menunggu kelulusan penjual**, penjual kedai contoh meluluskan permintaan yang sepadan dengan jemputan itu. Semakan selepas kelulusan mengesahkan dua pembeli berasingan. Fungsi sejarah pesanan memulangkan senarai kosong untuk pembeli baharu. Pesanan asal masih milik pembeli terdahulu. Tiada akses penjual diberikan, e-mel pelanggan kekal kosong dan jemputan sudah digunakan. Pembeli mengesahkan paparan sejarah kosong selepas log masuk semula.
 
+## 4J.6 — Pesanan tanpa bayaran
+
+Gunakan [Vault staging di port 4105](http://127.0.0.1:4105/login). Katalog kekal pada hos 4J.4. Pelayan pada komputer pemilik menggunakan `vault-store-staging` untuk semakan kadar, tempahan, pengesahan pesanan, status dan pembatalan. Tetapan kadar hanya di RareBits. Pesanan tetamu tidak dipautkan kepada akaun. Kekalkan tab asal sehingga selesai.
+
+Ujian pada 2 Januari 2027 mengesahkan pesanan tetamu rekaan RM125 dibatalkan dan satu tempahan dua produk RM172.90 dilepaskan. Baki stok staging dipulihkan untuk kedua-dua ujian. Kadar RM8 dan RM15, promosi Semenanjung dan ambil sendiri RM0 lulus. Sejarah pesanan dipautkan diuji dengan identiti simulasi pada dua saiz skrin. [Panduan ujian Vault](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md).
+
 ## 4J.5 — Pratonton pembeli dengan katalog Hostinger
 
 Pada 2 Januari 2027, pemilik mengesahkan login Google di [port 4105](http://127.0.0.1:4105/login) memaparkan pesanan lama **RM93.50 · Dibatalkan**. Ujian pelayar pada dua saiz skrin menyemak katalog sebenar kedai contoh. Ujian jemputan dan kelulusan tertunda pada port ini menggunakan data rekaan.
