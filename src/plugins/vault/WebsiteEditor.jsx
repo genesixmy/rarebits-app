@@ -28,10 +28,10 @@ function Shortcut({ tab, children }) {
   </a>;
 }
 
-function Questions({ faq, change }) {
+function Questions({ id, faq, change }) {
   const edit = (i, field, value) => change(faq.map((item, n) => n === i ? { ...item, [field]: value } : item));
   return <section className={card}>
-    <h2 className="font-semibold">Soalan Lazim · {faq.length}/10</h2>
+    <h2 id={id} tabIndex={-1} className="scroll-mt-24 font-semibold">Soalan Lazim · {faq.length}/10</h2>
     {faq.map(({ question, answer }, i) => <div className="space-y-2 border-t pt-3" key={i}>
       <Field label={'Soalan ' + (i + 1)} value={question} change={v => edit(i, 'question', v)} maxLength={160} required />
       <Field label={'Jawapan ' + (i + 1)} value={answer} change={v => edit(i, 'answer', v)} maxLength={800} rows={3} required />
@@ -43,6 +43,7 @@ function Questions({ faq, change }) {
 }
 
 export default function WebsiteEditor({ owner, visible, active }) {
+  const sectionId = useId();
   const cache = useQueryClient();
   const key = ['vault-website', owner];
   const [edits, setEdits] = useState(null);
@@ -111,17 +112,27 @@ export default function WebsiteEditor({ owner, visible, active }) {
     }
   }
 
+  function goToSection(event) {
+    const select = event.currentTarget;
+    const target = document.getElementById(sectionId + select.value);
+    select.value = '';
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'start' });
+  }
+
   return <form onSubmit={save} className="space-y-4">
     <p className={hint}>Hanya anda boleh melihat draf ini sehingga anda menerbitkannya di kedai ujian.</p>
-    <DraftPreview owner={owner} business={business} draft={draft} products={products} view={view}
-      disabled={busy || query.isError || profile.isError || view.featured.some(p => !p)} />
+    <div id={sectionId + 'actions'} tabIndex={-1} className="scroll-mt-24">
+      <DraftPreview owner={owner} business={business} draft={draft} products={products} view={view}
+        disabled={busy || query.isError || profile.isError || view.featured.some(p => !p)} />
+    </div>
     <WebsitePublication owner={owner} active={active} visible={visible} view={view} draft={draft}
       business={business} revision={revision} blocked={dirty || busy || !!invalid || query.isError || profile.isError}
       retry={retry} />
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <fieldset disabled={busy} className="min-w-0 space-y-4">
         <section className={card}>
-          <h2 className="font-semibold">Profil Kedai</h2>
+          <h2 id={sectionId + 'profile'} tabIndex={-1} className="scroll-mt-24 font-semibold">Profil Kedai</h2>
           <p className={hint + ' break-words'}>Profil perniagaan · {business.company_name || 'Belum ditetapkan'}</p>
           <Field label="Nama kedai" placeholder={business.company_name || 'Ikut nama perniagaan'} {...bind('name')} maxLength={80} />
           <p className={hint}>Kosongkan untuk ikut nama dalam profil perniagaan.</p>
@@ -133,24 +144,26 @@ export default function WebsiteEditor({ owner, visible, active }) {
           <Shortcut tab="business">Edit profil perniagaan</Shortcut>
         </section>
         <section className={card}>
-          <h2 className="font-semibold">Sepanduk Utama</h2>
+          <h2 id={sectionId + 'banner'} tabIndex={-1} className="scroll-mt-24 font-semibold">Sepanduk Utama</h2>
           <Field label="Tajuk" {...bind('headline')} placeholder="Koleksi pilihan" rows={2} maxLength={100} />
           <Field label="Penerangan ringkas" {...bind('description')} rows={3} maxLength={360} />
           <Field label="Teks butang ke senarai produk" {...bind('button')} placeholder="Terokai koleksi" maxLength={36} />
           <Featured draft={draft} choices={view.featured} products={products} update={update} />
         </section>
-        <Questions faq={draft.faq} change={value => update('faq', value)} />
+        <Questions id={sectionId + 'faq'} faq={draft.faq} change={value => update('faq', value)} />
         <section className={card}>
-          <h2 className="font-semibold">Polisi Kedai</h2>
+          <h2 id={sectionId + 'policy'} tabIndex={-1} className="scroll-mt-24 font-semibold">Polisi Kedai</h2>
           <p className={hint}>Kadar dan promosi diurus di Tetapan Penghantaran. Isi penerangan tambahan sahaja.</p>
           {Object.entries(policyLabels).map(([key, label]) =>
             <Field key={key} label={label} {...bind(key)} rows={4} maxLength={1600} />)}
         </section>
       </fieldset>
       <aside className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
-        <WebsitePreview draft={draft} view={view} />
+        <div id={sectionId + 'preview'} tabIndex={-1} className="scroll-mt-24">
+          <WebsitePreview draft={draft} view={view} />
+        </div>
         <section className={card}>
-          <h2 className="font-semibold">Kaedah Penghantaran</h2>
+          <h2 id={sectionId + 'shipping'} tabIndex={-1} className="scroll-mt-24 font-semibold">Kaedah Penghantaran</h2>
           {rates.length ? <ul className="space-y-2 text-sm">{rates.map(line => <li key={line}>{line}</li>)}</ul>
             : <p className={hint}>Tiada kaedah penghantaran aktif.</p>}
           <Shortcut tab="shipping">Urus penghantaran</Shortcut>
@@ -158,9 +171,20 @@ export default function WebsiteEditor({ owner, visible, active }) {
       </aside>
     </div>
     <div className="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 text-sm shadow-lg">
-      <span className="mr-auto" role="status">{invalid || notice || (edits ? 'Belum disimpan' : revision ? 'Draf disimpan' : 'Draf baharu')}</span>
+      <select aria-label="Pergi ke bahagian laman kedai" defaultValue="" onChange={goToSection}
+        className="h-10 min-w-0 flex-1 rounded-lg border bg-background px-2 text-sm sm:max-w-48">
+        <option value="" disabled>Pergi ke bahagian</option>
+        <option value="profile">Profil kedai</option>
+        <option value="banner">Sepanduk dan produk</option>
+        <option value="faq">Soalan lazim</option>
+        <option value="policy">Polisi kedai</option>
+        <option value="shipping">Penghantaran</option>
+        <option value="preview">Pratonton ringkas</option>
+        <option value="actions">Pratonton dan penerbitan</option>
+      </select>
+      <span className="order-first w-full text-muted-foreground sm:order-none sm:mr-auto sm:w-auto" role="status">{invalid || notice || (edits ? 'Belum disimpan' : revision ? 'Draf disimpan' : 'Draf baharu')}</span>
       {(query.isError || profile.isError) && <Button type="button" variant="outline" onClick={retry}>Cuba muat semula</Button>}
-      {!!edits && <Button type="button" variant="outline" disabled={busy} onClick={() => {
+      {!!edits && <Button type="button" variant="outline" className="order-last w-full sm:order-none sm:w-auto" disabled={busy} onClick={() => {
         if (!window.confirm('Buang suntingan yang belum disimpan dan muat semula draf?')) return;
         setEdits(null); setNotice(''); retry();
       }}>Buang suntingan</Button>}
