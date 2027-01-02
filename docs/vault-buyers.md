@@ -126,7 +126,9 @@ Ujian Google kedua pada 31 Disember 2026 menggunakan jemputan telefon tempatan u
 
 Gunakan [Vault staging di port 4105](http://127.0.0.1:4105/login). Katalog kekal pada hos 4J.4. Pelayan pada komputer pemilik menggunakan `vault-store-staging` untuk semakan kadar, tempahan, pengesahan pesanan, status dan pembatalan. Tetapan kadar hanya di RareBits. Pesanan tetamu tidak dipautkan kepada akaun. Kekalkan tab asal sehingga selesai.
 
-Ujian pada 2 Januari 2027 mengesahkan pesanan tetamu rekaan RM125 dibatalkan dan satu tempahan dua produk RM172.90 dilepaskan. Baki stok staging dipulihkan untuk kedua-dua ujian. Kadar RM8 dan RM15, promosi Semenanjung dan ambil sendiri RM0 lulus. Sejarah pesanan dipautkan diuji dengan identiti simulasi pada dua saiz skrin. [Panduan ujian Vault](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md).
+Ujian pada 2 Januari 2027 mengesahkan pesanan tetamu rekaan RM125 dibatalkan dan satu tempahan dua produk RM172.90 dilepaskan. Baki stok staging dipulihkan untuk kedua-dua ujian. Kadar RM8 dan RM15, promosi Semenanjung dan ambil sendiri RM0 lulus. Ujian automatik menyemak sejarah pesanan dengan identiti simulasi pada dua saiz skrin.
+
+**Ujian pengguna 4J.6 lulus pada 2 Januari 2027.** Pemilik mengesahkan pesanan Robot Mini Merah RM125 muncul dalam sejarah akaun Google asal di port 4105 dan bertukar kepada **Dibatalkan** selepas pembatalan. [Panduan ujian Vault](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md).
 
 ## 4J.5 — Pratonton pembeli dengan katalog Hostinger
 
