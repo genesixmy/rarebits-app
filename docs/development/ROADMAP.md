@@ -66,6 +66,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4K.3 | Seller and buyer walkthroughs at 390 and 1440 px reproduced two losses of unsaved state. See [audit and retest](../vault-buyers.md#4k3-dan-4k4). |
 | 4K.4 | Keep the owner-scoped editor mounted through product searches and keep the cart when opening shipping details. Both cases passed browser retests with simulated data. |
 | 4L | [Local recovery and staging review](../operations/VAULT_4L_READINESS.md) passed for the tested scope. Hosted controls, migrations 121–127 on staging, full Auth and Storage recovery and owner acceptance remain open. |
+| 4L.1 | [Staging migration rehearsal](../operations/VAULT_4L1_STAGING.md) passed on a local restore of the two application schemas. Staging itself remains on the pre-121 schema. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 
 Subdomain setup, production deployment and activation of live payments remain separate decisions.

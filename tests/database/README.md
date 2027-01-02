@@ -194,6 +194,12 @@ try {
 
 Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
 
+### Staging upgrade rehearsal (4L.1)
+
+From the same private schema lab, run `node --test <repo>/tests/database/vault-upgrade.mjs` with the absolute repository path. The PGlite test uses synthetic data and requires no archive or external service. It creates an order before migration 121, verifies the preflight, tests missing and incorrect store selection and rollback, then applies 121–127. The historical shop must accept a delayed refund exactly once with new sandbox payments disabled.
+
+The [staging rehearsal report](../../docs/operations/VAULT_4L1_STAGING.md) covers the separate local restore. Never use the synthetic fixture setup on a linked project.
+
 ### Four-shop recovery (4L)
 
 Use the same isolated lab and PostgreSQL installation as the concurrency checks. Include compatible `pg_dump` and `pg_restore` binaries on PATH. In the PowerShell block above, replace `node $race` with `node $race --recovery`. This runs the four-shop scenario below, saves a custom-format dump after reconciliation and restores it into a fresh database in the disposable cluster.
