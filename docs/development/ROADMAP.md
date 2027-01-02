@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4J.6 — current position
+### 4H through 4K.4 — current position
 
 4H verified a private Node package against the demo staging store. Staging buyer callbacks are restricted to loopback ports 3101 and 4105. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -63,7 +63,8 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4J.6 (complete) | On 2027-01-02 the port 4105 device preview verified staging guest checkout, regional and free shipping, pickup, order reload, cancellation and restoration of one- and two-product holds using the hosted demo catalog. Linked buyer history passed with simulated identity at both screen sizes. The owner also signed in with Google and confirmed the RM125 order appeared in history and changed to cancelled after cancellation. Payment requests are rejected. Hosted checkout stays closed. |
 | 4K.1 | Device preview on port 4105 retains the buyer view during session checks and the cart during reservation. Delayed responses and session rejection tested with simulated accounts. The owner confirmed the flicker was resolved on 2027-01-02. |
 | 4K.2 | The website editor now has seven section shortcuts beside the draft controls. Browser checks at 390 and 1440 px used a simulated store and confirmed that navigation preserves edits without saving or publishing. |
-| 4K | Refine store settings and buyer experience using trial feedback. |
+| 4K.3 | Seller and buyer walkthroughs at 390 and 1440 px reproduced two losses of unsaved state. See [audit and retest](../vault-buyers.md#4k3-dan-4k4). |
+| 4K.4 | Keep the owner-scoped editor mounted through product searches and keep the cart when opening shipping details. Both cases passed browser retests with simulated data. |
 | 4L | Verify recovery, security, reconciliation and user acceptance. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 

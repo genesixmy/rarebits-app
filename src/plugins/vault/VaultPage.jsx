@@ -154,8 +154,19 @@ export default function VaultPage({ owner }) {
     }
   }
 
-  if (isError && !data) return <div role="alert">Senarai produk gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>;
-  if (!data) return <p role="status">Memuatkan senarai produk…</p>;
+  // Keep the editor and its unsaved draft mounted across catalogue query keys.
+  const showEditor = website && !!data;
+  const editor = (visited || website) && data?.state !== 'new' && (
+    <div key={owner} hidden={!showEditor}>
+      <WebsiteEditor owner={owner} active={data?.state === 'active'} visible={showEditor} />
+    </div>
+  );
+  if (!data) return <div className="mx-auto max-w-6xl space-y-5">
+    {isError
+      ? <div role="alert">Senarai produk gagal dimuatkan. <Button variant="outline" onClick={() => refetch()}>Cuba lagi</Button></div>
+      : <p role="status">Memuatkan senarai produk…</p>}
+    {editor}
+  </div>;
   const { state, ready, total, review } = data;
   const grouped = view ?? data.hasGroups;
   const { current, pages, visible, items, matches } = offerPage(data, grouped, page);
@@ -208,8 +219,8 @@ export default function VaultPage({ owner }) {
         {domains && <Domains key={owner} owner={owner} active={active} client={supabase} />}
         {orders && <Orders key={owner} />}
         {invitations && <Invitations owner={owner} active={active} store={data.public_id} />}
-        {(visited || website) && <div hidden={!website}><WebsiteEditor owner={owner} active={active} visible={website} /></div>}
       </>}
+      {editor}
       {state !== 'new' && catalog && <>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {Object.entries(counts).map(([key,value]) => <button key={key} aria-pressed={filter === key}

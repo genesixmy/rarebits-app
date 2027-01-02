@@ -122,6 +122,17 @@ Pada 31 Disember 2026, ujian dua pembeli rekaan di kedai contoh rarebits-staging
 
 Ujian Google kedua pada 31 Disember 2026 menggunakan jemputan telefon tempatan untuk pelanggan rekaan. Selepas pembeli melihat **Menunggu kelulusan penjual**, penjual kedai contoh meluluskan permintaan yang sepadan dengan jemputan itu. Semakan selepas kelulusan mengesahkan dua pembeli berasingan. Fungsi sejarah pesanan memulangkan senarai kosong untuk pembeli baharu. Pesanan asal masih milik pembeli terdahulu. Tiada akses penjual diberikan, e-mel pelanggan kekal kosong dan jemputan sudah digunakan. Pembeli mengesahkan paparan sejarah kosong selepas log masuk semula.
 
+## 4K.3 dan 4K.4
+
+Audit dan ujian semula pada 2 Januari 2027 menggunakan data rekaan pada lebar 390 dan 1440 piksel. Tiada pesanan, perubahan tetapan atau penerbitan kedai diperlukan.
+
+| Aliran | Sebelum pembaikan | Selepas pembaikan |
+|---|---|---|
+| Penjual di 3002. Sunting nama di Laman Kedai, buka Senarai Produk, cari Orbit, kemudian kembali. | Bertukar tab sahaja berjaya. Semasa carian baharu, paparan memuatkan katalog menggantikan penyunting dan memadam suntingan. | Penyunting kekal dalam halaman untuk pemilik yang sama. Nama yang ditaip kekal dan tujuh pintasan masih berfungsi. Simpan draf hanya berlaku selepas arahan pengguna. |
+| Pembeli di 4105. Tambah satu produk ke troli. Buka maklumat penghantaran dari butiran produk dan ulang dari Koleksi. | Kedua-dua pautan memuatkan semula dokumen dan mengosongkan troli. | Pautan dalaman membuka bahagian penghantaran dengan satu item masih di troli. Ujian pesanan rekaan seterusnya lulus. |
+
+Suntingan dan troli masih dalam memori. Simpan draf sebelum meninggalkan Pengurusan Kedai. Ujian ini tidak menjamin pemulihan selepas tab ditutup atau pelayar dimuat semula.
+
 ## 4J.6 — Pesanan tanpa bayaran
 
 Gunakan [Vault staging di port 4105](http://127.0.0.1:4105/login). Katalog kekal pada hos 4J.4. Pelayan pada komputer pemilik menggunakan `vault-store-staging` untuk semakan kadar, tempahan, pengesahan pesanan, status dan pembatalan. Tetapan kadar hanya di RareBits. Pesanan tetamu tidak dipautkan kepada akaun. Kekalkan tab asal sehingga selesai.
