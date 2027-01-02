@@ -13,9 +13,9 @@
 
 | Semakan | Keputusan |
 | --- | --- |
-| [Laman Kedai](http://127.0.0.1:3002/plugins/vault?tab=website) → Profil Kedai → bahagian seterusnya, Sepanduk Utama. Tambah UAT di hujung Tajuk tanpa menyimpan. Cari robot dalam Senarai Produk dan kembali ke Laman Kedai. Semak tambahan itu kekal dan buang semula tanpa menyimpan. | Menunggu pengesahan pemilik. |
-| [Akaun Vault](http://127.0.0.1:4105/account) → Google asal → Muat semula pesanan. Semak RM125 dan RM93.50 berstatus Dibatalkan. | Menunggu pengesahan pemilik. |
-| [Koleksi](http://127.0.0.1:4105/store) → produk → tambah satu item pada troli kosong → maklumat penghantaran. Pastikan troli masih satu. | Menunggu pengesahan pemilik. |
+| [Laman Kedai](http://127.0.0.1:3002/plugins/vault?tab=website) → Profil Kedai → bahagian seterusnya, Sepanduk Utama. Tambah UAT di hujung Tajuk tanpa menyimpan. Cari robot dalam Senarai Produk dan kembali ke Laman Kedai. Semak tambahan itu kekal dan buang semula tanpa menyimpan. | Lulus. Disahkan pemilik pada 2 Januari 2027. |
+| [Akaun Vault](http://127.0.0.1:4105/account) → Google asal → Muat semula pesanan. Semak RM125 dan RM93.50 berstatus Dibatalkan. | Lulus. Disahkan pemilik pada 2 Januari 2027. |
+| [Koleksi](http://127.0.0.1:4105/store) → produk → tambah satu item pada troli kosong → maklumat penghantaran. Pastikan troli masih satu. | Lulus. Disahkan pemilik pada 2 Januari 2027. |
 | Batalkan pesanan dan semak sejarah pada laluan hos yang diluluskan. | Belum diuji pada hos. Pemilik mengesahkan pembatalan tempatan RM125 dalam 4J.6. |
 
 ## Keputusan pelancaran

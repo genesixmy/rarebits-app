@@ -70,7 +70,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4L.2 | [Staging installation](../operations/VAULT_4L2_STAGING.md) completed with migrations 121–127. Seller access, checkout cancellation, hold release and reconciliation passed. New sandbox payments stay off. |
 | 4L.3 | [UAT hosting checks](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) passed for the restricted catalog and simulated HTTPS login. Hosted buyer access remains closed pending proxy and log controls. HSTS tested locally only. |
 | 4L.4 | [Local recovery](../operations/VAULT_4L4_RECOVERY.md) verified the staging database, simulated sessions and file copies. Five source PDFs were unreadable and 12 objects lacked owners. Full Supabase Auth and Storage recovery remains open. |
-| 4L.5 | [Local UAT](../operations/VAULT_4L5_ACCEPTANCE.md) passed automated cart and order scenarios. Owner acceptance on the approved hosted path is still pending. |
+| 4L.5 | [Local UAT](../operations/VAULT_4L5_ACCEPTANCE.md) passed automated cart and order scenarios. The owner confirmed all three local checks on 2 January 2027. Owner acceptance on the approved hosted path is still pending. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 
 Subdomain setup, production deployment and activation of live payments remain separate decisions.
