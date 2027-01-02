@@ -1,6 +1,6 @@
 # 4L.1 · Latihan migrasi Kedai Online
 
-**2 Januari 2027.** Latihan 121–127 lulus pada salinan tempatan. Projek `rarebits-staging` masih menggunakan struktur sebelum 121. Pemasangan sebenar dan pelancaran 4M belum dilakukan.
+**2 Januari 2027.** Latihan 121–127 lulus pada salinan tempatan. Pada akhir latihan, `rarebits-staging` masih menggunakan struktur sebelum 121. [Pemasangan 4L.2](VAULT_4L2_STAGING.md) dilakukan selepas latihan ini.
 
 ## Semakan pada staging
 

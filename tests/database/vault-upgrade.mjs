@@ -74,6 +74,20 @@ test('upgrade a populated 120 shop, roll back, then retain historical events wit
   await db.exec(bind);
   await db.exec('COMMIT');
   assert.equal((await check()).ready_for_rehearsal,false);
+  const audit = async () => (await db.query(tool('vault-staging-postflight'))).rows[0];
+  const expected = {api_roles_present:true,public_rpc_mismatches:0,moved_functions:7,
+    exposed_private_grants:0,vault_tables:20,table_mismatches:0,historical_shop_disabled:true,
+    domains:0,invoice_lock:true};
+  assert.deepEqual(await audit(),expected);
+  await db.exec(`BEGIN;
+    REVOKE EXECUTE ON FUNCTION public.vault_resolve_host_v1(text) FROM service_role;
+    GRANT EXECUTE ON FUNCTION rarebits_internal.vault_stripe_event_v1(uuid,text,jsonb) TO authenticated;
+    ALTER TABLE rarebits_internal.vault_domains DISABLE ROW LEVEL SECURITY;
+    UPDATE rarebits_internal.vault_demo_scope SET enabled=true;`);
+  assert.deepEqual(await audit(),{...expected,public_rpc_mismatches:1,exposed_private_grants:1,
+    table_mismatches:1,historical_shop_disabled:false});
+  await db.exec('ROLLBACK');
+  assert.deepEqual(await audit(),expected);
   await db.exec(service);
   assert.deepEqual(await scalar("SELECT vault_test_payment_v1($1,NULL,NULL,'ready') v",[shop]),{enabled:false});
   await event('evt_First',paid);
