@@ -194,6 +194,17 @@ try {
 
 Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
 
+### Staging recovery after migration 127 (4L.4)
+
+From the RareBits root, use Node 24 with the locked dependencies, PostgreSQL 18 tools on PATH (`initdb`, `pg_ctl`, `psql`, `pg_restore`, pgcrypto), Edge and the private Playwright lab above. Set `$snapshot` to the approved staging backup directory outside Git. Keep temporary files in a private folder. Use only a trusted, operator-created archive. A dump can execute SQL, and a checksum alone cannot establish its origin.
+
+```powershell
+node tests/database/vault-recovery.mjs --trusted-staging $snapshot $lab
+if ($LASTEXITCODE) { throw 'Review staging recovery' }
+```
+
+The runner starts a disposable loopback cluster with a random password. It checks file hashes, decodes local images in an offline browser context, inspects PDF pages and tests synthetic sessions and gallery access. It stops the cluster and removes its own work directory. Review warnings even on exit 0. The [operator notes](../../docs/operations/VAULT_4L4_RECOVERY.md) describe the private input format, staging exceptions and pending managed-service checks. Never run the fixture SQL on a linked database.
+
 ### Staging upgrade rehearsal (4L.1)
 
 From the same private schema lab, run `node --test <repo>/tests/database/vault-upgrade.mjs` with the absolute repository path. The PGlite test uses synthetic data and requires no archive or external service. It creates an order before migration 121, verifies the preflight, tests missing and incorrect store selection and rollback, then applies 121–127. The historical shop must accept a delayed refund exactly once with new sandbox payments disabled.
