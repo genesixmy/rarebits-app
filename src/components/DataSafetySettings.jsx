@@ -228,10 +228,14 @@ const DataSafetySettings = () => {
           Keselamatan Data
         </CardTitle>
         <CardDescription>
-          Muat turun salinan penuh data perniagaan dalam format ZIP (CSV + JSON).
+          Muat turun data akaun RareBits dalam format ZIP (CSV + JSON).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          ZIP ini tidak memulihkan laman Kedai Online, pautan akaun pembeli atau sejarah pesanan kedai.
+          Invois dan transaksi RareBits yang berkaitan tetap disertakan.
+        </p>
         <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-muted-foreground">
           <div>
             <span className="font-medium text-foreground">Backup terakhir:</span>{' '}
@@ -286,7 +290,7 @@ const DataSafetySettings = () => {
           ) : (
             <>
               <Download className="mr-2 h-4 w-4" />
-              {includeMedia ? 'Muat turun backup penuh' : 'Eksport data sahaja'}
+              {includeMedia ? 'Muat turun ZIP dengan media' : 'Eksport data sahaja'}
             </>
           )}
         </Button>

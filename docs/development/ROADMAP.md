@@ -40,7 +40,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 - Verify the sign-in on the server. If the existing customer has no trusted matching email, require the seller to confirm the recipient before linking. Never overwrite an existing email automatically. Only show orders the linked buyer is entitled to see.
 - Test on mobile and desktop with fictitious buyers. Cover forwarded links, wrong accounts or stores, expired and reused invitations, seller approval, returning sign-in and email fallback. Verify that pending requests cannot read order history.
 
-### 4H through 4K.4 — current position
+### 4H through 4L — current position
 
 4H verified a private Node package against the demo staging store. Staging buyer callbacks are restricted to loopback ports 3101 and 4105. See [buyer and hosting checks](../vault-buyers.md). The [4I.1 architecture review](../vault-domains.md) keeps one store per seller, multiple addresses per store and a shared storefront implementation. The local tests cover two browser storefronts and four concurrent PostgreSQL shops. The 4I tests did not change any domain or deployment.
 
@@ -65,7 +65,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4K.2 | The website editor now has seven section shortcuts beside the draft controls. Browser checks at 390 and 1440 px used a simulated store and confirmed that navigation preserves edits without saving or publishing. |
 | 4K.3 | Seller and buyer walkthroughs at 390 and 1440 px reproduced two losses of unsaved state. See [audit and retest](../vault-buyers.md#4k3-dan-4k4). |
 | 4K.4 | Keep the owner-scoped editor mounted through product searches and keep the cart when opening shipping details. Both cases passed browser retests with simulated data. |
-| 4L | Verify recovery, security, reconciliation and user acceptance. |
+| 4L | [Local recovery and staging review](../operations/VAULT_4L_READINESS.md) passed for the tested scope. Hosted controls, migrations 121–127 on staging, full Auth and Storage recovery and owner acceptance remain open. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 
 Subdomain setup, production deployment and activation of live payments remain separate decisions.

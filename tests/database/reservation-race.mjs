@@ -30,7 +30,8 @@ function run(command, args, input) {
   if (r.status !== 0) throw Error(r.error?.message || r.stderr?.slice(-800) || command + ' failed');
   return r.stdout?.trim() || '';
 }
-const args = ['-X', '-qAt', '-w', '-h', '127.0.0.1', '-p', port, '-U', 'rb_local', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
+const connection = ['-w', '-h', '127.0.0.1', '-p', port, '-U', 'rb_local'];
+const args = ['-X', '-qAt', ...connection, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1'];
 const sql = s => run('psql', args, s);
 const auth = "SET ROLE authenticated; SET request.jwt.claim.sub='" + owner + "';";
 const item = '30000000-0000-4000-8000-000000000001';
@@ -93,6 +94,32 @@ async function overlap(first, contenders) {
   }
 }
 
+// Entirely inside the disposable cluster. Roles are shared, database objects are restored.
+function recoverShops() {
+  const archive = join(tmp, 'shops.dump');
+  const target = 'rb_recovery';
+  run('pg_dump', [...connection, '-d', 'postgres', '-Fc', '-f', archive]);
+  sql('CREATE DATABASE rb_recovery TEMPLATE template0;');
+  run('pg_restore', [...connection, '-d', target, '--exit-on-error', '--single-transaction', archive]);
+  const restored = statement => run('psql', ['-X','-qAt',...connection,'-d',target,'-v','ON_ERROR_STOP=1'], statement);
+  assert.equal(restored('SELECT current_database()'), target);
+  // Compare all fixture table contents including private order links and event history.
+  // Only synthetic lab data is used, and differences are never printed.
+  const snapshot = String.raw`
+    SET timezone='UTC';
+    SELECT format('SELECT %L, count(*), jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)) FROM %I.%I AS t;',
+      schemaname||'.'||tablename,schemaname,tablename)
+    FROM pg_tables WHERE schemaname IN ('public','rarebits_internal','auth','storage')
+    ORDER BY schemaname,tablename
+    \gexec
+  `;
+  const original = sql(snapshot);
+  assert.ok(original.includes('rarebits_internal.vault_orders|4|'));
+  assert.ok(original === restored(snapshot), 'The recovered fixture differs from the source');
+  console.log('PASS recovered', original.split(/\r?\n/).length, 'tables into a separate empty database');
+  return restored;
+}
+
 let running = false;
 try {
   writeFileSync(pwFile, env.PGPASSWORD, { mode: 0o600 });
@@ -106,9 +133,10 @@ try {
   const setup = [];
   await installFixture({ exec: statement => setup.push(statement) });
   sql(setup.join('\n'));
-  if (process.argv.includes('--shops')) {
+  const recovery = process.argv.includes('--recovery');
+  if (recovery || process.argv.includes('--shops')) {
     const { shopRaces } = await import('./vault-shop-race.mjs');
-    await shopRaces({ sql, overlap });
+    await shopRaces({ sql, overlap, recover: recovery ? recoverShops : undefined });
   } else {
     await baselineRaces();
   }

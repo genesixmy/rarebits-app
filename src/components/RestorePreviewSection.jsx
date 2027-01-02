@@ -1035,9 +1035,9 @@ const RestorePreviewSection = () => {
           )}
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
-            <h4 className="text-sm font-semibold text-foreground">Apa akan berlaku bila restore nanti</h4>
+            <h4 className="text-sm font-semibold text-foreground">Skop pemulihan akaun</h4>
             <p className="mt-2 text-sm text-muted-foreground">
-              Restore data DB penuh hanya berjalan dalam `restore_mode=disaster` (cross-account). Akaun sasaran mesti kosong, atau anda perlu sahkan `force_wipe=true`.
+              Pemulihan ke akaun lain menggunakan data dalam ZIP sahaja. Gunakan akaun sasaran kosong. Sejarah pesanan dan pautan pembeli Kedai Online memerlukan pemulihan berasingan.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div>

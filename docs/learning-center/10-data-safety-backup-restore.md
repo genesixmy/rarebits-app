@@ -1,5 +1,11 @@
 # 10 - Data Safety, Backup Dan Restore
 
+## Skop ZIP akaun
+
+ZIP menyimpan data akaun RareBits seperti inventori, invois dan transaksi. Pilih **Muat turun ZIP dengan media** untuk menyertakan fail yang tersedia. Semak amaran dalam arkib sebelum memulihkan data.
+
+Laman Kedai Online, kaitan akaun pembeli, sejarah pesanan, domain dan peristiwa bayaran kedai memerlukan pemulihan berasingan. Invois dalam ZIP sahaja tidak boleh membina semula sejarah pesanan pembeli. Jika ada tempahan kedai aktif, semak status dan baki stok sebelum menggunakan salinan tersebut.
+
 ## Tujuan
 
 Data Safety memastikan data bisnes boleh dipulihkan jika berlaku:

@@ -194,6 +194,12 @@ try {
 
 Expect one successful reservation for the last unit, a rejected payment when a competing reservation wins, and one wallet credit for two competing payments. No existing database connection is used.
 
+### Four-shop recovery (4L)
+
+Use the same isolated lab and PostgreSQL installation as the concurrency checks. Include compatible `pg_dump` and `pg_restore` binaries on PATH. In the PowerShell block above, replace `node $race` with `node $race --recovery`. This runs the four-shop scenario below, saves a custom-format dump after reconciliation and restores it into a fresh database in the disposable cluster.
+
+The runner compares fixture rows in public, rarebits_internal, auth and storage. It then checks shop isolation, buyer histories, duplicate deliveries and the [aggregate SQL report](../../tools/vault-reconciliation.sql). A one-sen change inside a rolled-back transaction must trigger the refund and invoice counters. The cluster shares roles and simulates Auth and Storage. Test role provisioning, actual sign-in and media recovery separately.
+
 ### Four-shop concurrency (4I.7)
 
 Use the same private schema lab and PostgreSQL prerequisites. Run from the repository root with `$lab` set as above.

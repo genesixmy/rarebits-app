@@ -1,4 +1,5 @@
-// Only run through reservation-race.mjs --shops on its disposable local cluster.
+// Only run through reservation-race.mjs --shops or --recovery on its disposable local cluster.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { owner, other } from './fixture.mjs';
 import { beforeReview, sellerReview, afterReview, domainSchema } from './seller-fixture.mjs';
@@ -91,7 +92,7 @@ function bind(sql, shops) {
 const emit=(s,id,data)=>`SET request.jwt.claims='{"role":"service_role"}'; `+perform(
   `rarebits_internal.vault_stripe_event_v1('${s.shop}','evt_${id}','${JSON.stringify(data)}')`);
 
-export async function shopRaces({sql,overlap}) {
+export async function shopRaces({sql,overlap,recover}) {
   const shops=setup(sql);
   const [a,b,c,d]=shops;
   console.log('PASS four active shops, one buyer, one SKU, demo payments disabled');
@@ -116,6 +117,33 @@ export async function shopRaces({sql,overlap}) {
   assert.throws(()=>sql(emit(a,'Wrong',partial)),/no rows/);
   console.log('PASS simultaneous partial and full refunds, duplicate deliveries and wrong-shop rejection');
   reconcile(sql,shops);
+  if (recover) {
+    const restored = recover();
+    reconcile(restored,shops);
+    // Delayed retries after recovery must not double-post a sale or a refund.
+    restored(emit(a,'Pay0',a.paid));
+    restored(emit(b,'AfterRecovery',partial));
+    assert.throws(()=>restored(emit(a,'ForeignAfterRecovery',partial)),/no rows/);
+    reconcile(restored,shops);
+    const query = readFileSync(new URL('../../tools/vault-reconciliation.sql',import.meta.url),'utf8')
+      .trim().replace(/;$/, '');
+    const report = setup => JSON.parse(restored(`BEGIN;
+      ${setup}
+      SELECT row_to_json(result) FROM (
+        ${query}
+      ) result;
+      ROLLBACK;`));
+    const expected = {stock_mismatch:0, hold_mismatch:0, conversion_mismatch:0,
+      review_orders:0, review_checkouts:0, posted_orders:3, owner_mismatch:0,
+      sale_mismatch:0, refund_mismatch:0, invoice_mismatch:0};
+    assert.deepEqual(report(''), expected);
+    // Simulate a one-sen discrepancy in the restored fixture, then roll it back.
+    const mismatch = report("UPDATE rarebits_internal.vault_orders SET refunded_sen=501 WHERE refunded_sen=500;");
+    assert.deepEqual(mismatch,{...expected,refund_mismatch:1,invoice_mismatch:1});
+    assert.deepEqual(report(''), expected);
+    console.log('PASS isolated one-sen mismatch detected and rolled back');
+    console.log('PASS restored seller isolation, buyer history, sale and refund replay');
+  }
   // Each seller starts their own sequence at 001, even on the same day.
   assert.equal(sql("SELECT count(*) FROM invoices WHERE right(invoice_number,3)='001'"),'3');
   const issue = s => seller(s.user)+`INSERT INTO invoices(user_id,invoice_number,status,shipping_method,shipping_required)

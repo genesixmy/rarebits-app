@@ -567,7 +567,8 @@ try {
   await page.getByRole('tab', { name: 'Keselamatan Data' }).click();
   const media = page.locator('#include-media-backup');
   assert.equal(await media.getAttribute('aria-checked'), 'true');
-  await button('Muat turun backup penuh').waitFor();
+  await visible('ZIP ini tidak memulihkan laman Kedai Online');
+  await button('Muat turun ZIP dengan media').waitFor();
   await media.click();
   await visible('Fail ini tidak boleh digunakan untuk pemulihan penuh akaun.');
   await button('Eksport data sahaja').waitFor();
