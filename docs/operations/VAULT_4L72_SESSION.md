@@ -12,6 +12,8 @@
 
 ## Bukti ujian
 
+**Pengesahan pemilik, 2 Januari 2027.** Login Google sebenar lulus. RM125 dan RM93.50 kekal selepas navigasi, F5 dan muat semula pesanan. Selepas log keluar, Back tidak memaparkan pesanan. Semakan agregat pembeli staging selepas ujian mengesahkan login dalam 10 minit terakhir tanpa sesi baharu yang masih terbuka dalam tempoh itu. Tamat tempoh 15 minit diuji menggunakan jam simulasi.
+
 ```powershell
 deno check --no-config --node-modules-dir=none supabase/functions/vault-buyer-session/index.ts
 deno test --no-config --node-modules-dir=none tests/vault-buyer-session.test.ts

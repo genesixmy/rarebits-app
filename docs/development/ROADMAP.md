@@ -74,7 +74,7 @@ Google sign-in and seller approval passed the local staging trial. WhatsApp deli
 | 4L.6 | [Hostinger Business review](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) confirmed the closed catalog rejected synthetic callbacks and buyer requests. Private buyer checks passed locally. Keep hosted buyer access off pending proxy and log confirmation. |
 | 4L.6A | Hostinger found the synthetic callback query in the 404 access log. Keep buyer access local. Private ZIPs now go to a separate local folder. Evaluate a staging Google popup and an isolated buyer endpoint before any hosted login. |
 | 4L.7.1 | [Local Google popup](https://github.com/genesixmy/vault-app/blob/develop/HOSTINGER-UAT.md) reads a one-time history summary for a single reviewed staging buyer on localhost port 4107. Browser simulations passed. The owner saw both previous orders after real Google login. No new session remained open in the staging check. Hosted access remains closed. |
-| 4L.7.2 | [Staging session](../operations/VAULT_4L72_SESSION.md) active on localhost port 4107 for one reviewed buyer. Simulated navigation, reload and logout passed. Owner confirmation pending. |
+| 4L.7.2 | [Staging session](../operations/VAULT_4L72_SESSION.md) active on localhost port 4107 for one reviewed buyer. Owner verified Google login, navigation, refresh and logout. No recently opened Auth session remained after logout. Hosted buyer access stays closed. |
 | 4M | Prepare the owner launch on the chosen production domain after signoff. |
 
 Subdomain setup, production deployment and activation of live payments remain separate decisions.
